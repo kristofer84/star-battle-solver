@@ -142,19 +142,21 @@ export function matchPatternInWindow(
     return ded.relative_cell_ids
       .map(relCellId => {
         const absCellId = relativeToAbsolute(relCellId);
-        const currentState = state.cellStates[absCellId];
+        const currentState: CellState = state.cellStates[absCellId];
         
-        // Skip if cell is already filled
-        if (currentState === CellState.Star || currentState === CellState.Empty) {
-          return null;
-        }
-        
-        // Skip if deduction conflicts with current state
+        // Skip if deduction conflicts with current state.
+        // Checked before the generic "already filled" guard so the conflict
+        // checks stay reachable and the reasons stay distinct.
         if (ded.type === 'forceStar' && currentState === CellState.Empty) {
           return null; // Can't force star if already empty
         }
         if (ded.type === 'forceEmpty' && currentState === CellState.Star) {
           return null; // Can't force empty if already star
+        }
+        
+        // Skip if cell is already filled
+        if (currentState === CellState.Star || currentState === CellState.Empty) {
+          return null;
         }
         
         return {

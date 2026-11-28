@@ -59,12 +59,14 @@ const constraintVisualization = computed(() => {
   let constraintFeatures: string[] = [];
   let candidateCoords: [number, number] | null = null;
   let starCoords: [number, number][] = [];
+  let canonicalCoords: [number, number][] = [];
   
   if (pattern.value.type.startsWith('triple')) {
     const rule = pattern.value.data as TripleRule;
     constraintFeatures = rule.constraint_features;
     candidateCoords = rule.canonical_candidate;
     starCoords = rule.canonical_stars;
+    canonicalCoords = [...rule.canonical_stars, rule.canonical_candidate];
   } else if (pattern.value.type.startsWith('constrained')) {
     const rule = pattern.value.data as ConstrainedRule;
     constraintFeatures = rule.constraint_features;
@@ -72,20 +74,15 @@ const constraintVisualization = computed(() => {
     // But actually, constrained rules have canonical_forced_empty, not a single candidate
     // Let's visualize based on the forced empty cells
     starCoords = rule.canonical_stars;
+    canonicalCoords = [...rule.canonical_stars, ...rule.canonical_forced_empty];
   }
   
   // Calculate offsets for canonical coordinates
   let offsetRow = 0;
   let offsetCol = 0;
-  if (pattern.value.type.startsWith('triple') || pattern.value.type.startsWith('constrained')) {
-    const rule = pattern.value.type.startsWith('triple') 
-      ? (pattern.value.data as TripleRule)
-      : (pattern.value.data as ConstrainedRule);
-    const allCoords = pattern.value.type.startsWith('triple')
-      ? [...rule.canonical_stars, rule.canonical_candidate]
-      : [...rule.canonical_stars, ...(rule as ConstrainedRule).canonical_forced_empty];
-    const minRow = Math.min(...allCoords.map(c => c[0]));
-    const minCol = Math.min(...allCoords.map(c => c[1]));
+  if (canonicalCoords.length > 0) {
+    const minRow = Math.min(...canonicalCoords.map(c => c[0]));
+    const minCol = Math.min(...canonicalCoords.map(c => c[1]));
     offsetRow = Math.max(0, -minRow);
     offsetCol = Math.max(0, -minCol);
   }

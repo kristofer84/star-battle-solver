@@ -11,7 +11,6 @@ import type { RowBand } from '../src/logic/schemas/model/types';
 import { getMaxNonOverlappingBlocksInBand } from '../src/logic/schemas/helpers/blockHelpers';
 import { findSchemaBasedHint } from '../src/logic/techniques/schemaBased';
 import { getAllSchemaApplications } from '../src/logic/schemas/runtime';
-import { applyAllSchemas } from '../src/logic/schemas/registry';
 import { C2Schema } from '../src/logic/schemas/schemas/C2_cagesRegionQuota';
 // import '../src/logic/schemas/index';
 
@@ -93,7 +92,6 @@ describe('C2 schema-based technique - specific case', () => {
     const boardState = puzzleStateToBoardState(state);
 
     // Verify C2 schema produces at least one application with forceEmpty deductions
-    applyAllSchemas({ state: boardState });
     const applications = (await getAllSchemaApplications(state)).filter(app => app.schemaId === C2Schema.id);
     const forcedEmptyCells = applications.flatMap(app =>
       app.deductions

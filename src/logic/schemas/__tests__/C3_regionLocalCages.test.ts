@@ -6,8 +6,21 @@ import { describe, it, expect } from 'vitest';
 import { C3RegionLocalCagesSchema } from '../schemas/C3_regionLocalCages';
 import { puzzleStateToBoardState } from '../model/state';
 import { createEmptyPuzzleState, createEmptyPuzzleDef } from '../../../types/puzzle';
+import type { Coords, PuzzleDef } from '../../../types/puzzle';
 import type { SchemaContext } from '../types';
 import { CellState } from '../model/types';
+
+/**
+ * Assign the given coordinates to a region id.
+ *
+ * PuzzleDef.regions is a [row][col] => region id grid, so a region is defined
+ * by writing ids into the grid rather than by handing the region a cell list.
+ */
+function setRegion(def: PuzzleDef, regionId: number, coords: Coords[]): void {
+  for (const { row, col } of coords) {
+    def.regions[row][col] = regionId;
+  }
+}
 
 describe('C3_regionLocalCages', () => {
   it('should find deductions when region has valid blocks and quota', async () => {
@@ -19,14 +32,10 @@ describe('C3_regionLocalCages', () => {
     // Set up a region that intersects a band
     // Region 0: cells in rows 0-1, columns 0-2
     // This creates a 2x3 area with multiple 2x2 blocks
-    const region0 = state.def.regions.find(r => r.id === 0);
-    if (region0) {
-      // Clear existing cells and set new ones
-      region0.cells = [
-        { row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 },
-        { row: 1, col: 0 }, { row: 1, col: 1 }, { row: 1, col: 2 },
-      ];
-    }
+    setRegion(def, 0, [
+      { row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 },
+      { row: 1, col: 0 }, { row: 1, col: 1 }, { row: 1, col: 2 },
+    ]);
 
     const boardState = puzzleStateToBoardState(state);
     const ctx: SchemaContext = { state: boardState };
@@ -44,23 +53,17 @@ describe('C3_regionLocalCages', () => {
     const state = createEmptyPuzzleState(def);
 
     // Set up a region that's already complete (all stars placed)
-    const region0 = state.def.regions.find(r => r.id === 0);
-    if (!region0) {
-      // Skip test if no region found
-      expect(true).toBe(true);
-      return;
-    }
-
-    region0.cells = [
+    const region0Cells: Coords[] = [
       { row: 0, col: 0 }, { row: 0, col: 1 },
       { row: 1, col: 0 }, { row: 1, col: 1 },
     ];
+    setRegion(def, 0, region0Cells);
 
     // Place all required stars in the region
     const boardState = puzzleStateToBoardState(state);
     // Manually set stars to fill the quota
-    for (let i = 0; i < region0.cells.length && i < 2; i++) {
-      const cell = region0.cells[i];
+    for (let i = 0; i < region0Cells.length && i < 2; i++) {
+      const cell = region0Cells[i];
       const cellId = cell.row * boardState.size + cell.col;
       boardState.cellStates[cellId] = CellState.Star;
     }
@@ -72,7 +75,7 @@ describe('C3_regionLocalCages', () => {
     // Should not find applications for regions with quota 0
     const c3Apps = applications.filter(app => app.schemaId === 'C3_regionLocalCages');
     // Note: might still find applications for other regions, but not for region 0
-    expect(Array.isArray(applications)).toBe(true);
+    expect(Array.isArray(c3Apps)).toBe(true);
   });
 
   it('should not fire when no valid blocks exist in region', async () => {
@@ -83,14 +86,11 @@ describe('C3_regionLocalCages', () => {
 
     // Set up a region that's too small for 2x2 blocks
     // Region with only 3 cells (can't form a 2x2 block)
-    const region0 = state.def.regions.find(r => r.id === 0);
-    if (region0) {
-      region0.cells = [
-        { row: 0, col: 0 },
-        { row: 0, col: 1 },
-        { row: 1, col: 0 },
-      ];
-    }
+    setRegion(def, 0, [
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+      { row: 1, col: 0 },
+    ]);
 
     const boardState = puzzleStateToBoardState(state);
     const ctx: SchemaContext = { state: boardState };
@@ -154,4 +154,3 @@ describe('C3_regionLocalCages', () => {
     expect(applications.length).toBeGreaterThanOrEqual(0);
   });
 });
-

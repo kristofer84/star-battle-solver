@@ -8,7 +8,14 @@
  * Priority: 3
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type {
+  Schema,
+  SchemaContext,
+  SchemaApplication,
+  ExplanationInstance,
+  ExplanationStepKind,
+  DeductionType,
+} from '../types';
 import type { RowBand, Region } from '../model/types';
 import { enumerateRowBands } from '../helpers/bandHelpers';
 import {
@@ -33,9 +40,9 @@ function buildB1Explanation(
   allRegions: Region[],
   state: any
 ): ExplanationInstance {
-  const steps = [
+  const steps: ExplanationInstance['steps'] = [
     {
-      kind: 'countStarsInBand' as const,
+      kind: 'countStarsInBand' as ExplanationStepKind,
       entities: {
         band: {
           kind: 'rowBand',
@@ -53,7 +60,7 @@ function buildB1Explanation(
 
   if (fullInside.length > 0) {
     steps.push({
-      kind: 'countRegionQuota' as const,
+      kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
         regions: fullInside.map((r, i) => ({
           name: idToLetter(i),
@@ -68,7 +75,7 @@ function buildB1Explanation(
 
   if (otherPartial.length > 0) {
     steps.push({
-      kind: 'countRegionQuota' as const,
+      kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
         regions: otherPartial.map((r, i) => ({
           name: idToLetter(fullInside.length + i),
@@ -81,7 +88,7 @@ function buildB1Explanation(
   }
 
   steps.push({
-    kind: 'countRemainingStars' as const,
+    kind: 'countRemainingStars' as ExplanationStepKind,
     entities: {
       remainingStars: starsRemaining,
       targetRegion: {
@@ -163,7 +170,7 @@ export const B1Schema: Schema = {
         if (starsRemainingInR === 0 || starsRemainingInR === candInTargetBand.length) {
           const deductions = candInTargetBand.map(cell => ({
             cell,
-            type: (starsRemainingInR === 0 ? 'forceEmpty' : 'forceStar') as const,
+            type: (starsRemainingInR === 0 ? 'forceEmpty' : 'forceStar') as DeductionType,
           }));
 
           const explanation = buildB1Explanation(

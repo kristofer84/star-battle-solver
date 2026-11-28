@@ -199,7 +199,7 @@ export const A3Schema: Schema = {
                 kind: 'fixRegionBandQuota',
                 entities: {
                   region: { kind: 'region', regionId: region.id },
-                  band: { kind: 'rowBand', rows: targetBand.rows },
+                  band: { kind: 'rowBand', rows: targetBR.band.rows },
                   quota: targetBandQuota,
                 },
               },

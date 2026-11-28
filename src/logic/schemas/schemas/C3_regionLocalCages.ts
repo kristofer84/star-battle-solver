@@ -64,12 +64,14 @@ export const C3RegionLocalCagesSchema: Schema = {
         if (regionBlocks.length === 0) continue;
 
         // Run exact-cover packing
+        // RowBand.cells is optional in the model; packing only uses rows/cols
+        // for bounds, so an absent cell list is passed through as empty.
         const packing = findCagePackings(regionBlocks, {
           band: {
             type: band.type === 'rowBand' ? 'rowBand' : 'colBand',
             rows: band.type === 'rowBand' ? band.rows : undefined,
             cols: band.type === 'colBand' ? band.cols : undefined,
-            cells: band.cells,
+            cells: band.cells ?? [],
           },
           targetBlockCount: quota,
         });

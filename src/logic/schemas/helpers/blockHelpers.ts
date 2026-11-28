@@ -217,34 +217,38 @@ export function getNonOverlappingBlocksInBand(
 
   const indices = allValidBlocks.map((_, idx) => idx);
   const size = indices.length;
-  let best: number[] | null = null;
 
-  function search(start: number, chosen: number[]): void {
+  function search(start: number, chosen: number[]): number[] | null {
     if (targetCount !== undefined && chosen.length === targetCount) {
-      if (hasValidAssignments(state, chosen, candidateMap)) {
-        best = [...chosen];
-      }
-      return;
+      return hasValidAssignments(state, chosen, candidateMap) ? [...chosen] : null;
     }
 
     if (start >= size || (targetCount !== undefined && chosen.length > targetCount)) {
-      return;
+      return null;
     }
 
-    for (let i = start; i < size && best === null; i += 1) {
+    for (let i = start; i < size; i += 1) {
       const block = allValidBlocks[i];
       if (chosen.some(idx => blocksOverlap(block, allValidBlocks[idx]))) {
         continue;
       }
-      search(i + 1, [...chosen, i]);
+      const found: number[] | null = search(i + 1, [...chosen, i]);
+      if (found !== null) {
+        return found;
+      }
     }
+
+    return null;
   }
 
   if (targetCount !== undefined) {
-    search(0, []);
+    const best = search(0, []);
+    if (best !== null) {
+      return best.map(idx => allValidBlocks[idx]);
+    }
   }
 
-  return best ? best.map(idx => allValidBlocks[idx]) : baseSet;
+  return baseSet;
 }
 
 /**

@@ -96,7 +96,7 @@ import type { SchemaContext } from './logic/schemas';
 
 const boardState = puzzleStateToBoardState(puzzleState);
 const ctx: SchemaContext = { state: boardState };
-const applications = applyAllSchemas(ctx);
+const applications = await applyAllSchemas(ctx);
 
 // applications contains all schema applications found
 for (const app of applications) {

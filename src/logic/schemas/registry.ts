@@ -61,13 +61,16 @@ export function getSchema(id: string): Schema | undefined {
 /**
  * Apply all schemas to a context
  * Returns all schema applications found
+ *
+ * Schema.apply is asynchronous (quota helpers yield to the browser), so this
+ * aggregator is asynchronous as well.
  */
-export function applyAllSchemas(ctx: SchemaContext): SchemaApplication[] {
+export async function applyAllSchemas(ctx: SchemaContext): Promise<SchemaApplication[]> {
   const allApplications: SchemaApplication[] = [];
   
   for (const schema of getAllSchemas()) {
     try {
-      const applications = schema.apply(ctx);
+      const applications = await schema.apply(ctx);
       allApplications.push(...applications);
     } catch (error) {
       console.warn(`Error applying schema ${schema.id}:`, error);
@@ -81,13 +84,13 @@ export function applyAllSchemas(ctx: SchemaContext): SchemaApplication[] {
  * Apply schemas until no progress is made
  * Returns true if any progress was made
  */
-export function applySchemasUntilStable(ctx: SchemaContext): boolean {
+export async function applySchemasUntilStable(ctx: SchemaContext): Promise<boolean> {
   let progress = false;
   let iterations = 0;
   const maxIterations = 100; // Safety limit
   
   while (iterations < maxIterations) {
-    const applications = applyAllSchemas(ctx);
+    const applications = await applyAllSchemas(ctx);
     
     if (applications.length === 0) {
       break; // No more applications found

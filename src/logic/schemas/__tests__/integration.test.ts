@@ -9,26 +9,26 @@ import { createEmptyPuzzleState, createEmptyPuzzleDef } from '../../../types/puz
 import type { SchemaContext } from '../types';
 
 describe('Schema System Integration', () => {
-  it('should apply schemas without crashing', () => {
+  it('should apply schemas without crashing', async () => {
     const def = createEmptyPuzzleDef();
     const state = createEmptyPuzzleState(def);
 
     const boardState = puzzleStateToBoardState(state);
     const ctx: SchemaContext = { state: boardState };
 
-    const applications = applyAllSchemas(ctx);
+    const applications = await applyAllSchemas(ctx);
 
     expect(Array.isArray(applications)).toBe(true);
   });
 
-  it('should return schema applications in priority order', () => {
+  it('should return schema applications in priority order', async () => {
     const def = createEmptyPuzzleDef();
     const state = createEmptyPuzzleState(def);
 
     const boardState = puzzleStateToBoardState(state);
     const ctx: SchemaContext = { state: boardState };
 
-    const applications = applyAllSchemas(ctx);
+    const applications = await applyAllSchemas(ctx);
 
     // Check that applications have valid structure
     for (const app of applications) {
@@ -40,7 +40,7 @@ describe('Schema System Integration', () => {
     }
   });
 
-  it('should handle empty puzzle state', () => {
+  it('should handle empty puzzle state', async () => {
     const def = createEmptyPuzzleDef();
     const state = createEmptyPuzzleState(def);
 
@@ -48,7 +48,7 @@ describe('Schema System Integration', () => {
     const ctx: SchemaContext = { state: boardState };
 
     // Should not crash on empty state
-    expect(() => applyAllSchemas(ctx)).not.toThrow();
+    await expect(applyAllSchemas(ctx)).resolves.toBeInstanceOf(Array);
   });
 });
 
