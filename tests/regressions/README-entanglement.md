@@ -1,39 +1,35 @@
-# Open defect pinned by `entanglementPatternUserBoardSoundness.test.ts`
+# Fixed: entanglement pattern forced a cross on a solution star
 
-The file is red on purpose. Both of its tests fail today.
+`entanglementPatternUserBoardSoundness.test.ts` used to be red. Both tests pass now.
 
-## Board
+## What was wrong
 
-The 10x10 board the user supplied after reporting a faulty hint, plus the
-completed puzzle they supplied for the same board. Both are rule-clean:
-`validateState` returns `[]` and `getRuleViolations` returns empty maps, so the
-completed board is a valid witness solution.
+`findEntanglementPatternHint` returned pattern `[161030]` as `place-cross` with six
+result cells, `(3,5) (7,4) (3,5) (8,3) (8,3) (7,5)`:
 
-## Failure
+1. `(8,3)` is a star in the user's completed board, which is rule-clean, so forcing
+   it empty was unsound.
+2. `(3,5)` and `(8,3)` were each listed twice.
 
-`findEntanglementPatternHint` returns pattern `[161030]`, `place-cross`, with six
-result cells:
+The pattern itself is mined from other boards and translated onto this one with a D4
+transform plus an offset (`src/logic/entanglements/matcher.ts`). Its forced-empty set
+was derived under constraints (`allStarsInLeftHalf`,
+`has_empty_on_col_board_size_minus_1`) that are board-absolute, so a translated match
+can point at a cell that is legal here.
 
-    (3,5) (7,4) (3,5) (8,3) (8,3) (7,5)
+## Fix
 
-Two problems:
+- `matcher.ts`: `applyTripleRule`, `applyConstrainedRule` and `applyPairPattern` drop
+  duplicate cells before returning.
+- `src/logic/verification/forceVerifier.ts`: before a pattern hint reaches the user,
+  each candidate cell is checked with `countSolutions` on the opposite assumption,
+  under a per-cell and a total budget. Only `count === 0 && !timedOut && !capped`
+  survives, so a slow board loses cells rather than gaining wrong ones.
+- `entanglementPatterns.ts`: all five hint returns go through that filter, and the
+  explanation counts the cells that survived.
 
-1. `(8,3)` is a **star** in the witness solution (region 6 has its stars at
-   `(6,5)` and `(8,3)`). Forcing it empty is unsound: a valid solution exists
-   with a star there.
-2. `(3,5)` and `(8,3)` each appear twice in `resultCells`.
-
-## History
-
-Two throwaway scripts, `tests/debugPatternMatchingUserPuzzle.test.ts` and
-`tests/debugExactUserPuzzle.test.ts` (both removed in the test-cleanup pass),
-reported the same symptom for the pattern that was in play then, `[39220f]`: it
-required `candidate_on_outer_ring` (row 1 or 8, column 1 or 8) and matched a
-candidate that was not on that ring. That pattern id no longer matches;
-`[161030]` does, and it is unsound for a different reason.
+On the board above the hint is now `(3,5) (7,4) (7,5)`.
 
 ## Gate
 
 `npx vitest run tests/regressions/entanglementPatternUserBoardSoundness.test.ts`
-
-When both tests pass, delete this note.

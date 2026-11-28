@@ -1,4 +1,4 @@
-import type { PuzzleState } from '../../types/puzzle';
+import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction } from '../../types/deductions';
 import {
@@ -8,6 +8,7 @@ import {
   getConstrainedRuleId,
   getPairPatternId,
 } from '../entanglements/loader';
+import { verifyForcedCells } from '../verification/forceVerifier';
 import {
   getAllPlacedStars,
   applyTripleRule,
@@ -96,6 +97,22 @@ export function findEntanglementPatternHint(state: PuzzleState): Hint | null {
 }
 
 /**
+ * Patterns are mined from other boards and then translated onto this one, so a
+ * rule that assumed a board edge or a region shape can point at a cell that is
+ * perfectly legal here. Every candidate is checked against a solution counter
+ * before it reaches the user; cells that cannot be proved are dropped.
+ */
+function verifiedCrossHint(
+  state: PuzzleState,
+  forcedCells: Coords[],
+  build: (cells: Coords[]) => Hint,
+): Hint | null {
+  const proved = verifyForcedCells(state, forcedCells, 'cross');
+  if (proved.length === 0) return null;
+  return build(proved);
+}
+
+/**
  * Find hints using loaded entanglement patterns
  */
 function findPatternBasedHint(
@@ -136,20 +153,21 @@ function findPatternBasedHint(
         const patternId = getTripleRuleId(rule);
         console.log(`[ENTANGLEMENT PATTERNS DEBUG] Unconstrained rule ${unconstrainedRulesChecked} matched! Found ${forcedCells.length} forced cell(s) in ${ruleTime.toFixed(2)}ms`);
         console.log(`[ENTANGLEMENT PATTERNS DEBUG] Rule: ${rule.canonical_stars.length} canonical stars, candidate at [${rule.canonical_candidate[0]},${rule.canonical_candidate[1]}], occurrences: ${rule.occurrences}, pattern ID: ${patternId}`);
-        return {
+        const hint = verifiedCrossHint(state, forcedCells, (cells) => ({
           id: nextHintId(),
           kind: 'place-cross', // Triple rules typically force empty cells
           technique: 'entanglement-patterns',
-          resultCells: forcedCells,
-          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, this cell is forced to be empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+          resultCells: cells,
+          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, ${cells.length === 1 ? 'this cell is forced to be empty' : `${cells.length} cells are forced to be empty`}. (Pattern occurred ${rule.occurrences} times in analysis.)`,
           highlights: {
             cells: [
               ...actualStars,
-              ...forcedCells,
+              ...cells,
             ],
           },
           patternId,
-        };
+        }));
+        if (hint) return hint;
       }
       
       if (ruleTime > 10) {
@@ -169,20 +187,21 @@ function findPatternBasedHint(
         const constraints = rule.constraint_features.join(', ');
         console.log(`[ENTANGLEMENT PATTERNS DEBUG] Constrained rule ${constrainedRulesChecked} matched! Found ${forcedCells.length} forced cell(s) in ${ruleTime.toFixed(2)}ms`);
         console.log(`[ENTANGLEMENT PATTERNS DEBUG] Rule: ${rule.canonical_stars.length} canonical stars, candidate at [${rule.canonical_candidate[0]},${rule.canonical_candidate[1]}], constraints: [${constraints}], occurrences: ${rule.occurrences}, pattern ID: ${patternId}`);
-        return {
-          id: nextHintId(),
-          kind: 'place-cross',
-          technique: 'entanglement-patterns',
-          resultCells: forcedCells,
-          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), this cell is forced to be empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
-          highlights: {
-            cells: [
-              ...actualStars,
-              ...forcedCells,
-            ],
-          },
-          patternId,
-        };
+        const hint = verifiedCrossHint(state, forcedCells, (cells) => ({
+              id: nextHintId(),
+            kind: 'place-cross',
+            technique: 'entanglement-patterns',
+            resultCells: cells,
+            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), ${cells.length === 1 ? 'this cell is forced to be empty' : `${cells.length} cells are forced to be empty`}. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            highlights: {
+              cells: [
+                ...actualStars,
+                ...cells,
+              ],
+            },
+            patternId,
+        }));
+        if (hint) return hint;
       }
       
       if (ruleTime > 10) {
@@ -199,15 +218,16 @@ function findPatternBasedHint(
       const forcedCells = applyConstrainedRule(rule, state, actualStars);
       if (forcedCells.length > 0) {
         const patternId = getConstrainedRuleId(rule);
-        return {
-          id: nextHintId(),
-          kind: 'place-cross',
-          technique: 'entanglement-patterns',
-          resultCells: forcedCells,
-          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, ${forcedCells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
-          highlights: { cells: [...actualStars, ...forcedCells] },
-          patternId,
-        };
+        const hint = verifiedCrossHint(state, forcedCells, (cells) => ({
+              id: nextHintId(),
+            kind: 'place-cross',
+            technique: 'entanglement-patterns',
+            resultCells: cells,
+            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, ${cells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            highlights: { cells: [...actualStars, ...cells] },
+            patternId,
+        }));
+        if (hint) return hint;
       }
     }
 
@@ -216,15 +236,16 @@ function findPatternBasedHint(
       if (forcedCells.length > 0) {
         const patternId = getConstrainedRuleId(rule);
         const constraints = rule.constraint_features.join(', ');
-        return {
-          id: nextHintId(),
-          kind: 'place-cross',
-          technique: 'entanglement-patterns',
-          resultCells: forcedCells,
-          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), ${forcedCells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
-          highlights: { cells: [...actualStars, ...forcedCells] },
-          patternId,
-        };
+        const hint = verifiedCrossHint(state, forcedCells, (cells) => ({
+              id: nextHintId(),
+            kind: 'place-cross',
+            technique: 'entanglement-patterns',
+            resultCells: cells,
+            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), ${cells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            highlights: { cells: [...actualStars, ...cells] },
+            patternId,
+        }));
+        if (hint) return hint;
       }
     }
   }
@@ -237,15 +258,16 @@ function findPatternBasedHint(
       const forcedCells = applyPairPattern(pattern, state, actualStars);
       if (forcedCells.length > 0) {
         const patternId = getPairPatternId(pattern);
-        return {
-          id: nextHintId(),
-          kind: 'place-cross',
-          technique: 'entanglement-patterns',
-          resultCells: forcedCells,
-          explanation: `Entanglement pattern [${patternId}]: With stars at the given positions, ${forcedCells.length} cell(s) are forced empty across all compatible solutions.`,
-          highlights: { cells: [...actualStars, ...forcedCells] },
-          patternId,
-        };
+        const hint = verifiedCrossHint(state, forcedCells, (cells) => ({
+              id: nextHintId(),
+            kind: 'place-cross',
+            technique: 'entanglement-patterns',
+            resultCells: cells,
+            explanation: `Entanglement pattern [${patternId}]: With stars at the given positions, ${cells.length} cell(s) are forced empty across all compatible solutions.`,
+            highlights: { cells: [...actualStars, ...cells] },
+            patternId,
+        }));
+        if (hint) return hint;
       }
     }
   }

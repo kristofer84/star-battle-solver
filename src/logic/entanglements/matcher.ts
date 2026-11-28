@@ -25,6 +25,19 @@ import { evaluateAllFeatures } from './features';
 import { getCell, neighbors8 } from '../helpers';
 import { logEntanglementDebug } from './debug';
 
+/** Drop duplicate cells, keeping first-seen order. */
+function dedupeCells(cells: Coords[]): Coords[] {
+  const seen = new Set<string>();
+  const out: Coords[] = [];
+  for (const cell of cells) {
+    const key = `${cell.row},${cell.col}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cell);
+  }
+  return out;
+}
+
 /**
  * Get all placed stars from the puzzle state
  */
@@ -307,7 +320,7 @@ export function applyTripleRule(
     logEntanglementDebug(`[ENTANGLEMENT DEBUG]   Rule matched ${mappings.length} mapping(s) but no forced cells: ${candidatesChecked} candidates checked, ${candidatesInBounds} in bounds, ${candidatesEmpty} empty, ${candidatesWithFeaturesSatisfied} with features satisfied`);
   }
 
-  return forcedCells;
+  return dedupeCells(forcedCells);
 }
 
 /**
@@ -360,7 +373,7 @@ export function applyConstrainedRule(
     }
   }
 
-  return forcedCells;
+  return dedupeCells(forcedCells);
 }
 
 /**
@@ -400,6 +413,6 @@ export function applyPairPattern(
     forcedCells.push(cell);
   }
 
-  return forcedCells;
+  return dedupeCells(forcedCells);
 }
 
