@@ -195,6 +195,38 @@ slow-technique warning goes (`techniques.ts:448`). The repo has five failing tes
 
 ---
 
+## 2b. Status after the first pass
+
+Done and pushed (see `git log --oneline` for the commit bodies):
+
+| Row | Commit | What changed |
+|---|---|---|
+| P0-8 | `4fabc6e` | core dump and `package-lock.json` untracked, `.gitignore`, README setup fixed, `typecheck` script |
+| P0-4 | `4fabc6e`, `478304e` | `ci.yml` (install, typecheck, build, test) and 46 `src/` diagnostics to 0 |
+| P0-5 | `4fabc6e` | `console.warn` back in `tests/setup.ts`, debug stdout hack removed |
+| P1-16 | `66adac2` | 25 assertion-free files triaged: 24 removed, 40 assertions across 7 regression tests |
+| P0-1 | `e149931` | headline is the technique's own prose, names instead of slugs, block labels in cells |
+| P0-3 | `e8c3acf` | 1-based `formatRow`/`formatCol`/`cellLabel`, 29 interpolations converted |
+| P0-6, P0-7 | `3bcba48` | editor undo/clear, tool-based marking, and a repaired history model (redo restored stale boards before) |
+| P1-1, P1-9, P1-10 | `a019289` | action line, two-swatch legend, collapsed toolbar, hint scrolled into view, first run starts on a sample in Play |
+| Solver bug | `89958e8` | entanglement pattern `[161030]` was crossing a solution star; cells are now proved with `countSolutions` before display |
+| P1-13 | `db97bf9` | `specs/schema-engine.md`: contract, tiers and acceptance test per port |
+
+Still open from the P0/P1 lists: P1-2 (explanations that name no cell), P1-3
+(solvability signal), P1-4 (soundness property and quota assertion), P1-5 (monotone
+hint ordering), P1-6, P1-7, P1-8, P1-11, P1-12, P1-14, P1-15 and the P2 rows.
+
+New known issues found while doing the above, not yet in the backlog:
+
+- `tests/integration-{basics,counting,idiosyncrasies,uniqueness}.test.ts` still carry
+  30 `vue-tsc` errors because `tests/integration-helpers.ts` wraps a now-async
+  `findNextHint`. CI typecheck is therefore passing only because those files are
+  excluded from nothing: it is red. Give them their own fix or drop them with P1-16.
+- The deleted `core` dump is still in git history (`git count-objects -vH`); untracking
+  does not shrink a clone. A history rewrite is the only cure and needs a force push.
+
+---
+
 ## 3. Backlog
 
 Effort: S = hours, M = a day or two, L = a week or more. One row, one person, one sitting where
