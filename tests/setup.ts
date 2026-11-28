@@ -25,3 +25,18 @@ if (typeof window !== 'undefined') {
     };
   }
 }
+
+// Module-level caches keep the last board they saw. When a test calls a
+// technique directly (instead of findNextHint, which clears on the way out),
+// the next test can inherit another board's cache and pick a different cell.
+// Reset them between tests so a run is deterministic.
+import { beforeEach } from 'vitest';
+import { clearActivePuzzleCache } from '../src/logic/puzzleCache';
+import { clearVerificationCache } from '../src/logic/schemas/verification/verificationCache';
+import { clearPackingCache } from '../src/logic/schemas/helpers/blockPacking';
+
+beforeEach(() => {
+  clearActivePuzzleCache();
+  clearVerificationCache();
+  clearPackingCache();
+});
