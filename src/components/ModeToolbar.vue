@@ -9,6 +9,12 @@ type ThemeOption = {
   label: string;
 };
 
+const markTools = [
+  { value: 'star' as const, label: 'Star', icon: 'star' },
+  { value: 'cross' as const, label: 'Cross', icon: 'close' },
+  { value: 'erase' as const, label: 'Erase', icon: 'eraser' },
+];
+
 const props = defineProps<{
   mode: Mode;
   selectionMode: SelectionMode;
@@ -29,6 +35,7 @@ const emit = defineEmits<{
   (e: 'trySolve'): void;
   (e: 'stopSolve'): void;
   (e: 'clear'): void;
+  (e: 'clearRegions'): void;
   (e: 'toggleRowColNumbers'): void;
   (e: 'toggleAreaLabels'): void;
   (e: 'undo'): void;
@@ -63,6 +70,54 @@ const emit = defineEmits<{
           <span>Play</span>
         </button>
       </div>
+    </div>
+
+    <div v-if="props.mode === 'play'" class="toolbar-row toolbar-row--tools" role="group" aria-label="Mark tool">
+      <button
+        v-for="tool in markTools"
+        :key="tool.value"
+        type="button"
+        class="btn secondary"
+        :class="{ active: props.selectionMode === tool.value }"
+        :aria-pressed="props.selectionMode === tool.value"
+        @click="emit('changeSelection', tool.value)"
+      >
+        <span class="material-symbols-outlined btn__icon" aria-hidden="true">{{ tool.icon }}</span>
+        <span class="btn__label">{{ tool.label }}</span>
+      </button>
+    </div>
+
+    <div class="toolbar-row toolbar-row--history">
+      <button
+        type="button"
+        class="btn secondary"
+        :disabled="!props.canUndo"
+        :title="props.mode === 'editor' ? 'Undo region change' : 'Undo mark'"
+        @click="emit('undo')"
+      >
+        <span class="material-symbols-outlined btn__icon" aria-hidden="true">undo</span>
+        <span class="btn__label">Undo</span>
+      </button>
+      <button
+        type="button"
+        class="btn secondary"
+        :disabled="!props.canRedo"
+        :title="props.mode === 'editor' ? 'Redo region change' : 'Redo mark'"
+        @click="emit('redo')"
+      >
+        <span class="material-symbols-outlined btn__icon" aria-hidden="true">redo</span>
+        <span class="btn__label">Redo</span>
+      </button>
+      <button
+        v-if="props.mode === 'editor'"
+        type="button"
+        class="btn secondary"
+        title="Set every cell back to region 1"
+        @click="emit('clearRegions')"
+      >
+        <span class="material-symbols-outlined btn__icon" aria-hidden="true">grid_off</span>
+        <span class="btn__label">Clear regions</span>
+      </button>
     </div>
 
     <div class="toolbar-row toolbar-row--display">
@@ -114,24 +169,6 @@ const emit = defineEmits<{
       >
         <span class="material-symbols-outlined btn__icon" aria-hidden="true">backspace</span>
         <span class="btn__label">Clear board</span>
-      </button>
-      <button
-        type="button"
-        class="btn secondary"
-        :disabled="!props.canUndo"
-        @click="emit('undo')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">undo</span>
-        <span class="btn__label">Undo</span>
-      </button>
-      <button
-        type="button"
-        class="btn secondary"
-        :disabled="!props.canRedo"
-        @click="emit('redo')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">redo</span>
-        <span class="btn__label">Redo</span>
       </button>
       <button
         type="button"

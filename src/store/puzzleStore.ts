@@ -304,6 +304,10 @@ export function clearConsoleLog() {
 
 export function setMode(mode: Mode) {
   store.mode = mode;
+  // Editor paints regions, Play marks cells. Switching keeps a tool that
+  // matches the new mode instead of leaving the previous one active.
+  if (mode === 'editor') store.selectionMode = 'region';
+  else if (store.selectionMode === 'region') store.selectionMode = 'star';
   savePuzzleToStorage(store.puzzle);
   persistUIState();
 }
@@ -358,21 +362,51 @@ export function isTechniqueEnabled(technique: TechniqueId): boolean {
 
 const MAX_HISTORY_SIZE = 100;
 
-function pushToHistory() {
-  // Remove any future history if we're not at the end
+/**
+ * Record the current board as a history entry.
+ *
+ * History is a list of completed states with the index pointing at the one the
+ * store currently holds, so undo and redo are symmetric. Call this after the
+ * mutation, not before: the previous version pushed the pre-change state and
+ * never recorded the new one, which made redo restore a stale board.
+ */
+function commitToHistory() {
+  // Drop any future entries once the user diverges from the undone timeline.
   if (store.historyIndex < store.history.length - 1) {
     store.history = store.history.slice(0, store.historyIndex + 1);
   }
-  
-  // Add new state to history
-  store.history.push(deepClonePuzzleState(store.puzzle));
+
+  const snapshot = deepClonePuzzleState(store.puzzle);
+  const last = store.history[store.history.length - 1];
+  if (last && sameBoard(last, snapshot)) {
+    store.historyIndex = store.history.length - 1;
+    return;
+  }
+
+  store.history.push(snapshot);
   store.historyIndex = store.history.length - 1;
-  
-  // Limit history size
+
   if (store.history.length > MAX_HISTORY_SIZE) {
     store.history.shift();
     store.historyIndex--;
   }
+}
+
+function sameBoard(a: PuzzleState, b: PuzzleState): boolean {
+  if (a.def.size !== b.def.size) return false;
+  for (let r = 0; r < a.def.size; r += 1) {
+    for (let c = 0; c < a.def.size; c += 1) {
+      if (a.cells[r][c] !== b.cells[r][c]) return false;
+      if (a.def.regions[r][c] !== b.def.regions[r][c]) return false;
+    }
+  }
+  return true;
+}
+
+/** Start a fresh history timeline (used when a whole new puzzle is loaded). */
+function resetHistory() {
+  store.history = [deepClonePuzzleState(store.puzzle)];
+  store.historyIndex = 0;
 }
 
 export function undo() {
@@ -403,29 +437,52 @@ export function canRedo(): boolean {
 
 export function handleCellClickEditor(coords: Coords) {
   const id = store.selectedRegionId;
+  if (store.puzzle.def.regions[coords.row][coords.col] === id) return;
   store.puzzle.def.regions[coords.row][coords.col] = id;
+  commitToHistory();
+  clearVerificationCache();
+  savePuzzleToStorage(store.puzzle);
+}
+
+/**
+ * Reset every cell to region 1, keeping the move undoable.
+ *
+ * Clearing is how a user starts over with a new puzzle, so it must not be the
+ * one action that cannot be taken back.
+ */
+export function clearRegions() {
+  const size = store.puzzle.def.size;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      store.puzzle.def.regions[r][c] = 1;
+    }
+  }
+  commitToHistory();
   clearVerificationCache();
   savePuzzleToStorage(store.puzzle);
 }
 
 export function handleCellClickPlay(coords: Coords) {
   const current = store.puzzle.cells[coords.row][coords.col];
+  const tool = store.selectionMode;
   let next: CellState;
 
-  // Cycle: empty → cross → star → empty
-  if (current === 'empty') {
-    next = 'cross';
-  } else if (current === 'cross') {
-    next = 'star';
-  } else if (current === 'star') {
+  // Tap applies the selected tool. Tapping a cell that already holds that value
+  // clears it, so one stray tap is undone by one more tap and a star is never
+  // silently turned into a cross.
+  if (tool === 'cross') {
+    next = current === 'cross' ? 'empty' : 'cross';
+  } else if (tool === 'erase') {
     next = 'empty';
+  } else if (tool === 'star') {
+    next = current === 'star' ? 'empty' : 'star';
   } else {
-    next = current; // fallback (shouldn't happen)
+    // Legacy cycle, kept for callers that never set a tool.
+    next = current === 'empty' ? 'cross' : current === 'cross' ? 'star' : 'empty';
   }
 
   // Only push to history if state actually changed
   if (next !== current) {
-    pushToHistory();
     store.puzzle.cells[coords.row][coords.col] = next;
     if (next === 'star' && store.autoMarkNeighbors) {
       const size = store.puzzle.def.size;
@@ -435,6 +492,7 @@ export function handleCellClickPlay(coords: Coords) {
         }
       }
     }
+    commitToHistory();
     clearVerificationCache();
     savePuzzleToStorage(store.puzzle);
   }
@@ -459,7 +517,6 @@ export function applyHintToState(hint: Hint | null) {
   }
   if (allAlreadyMarked) return; // Nothing to do
   
-  pushToHistory();
   for (const c of hint.resultCells) {
     // For schema-based hints with mixed types, use schemaCellTypes
     if (hint.schemaCellTypes) {
@@ -486,6 +543,7 @@ export function applyHintToState(hint: Hint | null) {
       }
     }
   }
+  commitToHistory();
   clearVerificationCache();
   savePuzzleToStorage(store.puzzle);
 }
@@ -504,7 +562,6 @@ export function clearStarsAndCrosses() {
   }
   
   if (hasChanges) {
-    pushToHistory();
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
         if (store.puzzle.cells[r][c] === 'star' || store.puzzle.cells[r][c] === 'cross') {
@@ -512,6 +569,7 @@ export function clearStarsAndCrosses() {
         }
       }
     }
+    commitToHistory();
     clearVerificationCache();
     savePuzzleToStorage(store.puzzle);
   }
@@ -528,8 +586,8 @@ export function replacePuzzleFromImport(regions: number[][], cells: CellState[][
     cells,
   };
   
-  pushToHistory();
   store.puzzle = newPuzzle;
+  resetHistory();
   clearVerificationCache();
   store.mode = 'editor';
   store.selectionMode = 'region';

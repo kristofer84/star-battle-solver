@@ -20,6 +20,7 @@ import {
   applyHintToState,
   replacePuzzleFromImport,
   clearStarsAndCrosses,
+  clearRegions,
   setShowRowColNumbers,
   setShowAreaLabels,
   undo,
@@ -431,10 +432,25 @@ function handleRedo() {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  // Only handle shortcuts when in play mode and not typing in an input/textarea
-  if (store.mode !== 'play') return;
   const target = event.target as HTMLElement;
-  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
+
+  // Undo and redo work in both modes: the editor repaints regions, and a
+  // mis-tap there is as recoverable as one in play.
+  const modifier = event.metaKey || event.ctrlKey;
+  if (modifier && event.key.toLowerCase() === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) handleRedo();
+    else handleUndo();
+    return;
+  }
+  if (modifier && event.key.toLowerCase() === 'y') {
+    event.preventDefault();
+    handleRedo();
+    return;
+  }
+
+  if (store.mode !== 'play') return;
 
   if (event.key.toLowerCase() === 'h') {
     event.preventDefault();
@@ -442,6 +458,15 @@ function handleKeyDown(event: KeyboardEvent) {
   } else if (event.key.toLowerCase() === 'a') {
     event.preventDefault();
     applyHint();
+  } else if (event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    setSelectionMode('star');
+  } else if (event.key.toLowerCase() === 'x') {
+    event.preventDefault();
+    setSelectionMode('cross');
+  } else if (event.key.toLowerCase() === 'e') {
+    event.preventDefault();
+    setSelectionMode('erase');
   }
 }
 
@@ -689,6 +714,7 @@ watch(
         :can-redo="canRedo()" :region-theme="store.regionTheme" :theme-options="regionThemeOptions"
         :auto-mark-neighbors="store.autoMarkNeighbors"
         @change-mode="onChangeMode" @change-selection="onChangeSelection" @request-hint="requestHint"
+        @clear-regions="clearRegions"
         @apply-hint="applyHint" @try-solve="trySolve" @stop-solve="stopSolve" @clear="clearBoard"
         @toggle-row-col-numbers="() => setShowRowColNumbers(!store.showRowColNumbers)"
         @toggle-area-labels="() => setShowAreaLabels(!store.showAreaLabels)" @undo="handleUndo" @redo="handleRedo"
