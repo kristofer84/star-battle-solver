@@ -23,6 +23,9 @@ import {
 } from './deductionUtils';
 import { validateState } from './validation';
 
+/** Techniques whose cell deductions already explain themselves. */
+const CASE_SPLIT_TECHNIQUES = new Set<string>(['forcing-chains', 'line-case-split']);
+
 let hintCounter = 0;
 
 function nextHintId() {
@@ -364,13 +367,14 @@ function resolveCellDeductions(
       explanation = `Combining constraints from ${techniqueList.join(' and ')} narrows down ${resultCells.length === 1 ? 'this cell' : 'these cells'}.`;
     }
 
-    // Forcing chains ship their own reasoning (the forced marks and the rule
-    // that breaks). For a single cell that reasoning is the whole hint, so it
-    // replaces the generic one-liner instead of hiding in the deductions list.
+    // The case-split techniques ship their own reasoning (the forced marks and
+    // the rule that breaks). For a single cell that reasoning is the whole
+    // hint, so it replaces the generic one-liner instead of hiding in the
+    // deductions list.
     if (
       resultCells.length === 1 &&
       techniqueList.length === 1 &&
-      primaryTechnique === 'forcing-chains'
+      CASE_SPLIT_TECHNIQUES.has(primaryTechnique)
     ) {
       const chain = supportingDeductions.find(
         (ded): ded is CellDeduction => ded.kind === 'cell' && !!ded.explanation

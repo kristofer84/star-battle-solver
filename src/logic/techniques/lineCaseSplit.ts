@@ -1,4 +1,4 @@
-import type { PuzzleState, Coords, CellState } from '../../types/puzzle';
+import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, AreaDeduction, CellDeduction } from '../../types/deductions';
 import {
@@ -9,11 +9,20 @@ import {
   countStars,
   neighbors8,
   getCell,
-  idToLetter,
   formatRow,
   formatCol,
 } from '../helpers';
 import { findForcedPlacementResult } from './forcedPlacement';
+import {
+  describeChain,
+  listLabels,
+  cellLabel,
+  propagateFixedPoint,
+  type Propagation,
+} from '../propagation';
+
+/** Propagation rounds per branch. */
+const MAX_PROPAGATION_ITER = 8;
 
 let hintCounter = 0;
 function nextHintId() {
@@ -189,18 +198,18 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
       if (placements.length < 2) continue; // need at least two branches to combine
       if (placements.length > 4) continue; // safety cap on branches
 
-      const branchResults: { placement: Coords[]; forcedStars: Coords[] | null }[] = [];
+      const branchResults: { placement: Coords[]; result: Propagation }[] = [];
       for (const placement of placements) {
         if (propagationBudget <= 0) break;
         propagationBudget -= 1;
-        const forcedStars = propagateForcedStars(state, placement);
-        branchResults.push({ placement, forcedStars });
+        const result = propagateForcedStars(state, placement);
+        branchResults.push({ placement, result });
       }
       if (branchResults.length < placements.length) continue;
 
       // Branches that lead to contradiction → those candidate cells can be
       // crossed directly.
-      const validBranches = branchResults.filter((b) => b.forcedStars !== null);
+      const validBranches = branchResults.filter((b) => b.result.ok);
       if (validBranches.length === 0) continue;
 
       if (validBranches.length < branchResults.length) {
@@ -224,7 +233,7 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
               technique: 'line-case-split',
               cell,
               type: 'forceEmpty',
-              explanation: `Every ${lineType === 'row' ? formatRow(lineId) : formatCol(lineId)} placement that uses (${cell.row},${cell.col}) leads to a contradiction.`,
+              explanation: explainDeadBranch(lineType, lineId, cell, branchResults),
             };
             deductions.push(ded);
           }
@@ -245,7 +254,8 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
           const perBranchCells: Coords[][] = [];
           let everyBranchHasOne = true;
           for (const b of validBranches) {
-            const inOther = (b.forcedStars as Coords[]).filter((c) => {
+            const branchStars = b.result.ok ? b.result.stars : [];
+            const inOther = branchStars.filter((c) => {
               const matchesLine = otherType === 'row' ? c.row === otherId : c.col === otherId;
               if (!matchesLine) return false;
               // Only count cells that were empty in the input state — those
@@ -326,11 +336,17 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
   }
   const saturation = trySaturationHint(combined, state);
   if (saturation) {
-    // Return the saturation hint and surface the *contributing* AreaDeductions
-    // (each with its own explanation text identifying the source technique)
-    // as the result's deduction context, so the UI's Supporting deductions
-    // panel can show what the hint combined.
-    return { type: 'hint', hint: saturation.hint, deductions: saturation.supporting };
+    // Return the saturation hint and surface both the *contributing*
+    // AreaDeductions (each with its own explanation text identifying the
+    // source technique) and any cell-level contradictions found on the way.
+    // The cell deductions carry the chain that killed the branch, so dropping
+    // them would hide the reasoning the panel is there to show.
+    const cellDeductions = deductions.filter((d) => d.kind === 'cell');
+    return {
+      type: 'hint',
+      hint: saturation.hint,
+      deductions: [...saturation.supporting, ...cellDeductions],
+    };
   }
 
   return { type: 'deductions', deductions };
@@ -421,162 +437,48 @@ function enumerateLinePlacements(
 }
 
 /**
+ * Explain why a candidate cell may never take one of the line's stars: every
+ * placement that uses it dies, and the first such dead branch is spelled out
+ * (hypothesis → forced marks → the rule that breaks).
+ */
+function explainDeadBranch(
+  lineType: 'row' | 'column',
+  lineId: number,
+  cell: Coords,
+  branchResults: Array<{ placement: Coords[]; result: Propagation }>,
+): string {
+  const lineLabel = lineType === 'row' ? `row ${lineId + 1}` : `column ${lineId + 1}`;
+  const usesCell = (placement: Coords[]) =>
+    placement.some((p) => p.row === cell.row && p.col === cell.col);
+
+  const dead = branchResults.filter((b) => !b.result.ok && usesCell(b.placement));
+  const first = dead[0];
+
+  if (!first || first.result.ok) {
+    return `Every ${lineLabel} placement that uses ${cellLabel(cell)} leads to a contradiction.`;
+  }
+
+  const prefix =
+    dead.length > 1
+      ? `${dead.length} of the ${branchResults.length} ${lineLabel} placements use ${cellLabel(cell)}, and none of them survive. `
+      : '';
+
+  return (
+    prefix +
+    describeChain({
+      hypothesis: `Placing the ${lineLabel} stars at ${listLabels(first.placement)}`,
+      conclusion: `no ${lineLabel} placement may use ${cellLabel(cell)}`,
+      result: first.result,
+    })
+  );
+}
+
+/**
  * Propagate forced consequences from hypothetically placing the given stars.
  *
- * Applies, to fixed point (or `MAX_ITER` rounds):
- *   - star-adjacency crosses (8-neighbours)
- *   - 2×2 single-star crosses
- *   - line/region saturation (quota met → empties → crosses)
- *   - line/region tightness (remaining empties == remaining stars → empties → stars)
- *
- * Returns the list of *all* stars on the propagated board, or `null` if
- * propagation detects a contradiction (an over-saturated unit or a
- * 2×2/adjacency violation).
+ * Thin wrapper over the shared propagation module, which records every forced
+ * mark and the rule that broke so the technique can explain its case split.
  */
-function propagateForcedStars(state: PuzzleState, placement: Coords[]): Coords[] | null {
-  const { size, starsPerUnit, regions } = state.def;
-  const cells: CellState[][] = state.cells.map((row) => [...row]);
-
-  for (const star of placement) {
-    if (cells[star.row][star.col] !== 'empty') return null;
-    cells[star.row][star.col] = 'star';
-  }
-
-  const MAX_ITER = 8;
-
-  for (let iter = 0; iter < MAX_ITER; iter += 1) {
-    let changed = false;
-
-    // 1. Star adjacency crosses + adjacent-star contradiction.
-    for (let r = 0; r < size; r += 1) {
-      for (let c = 0; c < size; c += 1) {
-        if (cells[r][c] !== 'star') continue;
-        for (const nb of neighbors8({ row: r, col: c }, size)) {
-          if (cells[nb.row][nb.col] === 'star' && (nb.row !== r || nb.col !== c)) {
-            return null; // adjacent stars
-          }
-          if (cells[nb.row][nb.col] === 'empty') {
-            cells[nb.row][nb.col] = 'cross';
-            changed = true;
-          }
-        }
-      }
-    }
-
-    // 2. 2×2: at most one star per 2×2 window.
-    for (let r = 0; r < size - 1; r += 1) {
-      for (let c = 0; c < size - 1; c += 1) {
-        const block: Coords[] = [
-          { row: r, col: c },
-          { row: r, col: c + 1 },
-          { row: r + 1, col: c },
-          { row: r + 1, col: c + 1 },
-        ];
-        let starCount = 0;
-        for (const b of block) if (cells[b.row][b.col] === 'star') starCount += 1;
-        if (starCount > 1) return null;
-        if (starCount === 1) {
-          for (const b of block) {
-            if (cells[b.row][b.col] === 'empty') {
-              cells[b.row][b.col] = 'cross';
-              changed = true;
-            }
-          }
-        }
-      }
-    }
-
-    // 3. Row quota & tightness.
-    for (let r = 0; r < size; r += 1) {
-      let stars = 0;
-      let empties = 0;
-      const emptyList: Coords[] = [];
-      for (let c = 0; c < size; c += 1) {
-        if (cells[r][c] === 'star') stars += 1;
-        else if (cells[r][c] === 'empty') {
-          empties += 1;
-          emptyList.push({ row: r, col: c });
-        }
-      }
-      if (stars > starsPerUnit) return null;
-      if (stars + empties < starsPerUnit) return null;
-      if (stars === starsPerUnit && empties > 0) {
-        for (const e of emptyList) cells[e.row][e.col] = 'cross';
-        changed = true;
-      } else if (starsPerUnit - stars === empties && empties > 0) {
-        for (const e of emptyList) cells[e.row][e.col] = 'star';
-        changed = true;
-      }
-    }
-
-    // 4. Column quota & tightness.
-    for (let c = 0; c < size; c += 1) {
-      let stars = 0;
-      let empties = 0;
-      const emptyList: Coords[] = [];
-      for (let r = 0; r < size; r += 1) {
-        if (cells[r][c] === 'star') stars += 1;
-        else if (cells[r][c] === 'empty') {
-          empties += 1;
-          emptyList.push({ row: r, col: c });
-        }
-      }
-      if (stars > starsPerUnit) return null;
-      if (stars + empties < starsPerUnit) return null;
-      if (stars === starsPerUnit && empties > 0) {
-        for (const e of emptyList) cells[e.row][e.col] = 'cross';
-        changed = true;
-      } else if (starsPerUnit - stars === empties && empties > 0) {
-        for (const e of emptyList) cells[e.row][e.col] = 'star';
-        changed = true;
-      }
-    }
-
-    // 5. Region quota & tightness.
-    const regionStars = new Map<number, number>();
-    const regionEmpties = new Map<number, Coords[]>();
-    for (let r = 0; r < size; r += 1) {
-      for (let c = 0; c < size; c += 1) {
-        const id = regions[r][c];
-        if (cells[r][c] === 'star') {
-          regionStars.set(id, (regionStars.get(id) ?? 0) + 1);
-        } else if (cells[r][c] === 'empty') {
-          if (!regionEmpties.has(id)) regionEmpties.set(id, []);
-          regionEmpties.get(id)!.push({ row: r, col: c });
-        }
-      }
-    }
-    for (const [id, stars] of regionStars) {
-      const empties = regionEmpties.get(id) ?? [];
-      if (stars > starsPerUnit) return null;
-      if (stars + empties.length < starsPerUnit) return null;
-      if (stars === starsPerUnit && empties.length > 0) {
-        for (const e of empties) cells[e.row][e.col] = 'cross';
-        changed = true;
-      } else if (starsPerUnit - stars === empties.length && empties.length > 0) {
-        for (const e of empties) cells[e.row][e.col] = 'star';
-        changed = true;
-      }
-    }
-    // Regions that have no stars yet but missing from regionStars: treat as 0.
-    for (const [id, empties] of regionEmpties) {
-      if (regionStars.has(id)) continue;
-      if (empties.length < starsPerUnit) return null;
-      if (starsPerUnit === empties.length) {
-        for (const e of empties) cells[e.row][e.col] = 'star';
-        changed = true;
-      }
-    }
-
-    if (!changed) break;
-  }
-
-  // Collect every star on the propagated board.
-  const out: Coords[] = [];
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      if (cells[r][c] === 'star') out.push({ row: r, col: c });
-    }
-  }
-  return out;
+function propagateForcedStars(state: PuzzleState, placement: Coords[]): Propagation {
+  return propagateFixedPoint(state, { cells: placement, value: 'star' }, MAX_PROPAGATION_ITER);
 }
