@@ -295,7 +295,7 @@ function simulateStarPlacement(
       return {
         breaksUnit: true,
         reason: violationType,
-        affectedUnit: `row ${row}`,
+        affectedUnit: `row ${row + 1}`,
         affectedUnitType: 'row',
         affectedUnitId: row,
       };
@@ -323,7 +323,7 @@ function simulateStarPlacement(
       return {
         breaksUnit: true,
         reason: violationType,
-        affectedUnit: `column ${col}`,
+        affectedUnit: `column ${col + 1}`,
         affectedUnitType: 'col',
         affectedUnitId: col,
       };

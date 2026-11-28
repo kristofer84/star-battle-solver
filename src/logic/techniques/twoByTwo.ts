@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, CellDeduction } from '../../types/deductions';
-import { emptyCells, idToLetter } from '../helpers';
+import { emptyCells, idToLetter, cellLabel } from '../helpers';
 import { subsetContainsStar } from '../regionCandidatesCache';
 
 let hintCounter = 0;
@@ -69,7 +69,7 @@ export function findTwoByTwoHint(state: PuzzleState): Hint | null {
           resultCells: empties,
           explanation:
             `Region ${idToLetter(regionId)}: every valid star placement uses some cell of this 2×2, ` +
-            `and three of its cells are already crossed — so (${empties[0].row},${empties[0].col}) is a forced star.`,
+            `and three of its cells are already crossed — so ${cellLabel(empties[0])} is a forced star.`,
           highlights: { regions: [regionId], cells: block },
         };
       }
@@ -107,7 +107,7 @@ export function findTwoByTwoResult(state: PuzzleState): TechniqueResult {
               type: 'forceEmpty',
               cell,
               technique: 'two-by-two',
-              explanation: `2×2 block at (${r},${c}) has a star; (${cell.row},${cell.col}) must be a cross.`,
+              explanation: `2×2 block at ${cellLabel({ row: r, col: c })} has a star; ${cellLabel(cell)} must be a cross.`,
             });
           }
         }
@@ -136,7 +136,7 @@ export function findTwoByTwoResult(state: PuzzleState): TechniqueResult {
           technique: 'two-by-two',
           explanation:
             `Region ${idToLetter(regionId)}: every valid star placement uses some cell of this 2×2 ` +
-            `and three cells are already crossed; (${empties[0].row},${empties[0].col}) is a forced star.`,
+            `and three cells are already crossed; ${cellLabel(empties[0])} is a forced star.`,
         });
       }
     }

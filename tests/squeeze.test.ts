@@ -75,7 +75,7 @@ describe('Squeeze Technique', () => {
       expect(hint.technique).toBe('squeeze');
       expect(hint.resultCells).toHaveLength(1);
       expect(hint.resultCells[0]).toEqual({ row: 0, col: 5 });
-      expect(hint.explanation).toContain('Row 0');
+      expect(hint.explanation).toContain('Row 1');
       expect(hint.explanation).toContain('crosses and 2×2 constraints');
       expect(hint.highlights?.rows).toContain(0);
       expect(hint.highlights?.cells).toHaveLength(1);

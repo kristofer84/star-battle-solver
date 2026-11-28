@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, CellDeduction } from '../../types/deductions';
-import { regionCells, countStars, neighbors8, idToLetter } from '../helpers';
+import { regionCells, countStars, neighbors8, idToLetter, cellLabel } from '../helpers';
 
 /**
  * Region Candidate Enumeration:
@@ -120,7 +120,7 @@ export function findRegionCandidatesResult(state: PuzzleState): TechniqueResult 
           type: 'forceEmpty',
           cell,
           technique: 'region-candidates',
-          explanation: `Region ${label}: (${cell.row},${cell.col}) appears in none of the ${totalValid} valid star placements.`,
+          explanation: `Region ${label}: ${cellLabel(cell)} appears in none of the ${totalValid} valid star placements.`,
         });
       } else if (inclusionCount[i] === totalValid) {
         deductions.push({
@@ -128,7 +128,7 @@ export function findRegionCandidatesResult(state: PuzzleState): TechniqueResult 
           type: 'forceStar',
           cell,
           technique: 'region-candidates',
-          explanation: `Region ${label}: (${cell.row},${cell.col}) appears in all ${totalValid} valid star placements.`,
+          explanation: `Region ${label}: ${cellLabel(cell)} appears in all ${totalValid} valid star placements.`,
         });
       }
     }

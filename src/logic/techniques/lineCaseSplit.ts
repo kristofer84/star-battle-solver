@@ -11,15 +11,11 @@ import {
   getCell,
   formatRow,
   formatCol,
+  cellLabel,
+  cellLabelList,
 } from '../helpers';
 import { findForcedPlacementResult } from './forcedPlacement';
-import {
-  describeChain,
-  listLabels,
-  cellLabel,
-  propagateFixedPoint,
-  type Propagation,
-} from '../propagation';
+import { describeChain, propagateFixedPoint, type Propagation } from '../propagation';
 
 /** Propagation rounds per branch. */
 const MAX_PROPAGATION_ITER = 8;
@@ -107,7 +103,7 @@ function trySaturationHint(
         // origin (region projection, case-split branch, etc.) without
         // hunting around.
         const subsetBullets = selected.map((s) => {
-          const cellsStr = s.emptyCands.map((c) => `(${c.row},${c.col})`).join(', ');
+          const cellsStr = cellLabelList(s.emptyCands);
           const where = s.ded.explanation ?? `${s.ded.technique}`;
           return `• ≥${s.minStars} star${s.minStars === 1 ? '' : 's'} in {${cellsStr}}  —  ${where}`;
         });
@@ -297,8 +293,8 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
           if (candidateCells.length >= otherEmpties.length) continue;
 
           const explanation = lineType === 'row'
-            ? `Splitting on ${formatRow(lineId)}'s ${placements.length} possible placement${placements.length === 1 ? '' : 's'}, every case forces a star in ${otherType === 'row' ? formatRow(otherId) : formatCol(otherId)} within {${candidateCells.map((c) => `(${c.row},${c.col})`).join(', ')}}.`
-            : `Splitting on ${formatCol(lineId)}'s ${placements.length} possible placement${placements.length === 1 ? '' : 's'}, every case forces a star in ${otherType === 'row' ? formatRow(otherId) : formatCol(otherId)} within {${candidateCells.map((c) => `(${c.row},${c.col})`).join(', ')}}.`;
+            ? `Splitting on ${formatRow(lineId)}'s ${placements.length} possible placement${placements.length === 1 ? '' : 's'}, every case forces a star in ${otherType === 'row' ? formatRow(otherId) : formatCol(otherId)} within {${cellLabelList(candidateCells)}}.`
+            : `Splitting on ${formatCol(lineId)}'s ${placements.length} possible placement${placements.length === 1 ? '' : 's'}, every case forces a star in ${otherType === 'row' ? formatRow(otherId) : formatCol(otherId)} within {${cellLabelList(candidateCells)}}.`;
 
           const ded: AreaDeduction = {
             kind: 'area',
@@ -466,7 +462,7 @@ function explainDeadBranch(
   return (
     prefix +
     describeChain({
-      hypothesis: `Placing the ${lineLabel} stars at ${listLabels(first.placement)}`,
+      hypothesis: `Placing the ${lineLabel} stars at ${cellLabelList(first.placement)}`,
       conclusion: `no ${lineLabel} placement may use ${cellLabel(cell)}`,
       result: first.result,
     })

@@ -58,7 +58,7 @@ describe('Cross Pressure technique', () => {
         expect(hasAbove || hasBelow).toBe(true);
         
         // Verify explanation mentions the row and adjacent cells
-        expect(hint.explanation).toContain('Row 5');
+        expect(hint.explanation).toContain('Row 6');
         expect(hint.explanation.toLowerCase()).toContain('adjacent');
       }
     });
@@ -104,7 +104,7 @@ describe('Cross Pressure technique', () => {
         expect(hasLeft || hasRight).toBe(true);
         
         // Verify explanation mentions the column and adjacent cells
-        expect(hint.explanation).toContain('Column 5');
+        expect(hint.explanation).toContain('Column 6');
         expect(hint.explanation.toLowerCase()).toContain('adjacent');
       }
     });

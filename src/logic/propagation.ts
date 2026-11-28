@@ -1,5 +1,5 @@
 import type { PuzzleState, Coords, CellState } from '../types/puzzle';
-import { neighbors8, idToLetter } from './helpers';
+import { neighbors8, idToLetter, cellLabel, cellLabelList } from './helpers';
 
 /**
  * Shared fixed-point propagation used by the case-split techniques
@@ -26,17 +26,6 @@ export interface ChainStep {
 export type Propagation =
   | { ok: true; steps: ChainStep[]; stars: Coords[] }
   | { ok: false; steps: ChainStep[]; contradiction: string };
-
-export function cellLabel(cell: Coords): string {
-  return `R${cell.row + 1}C${cell.col + 1}`;
-}
-
-export function listLabels(cells: Coords[]): string {
-  const labels = cells.map(cellLabel);
-  if (labels.length === 1) return labels[0];
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-}
 
 function valueWord(value: 'star' | 'cross', plural: boolean): string {
   if (value === 'star') return plural ? 'stars' : 'a star';
@@ -69,7 +58,7 @@ export function describeChain({
   }
 
   const clause = (step: ChainStep) =>
-    `${listLabels(step.cells)} to be ${valueWord(step.value, step.cells.length > 1)} (${step.reason})`;
+    `${cellLabelList(step.cells)} to be ${valueWord(step.value, step.cells.length > 1)} (${step.reason})`;
 
   // Short chains read as one sequence. Long ones show the first forced batch
   // and the last few (the ones next to the contradiction), so the reader sees

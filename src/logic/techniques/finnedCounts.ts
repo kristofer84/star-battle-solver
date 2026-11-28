@@ -14,6 +14,7 @@ import {
   formatRow,
   formatCol,
   idToLetter,
+  cellLabel,
 } from '../helpers';
 
 let hintCounter = 0;
@@ -358,7 +359,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
           }
           
           if (nonFinCells.length > 0) {
-            const explanation = `${formatRow(r)} and region ${idToLetter(regionId)} can have at most ${maxStars} star(s) in their intersection. Using a finned overcounting argument with cell (${finCell.row},${finCell.col}) as the fin: if the fin is a star, then all ${nonFinCells.length} remaining cells must be crosses.`;
+            const explanation = `${formatRow(r)} and region ${idToLetter(regionId)} can have at most ${maxStars} star(s) in their intersection. Using a finned overcounting argument with cell ${cellLabel(finCell)} as the fin: if the fin is a star, then all ${nonFinCells.length} remaining cells must be crosses.`;
             
             return {
               id: nextHintId(),

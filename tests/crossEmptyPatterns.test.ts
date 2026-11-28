@@ -47,7 +47,7 @@ describe('Cross-Empty Patterns technique', () => {
         expect(horizontal.length).toBe(0);
         
         // Verify explanation mentions the row and vertical adjacency
-        expect(hint.explanation).toContain('Row 5');
+        expect(hint.explanation).toContain('Row 6');
         expect(hint.explanation.toLowerCase()).toContain('vertically');
       }
     });
@@ -95,7 +95,7 @@ describe('Cross-Empty Patterns technique', () => {
         expect(vertical.length).toBe(0);
         
         // Verify explanation mentions the column and horizontal adjacency
-        expect(hint.explanation).toContain('Column 5');
+        expect(hint.explanation).toContain('Column 6');
         expect(hint.explanation.toLowerCase()).toContain('horizontally');
       }
     });
@@ -207,7 +207,7 @@ describe('Cross-Empty Patterns technique', () => {
         expect(horizontal.length).toBe(0);
         
         // Verify explanation mentions the split and vertical adjacency
-        expect(hint.explanation).toContain('Row 5');
+        expect(hint.explanation).toContain('Row 6');
         expect(hint.explanation.toLowerCase()).toContain('2+3');
         expect(hint.explanation.toLowerCase()).toContain('vertically');
       }
@@ -262,7 +262,7 @@ describe('Cross-Empty Patterns technique', () => {
         expect(vertical.length).toBe(0);
         
         // Verify explanation mentions the split and horizontal adjacency
-        expect(hint.explanation).toContain('Column 5');
+        expect(hint.explanation).toContain('Column 6');
         expect(hint.explanation.toLowerCase()).toContain('2+3');
         expect(hint.explanation.toLowerCase()).toContain('horizontally');
       }

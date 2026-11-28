@@ -15,6 +15,9 @@ import {
   emptyCells,
   countStars,
   idToLetter,
+  formatRow,
+  formatCol,
+  cellLabelList,
 } from './helpers';
 import {
   filterValidDeductions,
@@ -993,9 +996,9 @@ function resolveLineSaturation(
 
         const supportingDeductions = selected.map((s) => s.ded);
 
-        const lineLabel = lineType === 'row' ? `Row ${lineId}` : `Column ${lineId}`;
+        const lineLabel = lineType === 'row' ? formatRow(lineId) : formatCol(lineId);
         const parts = selected.map((s) => {
-          const cellsStr = s.emptyCands.map((c) => `(${c.row},${c.col})`).join(', ');
+          const cellsStr = cellLabelList(s.emptyCands);
           return `≥${s.minStars} star${s.minStars === 1 ? '' : 's'} in {${cellsStr}}`;
         });
         const explanation =

@@ -9,7 +9,8 @@ import {
   countStars,
   formatRow,
   formatCol,
-  idToLetter
+  idToLetter,
+  cellLabel
 } from '../helpers';
 import { countSolutions } from '../search';
 
@@ -288,7 +289,7 @@ function buildCombinedExplanation(
   isolationContext: IsolationContext,
   uniquenessExplanation: string
 ): string {
-  const cellRef = `(${cell.row}, ${cell.col})`;
+  const cellRef = cellLabel(cell);
   
   return `By a thread at sea: Cell ${cellRef} is in isolation at ${isolationContext.description}, ` +
          `and by uniqueness reasoning, it must be a ${forcedValue}. ${uniquenessExplanation}`;

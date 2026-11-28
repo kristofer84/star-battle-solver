@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult } from '../../types/deductions';
-import { neighbors8 } from '../helpers';
+import { neighbors8, cellLabel } from '../helpers';
 
 let hintCounter = 0;
 function nextHintId() {
@@ -238,14 +238,14 @@ function buildHint(
   const totalRequired = n * state.def.starsPerUnit;
   const indices = Array.from({ length: n }, (_, i) => start + i);
   const stripLabel = orientation === 'col'
-    ? (n === 1 ? `Column ${start}` : `Columns ${indices.join('–')}`)
-    : (n === 1 ? `Row ${start}` : `Rows ${indices.join('–')}`);
+    ? (n === 1 ? `Column ${start + 1}` : `Columns ${indices.map((i) => i + 1).join('–')}`)
+    : (n === 1 ? `Row ${start + 1}` : `Rows ${indices.map((i) => i + 1).join('–')}`);
 
   const surplus = D - cover.size;
   const blockWord = cover.size === 1 ? 'block' : 'blocks';
   const farCount = eF.length;
   const nearCount = eR.length;
-  const targetDesc = `(${target.row},${target.col})`;
+  const targetDesc = `${cellLabel(target)}`;
 
   const explanation =
     `${stripLabel} must contain ${totalRequired} stars; ${starsPlaced} placed leaves ${D} needed. ` +

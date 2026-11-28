@@ -108,17 +108,36 @@ export function idToLetter(id: number): string {
 
 
 /**
- * Format a row number (0-indexed) for display in explanations
+ * Format a row number for display in explanations (1-indexed, matching the UI)
  */
 export function formatRow(row: number): string {
-  return `Row ${row}`;
+  return `Row ${row + 1}`;
 }
 
 /**
- * Format a column number (0-indexed) for display in explanations
+ * Format a column number for display in explanations (1-indexed, matching the UI)
  */
 export function formatCol(col: number): string {
-  return `Column ${col}`;
+  return `Column ${col + 1}`;
+}
+
+/**
+ * Canonical single-cell label for explanations, e.g. `R3C5` (1-indexed).
+ */
+export function cellLabel(cell: Coords): string {
+  return `R${cell.row + 1}C${cell.col + 1}`;
+}
+
+/**
+ * Join cell labels for explanations: "R1C2", "R1C2 and R1C7",
+ * "R1C2, R1C3 and R1C7".
+ */
+export function cellLabelList(cells: Coords[]): string {
+  const labels = cells.map(cellLabel);
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }
 
 /**

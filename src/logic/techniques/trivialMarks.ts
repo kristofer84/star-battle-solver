@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction } from '../../types/deductions';
-import { rowCells, colCells, regionCells, emptyCells, neighbors8, countStars, formatRow, formatCol, idToLetter } from '../helpers';
+import { rowCells, colCells, regionCells, emptyCells, neighbors8, countStars, formatRow, formatCol, idToLetter, cellLabel } from '../helpers';
 
 let hintCounter = 0;
 
@@ -172,7 +172,7 @@ export function findTrivialMarksResult(state: PuzzleState): TechniqueResult {
             technique: 'trivial-marks',
             cell: nb,
             type: 'forceEmpty',
-            explanation: `Adjacent to star at (${r},${c}).`,
+            explanation: `Adjacent to star at ${cellLabel({ row: r, col: c })}.`,
           });
         }
       }

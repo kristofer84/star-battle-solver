@@ -9,6 +9,7 @@ import {
   getCell,
   formatRow,
   formatCol,
+  cellLabelList,
 } from '../helpers';
 import { canPlaceAllStarsSimultaneously } from '../constraints/placement';
 
@@ -383,15 +384,13 @@ function computeSquareCounting(state: PuzzleState): { hint: Hint | null; deducti
     // Hint
     if (evalRes.forcedStars.length > 0) {
       const explanation =
-        `${kind === 'rows' ? 'Rows' : 'Columns'} ${
+        `${
           kind === 'rows'
             ? `${formatRow(units[0])} and ${formatRow(units[1])}`
             : `${formatCol(units[0])} and ${formatCol(units[1])}`
         } need ${evalRes.remainingStars} more star(s). ` +
         `Considering all globally valid placements using ${evalRes.remainingStars} non-overlapping 2×2 block(s), ` +
-        `these star(s) are forced: ${evalRes.forcedStars
-          .map(c => `(${formatRow(c.row)}, ${formatCol(c.col)})`)
-          .join(', ')}.`;
+        `these star(s) are forced: ${cellLabelList(evalRes.forcedStars)}.`;
 
       const candidateHint: Hint = {
         id: nextHintId(),

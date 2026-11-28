@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction } from '../../types/deductions';
-import { emptyCells, getCell, neighbors8 } from '../helpers';
+import { emptyCells, getCell, neighbors8, cellLabel } from '../helpers';
 import { countSolutions } from '../search';
 
 let hintCounter = 0;
@@ -236,7 +236,7 @@ function buildExplanation(
   otherCount: number,
   state: PuzzleState
 ): string {
-  const cellRef = `(${cell.row}, ${cell.col})`;
+  const cellRef = cellLabel(cell);
   const opposite = forcedValue === 'star' ? 'cross' : 'star';
   
   if (otherCount === 0) {
