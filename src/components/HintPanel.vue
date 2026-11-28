@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Hint } from '../types/hints';
+import type { Hint, TechniqueId } from '../types/hints';
 import type { Deduction } from '../types/deductions';
 import type { Coords } from '../types/puzzle';
 import { techniqueNameById } from '../logic/techniques';
@@ -23,6 +23,22 @@ function formatCoords(cell: Coords): string {
   return `R${cell.row + 1}C${cell.col + 1}`;
 }
 
+function techniqueName(technique: TechniqueId): string {
+  return techniqueNameById[technique] ?? technique;
+}
+
+/** 2x2 blocks are indexed by block (bRow, bCol); square-counting reuses the
+ * field for cell coordinates. Render whichever the technique means. */
+function formatBlock(deduction: Extract<Deduction, { kind: 'block' }>): string {
+  const { bRow, bCol } = deduction.block;
+  if (deduction.technique === 'square-counting') {
+    return `Block at ${formatCoords({ row: bRow, col: bCol })}`;
+  }
+  const topLeft = { row: 2 * bRow, col: 2 * bCol };
+  const bottomRight = { row: 2 * bRow + 1, col: 2 * bCol + 1 };
+  return `2x2 block ${formatCoords(topLeft)} to ${formatCoords(bottomRight)}`;
+}
+
 function formatAreaLabel(areaType: 'row' | 'column' | 'region', areaId: number): string {
   if (areaType === 'row') return `Row ${areaId + 1}`;
   if (areaType === 'column') return `Column ${areaId + 1}`;
@@ -42,7 +58,7 @@ function summarizeDeduction(deduction: Deduction): string {
   switch (deduction.kind) {
     case 'cell': {
       const target = deduction.type === 'forceStar' ? 'a star' : 'empty';
-      const base = `${formatCoords(deduction.cell)} must be ${target} (${deduction.technique})`;
+      const base = `${formatCoords(deduction.cell)} must be ${target} (${techniqueName(deduction.technique)})`;
       return deduction.explanation ? `${base} – ${deduction.explanation}` : base;
     }
     case 'block': {
@@ -54,7 +70,7 @@ function summarizeDeduction(deduction: Deduction): string {
             : deduction.minStars !== undefined
               ? `≥ ${deduction.minStars} star${deduction.minStars === 1 ? '' : 's'}`
               : 'star bound';
-      const base = `Block (${deduction.block.bRow},${deduction.block.bCol}) ${bounds} (${deduction.technique})`;
+      const base = `${formatBlock(deduction)} ${bounds} (${techniqueName(deduction.technique)})`;
       return deduction.explanation ? `${base} – ${deduction.explanation}` : base;
     }
     case 'area': {
@@ -70,18 +86,18 @@ function summarizeDeduction(deduction: Deduction): string {
         boundParts.push(`max ${deduction.maxStars}`);
       }
       const bounds = boundParts.length > 0 ? ` (${boundParts.join(', ')})` : '';
-      const base = `${label}${bounds} via ${deduction.technique}. Candidates: ${formatCellList(deduction.candidateCells)}.`;
+      const base = `${label}${bounds} via ${techniqueName(deduction.technique)}. Candidates: ${formatCellList(deduction.candidateCells)}.`;
       return deduction.explanation ? `${base} ${deduction.explanation}` : base;
     }
     case 'exclusive-set': {
-      const base = `Exclusive set (${formatCellList(deduction.cells)}) requires ${deduction.starsRequired} star${deduction.starsRequired === 1 ? '' : 's'} (${deduction.technique})`;
+      const base = `Exclusive set (${formatCellList(deduction.cells)}) requires ${deduction.starsRequired} star${deduction.starsRequired === 1 ? '' : 's'} (${techniqueName(deduction.technique)})`;
       return deduction.explanation ? `${base} – ${deduction.explanation}` : base;
     }
     case 'area-relation': {
       const areaSummary = deduction.areas
         .map((area) => `${formatAreaLabel(area.areaType, area.areaId)}: ${formatCellList(area.candidateCells, 4)}`)
         .join(' · ');
-      const base = `Area relation (${deduction.technique}) totals ${deduction.totalStars} star${deduction.totalStars === 1 ? '' : 's'} across ${deduction.areas.length} area${deduction.areas.length === 1 ? '' : 's'}. ${areaSummary}`;
+      const base = `Area relation (${techniqueName(deduction.technique)}) totals ${deduction.totalStars} star${deduction.totalStars === 1 ? '' : 's'} across ${deduction.areas.length} area${deduction.areas.length === 1 ? '' : 's'}. ${areaSummary}`;
       return deduction.explanation ? `${base} – ${deduction.explanation}` : base;
     }
   }
@@ -159,7 +175,7 @@ const hiddenDeductionCount = computed(() =>
           Hint
         </div>
         <div v-if="hint" class="subtle-text">
-          {{ techniqueNameById[hint.technique] }} ({{ hint.technique }})
+          {{ techniqueName(hint.technique) }}
         </div>
       </div>
       <div class="pill">

@@ -972,7 +972,6 @@ watch(
                       @change="onTechniqueToggle(tech.id, $event)" />
                     <div class="technique-toggle__info">
                       <div class="technique-toggle__name">{{ tech.name }}</div>
-                      <div class="technique-toggle__id">{{ tech.id }}</div>
                     </div>
                   </label>
                 </div>

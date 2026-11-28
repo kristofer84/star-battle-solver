@@ -22,9 +22,7 @@ import {
   cellsEqual,
 } from './deductionUtils';
 import { validateState } from './validation';
-
-/** Techniques whose cell deductions already explain themselves. */
-const CASE_SPLIT_TECHNIQUES = new Set<string>(['forcing-chains', 'line-case-split']);
+import { techniqueNameById } from './techniqueNames';
 
 let hintCounter = 0;
 
@@ -357,29 +355,26 @@ function resolveCellDeductions(
       ? 'place-star'
       : 'place-cross';
 
-    // Build a human-readable explanation from the contributing techniques.
+    // The headline is the reasoning the technique already wrote. A deduction
+    // that carries prose is always better than a sentence naming the
+    // technique, so it wins whenever the hint covers one cell.
     const techniqueList = Array.from(hintTechniques);
     const primaryTechnique = techniqueList[0] ?? 'unknown';
-    let explanation: string;
-    if (hintTechniques.size === 1) {
-      explanation = `The ${primaryTechnique} technique determines ${resultCells.length === 1 ? 'this cell' : 'these cells'}.`;
-    } else {
-      explanation = `Combining constraints from ${techniqueList.join(' and ')} narrows down ${resultCells.length === 1 ? 'this cell' : 'these cells'}.`;
-    }
+    const proseDeduction = supportingDeductions.find(
+      (ded): ded is CellDeduction => ded.kind === 'cell' && !!ded.explanation
+    );
 
-    // The case-split techniques ship their own reasoning (the forced marks and
-    // the rule that breaks). For a single cell that reasoning is the whole
-    // hint, so it replaces the generic one-liner instead of hiding in the
-    // deductions list.
-    if (
-      resultCells.length === 1 &&
-      techniqueList.length === 1 &&
-      CASE_SPLIT_TECHNIQUES.has(primaryTechnique)
-    ) {
-      const chain = supportingDeductions.find(
-        (ded): ded is CellDeduction => ded.kind === 'cell' && !!ded.explanation
+    let explanation: string;
+    if (resultCells.length === 1 && proseDeduction?.explanation) {
+      explanation = proseDeduction.explanation;
+    } else if (hintTechniques.size === 1) {
+      const name = techniqueNameById[primaryTechnique as keyof typeof techniqueNameById] ?? primaryTechnique;
+      explanation = `${name} forces ${resultCells.length === 1 ? 'this cell' : `these ${resultCells.length} cells`}.`;
+    } else {
+      const names = techniqueList.map(
+        (t) => techniqueNameById[t as keyof typeof techniqueNameById] ?? t,
       );
-      if (chain?.explanation) explanation = chain.explanation;
+      explanation = `Combining ${names.join(' with ')} narrows this down to ${resultCells.length === 1 ? 'one cell' : `${resultCells.length} cells`}.`;
     }
 
     // Apply to a test state and validate

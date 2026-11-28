@@ -41,6 +41,7 @@ import { findEntanglementPatternHint, findEntanglementPatternResult } from './te
 import { findSchemaBasedHint, findSchemaBasedResult } from './techniques/schemaBased';
 import { findRegionCandidatesHint, findRegionCandidatesResult } from './techniques/regionCandidates';
 import { findForcingChainsHint, findForcingChainsResult } from './techniques/forcingChains';
+import { techniqueNameById } from './techniqueNames';
 
 export interface Technique {
   id: TechniqueId;
@@ -69,115 +70,115 @@ export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
   {
     id: 'trivial-marks',
-    name: 'Trivial Marks',
+    name: techniqueNameById['trivial-marks'],
     findHint: findTrivialMarksHint,
     findResult: findTrivialMarksResult,
   },
   {
     id: 'locked-line',
-    name: 'Locked Row/Column',
+    name: techniqueNameById['locked-line'],
     findHint: findLockedLineHint,
     findResult: findLockedLineResult,
   },
   {
     id: 'saturation',
-    name: 'Saturation',
+    name: techniqueNameById['saturation'],
     findHint: findSaturationHint,
     findResult: findSaturationResult,
   },
   {
     id: 'adjacent-row-col',
-    name: 'Adjacent Row/Column',
+    name: techniqueNameById['adjacent-row-col'],
     findHint: findAdjacentRowColHint,
     findResult: findAdjacentRowColResult,
   },
   {
     id: 'two-by-two',
-    name: '2×2 Blocks',
+    name: techniqueNameById['two-by-two'],
     findHint: findTwoByTwoHint,
     findResult: findTwoByTwoResult,
   },
   {
     id: 'exact-fill',
-    name: 'Exact Fill',
+    name: techniqueNameById['exact-fill'],
     findHint: findExactFillHint,
     findResult: findExactFillResult,
   },
   {
     id: 'simple-shapes',
-    name: 'Simple Shapes',
+    name: techniqueNameById['simple-shapes'],
     findHint: findSimpleShapesHint,
     findResult: findSimpleShapesResult,
   },
   // ── Exclusion family ────────────────────────────────────────────────────────
   {
     id: 'exclusion',
-    name: 'Exclusion',
+    name: techniqueNameById['exclusion'],
     findHint: findExclusionHint,
     findResult: findExclusionResult,
   },
   {
     id: 'pressured-exclusion',
-    name: 'Pressured Exclusion',
+    name: techniqueNameById['pressured-exclusion'],
     expensive: true,
     findHint: findPressuredExclusionHint,
     findResult: findPressuredExclusionResult,
   },
   {
     id: 'adjacent-exclusion',
-    name: 'Adjacent Exclusion',
+    name: techniqueNameById['adjacent-exclusion'],
     expensive: true,
     findHint: findAdjacentExclusionHint,
     findResult: findAdjacentExclusionResult,
   },
   {
     id: 'band-block-deficit',
-    name: 'Band Block Deficit',
+    name: techniqueNameById['band-block-deficit'],
     findHint: findBandBlockDeficitHint,
     findResult: findBandBlockDeficitResult,
   },
   {
     id: 'shared-row-column',
-    name: 'Shared Row/Column',
+    name: techniqueNameById['shared-row-column'],
     expensive: true,
     findHint: findSharedRowColumnHint,
     findResult: findSharedRowColumnResult,
   },
   {
     id: 'cross-empty-patterns',
-    name: 'Cross-Empty Patterns',
+    name: techniqueNameById['cross-empty-patterns'],
     findHint: findCrossEmptyPatternsHint,
     findResult: findCrossEmptyPatternsResult,
   },
   {
     id: 'cross-pressure',
-    name: 'Cross Pressure',
+    name: techniqueNameById['cross-pressure'],
     findHint: findCrossPressureHint,
     findResult: findCrossPressureResult,
   },
   {
     id: 'forced-placement',
-    name: 'Forced Placement',
+    name: techniqueNameById['forced-placement'],
     findHint: findForcedPlacementHint,
     findResult: findForcedPlacementResult,
   },
   {
     id: 'line-case-split',
-    name: 'Line Case-Split',
+    name: techniqueNameById['line-case-split'],
     expensive: true,
     findHint: findLineCaseSplitHint,
     findResult: findLineCaseSplitResult,
   },
   {
     id: 'region-candidates',
-    name: 'Region Candidates',
+    name: techniqueNameById['region-candidates'],
     expensive: true,
     findHint: findRegionCandidatesHint,
     findResult: findRegionCandidatesResult,
   },
   {
     id: 'forcing-chains',
-    name: 'Forcing Chains',
+    name: techniqueNameById['forcing-chains'],
     expensive: true,
     findHint: findForcingChainsHint,
     findResult: findForcingChainsResult,
@@ -185,70 +186,70 @@ export const techniquesInOrder: Technique[] = [
   // ── Counting (ordered by win rate from benchmark) ───────────────────────────
   {
     id: 'overcounting',
-    name: 'Overcounting',
+    name: techniqueNameById['overcounting'],
     expensive: true,
     findHint: findOvercountingHint,
     findResult: findOvercountingResult,
   },
   {
     id: 'partial-overcounting',
-    name: 'Partial Overcounting',
+    name: techniqueNameById['partial-overcounting'],
     expensive: true,
     findHint: findPartialOvercountingHint,
     findResult: findPartialOvercountingResult,
   },
   {
     id: 'locked-outside-footprint',
-    name: 'Locked Outside Footprint',
+    name: techniqueNameById['locked-outside-footprint'],
     expensive: true,
     findHint: findLockedOutsideFootprintHint,
     findResult: findLockedOutsideFootprintResult,
   },
   {
     id: 'square-counting',
-    name: 'Square Counting',
+    name: techniqueNameById['square-counting'],
     expensive: true,
     findHint: findSquareCountingHint,
     findResult: findSquareCountingResult,
   },
   {
     id: 'undercounting',
-    name: 'Undercounting',
+    name: techniqueNameById['undercounting'],
     expensive: true,
     findHint: findUndercountingHint,
     findResult: findUndercountingResult,
   },
   {
     id: 'partial-undercounting',
-    name: 'Partial Undercounting',
+    name: techniqueNameById['partial-undercounting'],
     expensive: true,
     findHint: findPartialUndercountingHint,
     findResult: findPartialUndercountingResult,
   },
   {
     id: 'finned-counts',
-    name: 'Finned Counts',
+    name: techniqueNameById['finned-counts'],
     expensive: true,
     findHint: findFinnedCountsHint,
     findResult: findFinnedCountsResult,
   },
   {
     id: 'composite-shapes',
-    name: 'Composite Shapes',
+    name: techniqueNameById['composite-shapes'],
     expensive: true,
     findHint: findCompositeShapesHint,
     findResult: findCompositeShapesResult,
   },
   {
     id: 'squeeze',
-    name: 'Squeeze',
+    name: techniqueNameById['squeeze'],
     expensive: true,
     findHint: findSqueezeHint,
     findResult: findSqueezeResult,
   },
   {
     id: 'set-differentials',
-    name: 'Set Differentials',
+    name: techniqueNameById['set-differentials'],
     expensive: true,
     findHint: findSetDifferentialsHint,
     findResult: findSetDifferentialsResult,
@@ -256,56 +257,56 @@ export const techniquesInOrder: Technique[] = [
   // ── Shape / pattern idiosyncrasies ──────────────────────────────────────────
   {
     id: 'at-sea',
-    name: 'At Sea',
+    name: techniqueNameById['at-sea'],
     expensive: true,
     findHint: findAtSeaHint,
     findResult: findAtSeaResult,
   },
   {
     id: 'kissing-ls',
-    name: 'Kissing Ls',
+    name: techniqueNameById['kissing-ls'],
     expensive: true,
     findHint: findKissingLsHint,
     findResult: findKissingLsResult,
   },
   {
     id: 'the-m',
-    name: 'The M',
+    name: techniqueNameById['the-m'],
     expensive: true,
     findHint: findTheMHint,
     findResult: findTheMResult,
   },
   {
     id: 'pressured-ts',
-    name: 'Pressured Ts',
+    name: techniqueNameById['pressured-ts'],
     expensive: true,
     findHint: findPressuredTsHint,
     findResult: findPressuredTsResult,
   },
   {
     id: 'fish',
-    name: 'Fish',
+    name: techniqueNameById['fish'],
     expensive: true,
     findHint: findFishHint,
     findResult: findFishResult,
   },
   {
     id: 'n-rooks',
-    name: 'N Rooks',
+    name: techniqueNameById['n-rooks'],
     expensive: true,
     findHint: findNRooksHint,
     findResult: findNRooksResult,
   },
   {
     id: 'schema-based',
-    name: 'Schema-Based Logic',
+    name: techniqueNameById['schema-based'],
     expensive: true,
     findHint: findSchemaBasedHint,
     findResult: findSchemaBasedResult,
   },
   {
     id: 'entanglement-patterns',
-    name: 'Entanglement Patterns',
+    name: techniqueNameById['entanglement-patterns'],
     expensive: true,
     findHint: findEntanglementPatternHint,
     findResult: findEntanglementPatternResult,
@@ -313,7 +314,7 @@ export const techniquesInOrder: Technique[] = [
   // ── Expensive search (moved from position 9 to here) ────────────────────────
   {
     id: 'entanglement',
-    name: 'Entanglement',
+    name: techniqueNameById['entanglement'],
     expensive: true,
     findHint: findEntanglementHint,
     findResult: findEntanglementResult,
@@ -321,14 +322,14 @@ export const techniquesInOrder: Technique[] = [
   // ── Uniqueness (most expensive — backtracking solvers) ──────────────────────
   {
     id: 'by-a-thread',
-    name: 'By a Thread',
+    name: techniqueNameById['by-a-thread'],
     expensive: true,
     findHint: findByAThreadHint,
     findResult: findByAThreadResult,
   },
   {
     id: 'by-a-thread-at-sea',
-    name: 'By a Thread at Sea',
+    name: techniqueNameById['by-a-thread-at-sea'],
     expensive: true,
     findHint: findByAThreadAtSeaHint,
     findResult: findByAThreadAtSeaResult,
@@ -505,10 +506,4 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
   }
 }
 
-export const techniqueNameById: Record<TechniqueId, string> = techniquesInOrder.reduce(
-  (acc, tech) => {
-    acc[tech.id] = tech.name;
-    return acc;
-  },
-  {} as Record<TechniqueId, string>,
-);
+export { techniqueNameById } from './techniqueNames';
