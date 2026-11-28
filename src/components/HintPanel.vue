@@ -133,15 +133,22 @@ function parseTextWithPatternIds(text: string): Array<{ text: string; isPatternI
 const hintDetails = computed(() => props.hint?.details ?? []);
 
 const deductionDisplayLimit = 12;
-const deductionSummaries = computed(() => {
+// A deduction whose text is already the hint explanation is not repeated below.
+const allDeductionSummaries = computed(() => {
   if (!props.deductions || props.deductions.length === 0) return [];
-  return props.deductions.slice(0, deductionDisplayLimit).map(summarizeDeduction);
+  const main = mainExplanation.value;
+  return props.deductions
+    .map(summarizeDeduction)
+    .filter((summary) => !main || !summary.endsWith(main));
 });
 
-const hiddenDeductionCount = computed(() => {
-  if (!props.deductions || props.deductions.length <= deductionDisplayLimit) return 0;
-  return props.deductions.length - deductionDisplayLimit;
-});
+const deductionSummaries = computed(() =>
+  allDeductionSummaries.value.slice(0, deductionDisplayLimit),
+);
+
+const hiddenDeductionCount = computed(() =>
+  Math.max(0, allDeductionSummaries.value.length - deductionDisplayLimit),
+);
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { findForcingChainsResult } from '../src/logic/techniques/forcingChains';
+import { analyzeDeductionsWithContext } from '../src/logic/mainSolver';
 import type { CellDeduction } from '../src/types/deductions';
 
 /**
@@ -74,5 +75,19 @@ describe('forcing chains explanation', () => {
   it('returns nothing on a wide open board', () => {
     const state = rowRegionsState();
     expect(cellDeductions(state)).toHaveLength(0);
+  });
+
+  it('promotes the chain to the hint explanation for a single cell', () => {
+    const state = rowRegionsState();
+    for (const c of [0, 1, 2, 4, 5, 6, 9]) {
+      state.cells[2][c] = 'cross';
+    }
+
+    const analysis = analyzeDeductionsWithContext(cellDeductions(state), state);
+
+    expect(analysis.hint).not.toBeNull();
+    expect(analysis.hint!.technique).toBe('forcing-chains');
+    expect(analysis.hint!.explanation).toContain('Placing a cross at R3C4 forces');
+    expect(analysis.hint!.explanation).not.toContain('technique determines');
   });
 });
