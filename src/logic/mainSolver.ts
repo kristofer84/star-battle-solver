@@ -1,5 +1,5 @@
 import type { PuzzleState, Coords } from '../types/puzzle';
-import type { Hint } from '../types/hints';
+import type { Hint, HintHighlight } from '../types/hints';
 import type {
   Deduction,
   CellDeduction,
@@ -89,8 +89,8 @@ function mergeHintHighlights(a?: Hint['highlights'], b?: Hint['highlights']): Hi
   return merged;
 }
 
-function deductionToHighlight(ded: Deduction, state: PuzzleState): Required<Hint['highlights']> {
-  const out: Required<Hint['highlights']> = {
+function deductionToHighlight(ded: Deduction, state: PuzzleState): Required<HintHighlight> {
+  const out: Required<HintHighlight> = {
     cells: [],
     rows: [],
     cols: [],
@@ -166,7 +166,7 @@ function deductionToHighlight(ded: Deduction, state: PuzzleState): Required<Hint
 function buildSupportingHighlights(deductions: Deduction[], state: PuzzleState): Hint['highlights'] | undefined {
   if (deductions.length === 0) return undefined;
 
-  const merged: Required<Hint['highlights']> = {
+  const merged: Required<HintHighlight> = {
     cells: [],
     rows: [],
     cols: [],

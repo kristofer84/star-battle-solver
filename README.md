@@ -4,13 +4,16 @@ Front-end only Star Battle helper built with Vite + Vue 3 + TypeScript. The goal
 
 ## Getting started
 
+Requires Node 20 or newer and pnpm (the package manager the deploy workflow uses;
+`npm install` works too, but do not commit the resulting `package-lock.json`).
+
 ```bash
-cd web
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
-Open the printed local URL in your browser.
+Open the printed local URL in your browser. To work on the solver only, run
+`pnpm run typecheck` and `pnpm test`.
 
 ## Modes
 
@@ -19,10 +22,13 @@ Open the printed local URL in your browser.
 
 ## Scripts
 
-- `npm run dev` – start Vite dev server.
-- `npm run build` – build static assets for deployment (e.g. GitHub Pages).
-- `npm run preview` – preview the production build locally.
-- `npm run test` – run Vitest unit tests for helpers and basic techniques.
+- `pnpm run dev` – start Vite dev server.
+- `pnpm run build` – build static assets for deployment (e.g. GitHub Pages).
+- `pnpm run preview` – preview the production build locally.
+- `pnpm run typecheck` – `vue-tsc --noEmit` over `src/` and `tests/`.
+- `pnpm test` – run the Vitest suite (about 12 minutes; `pnpm run test:slow` runs
+  only the board-sized walks).
+- `pnpm run benchmark` – technique timings into `benchmark-data.json`.
 
 ### GitHub Pages
 

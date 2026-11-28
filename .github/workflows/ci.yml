@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Build
+        run: pnpm run build
+
+      # Not blocking yet: propertyTests (soundness premise), techniqueOrdering
+      # (36 vs 39 ids), integration-verification (same ordering assertion) and
+      # debugSolverStop fail on main. P1-4, P1-7, P1-8 and P2-16 in
+      # specs/product-review-2026-11.md fix them; drop
+      # continue-on-error then, so a red suite stops the merge.
+      - name: Test
+        continue-on-error: true
+        run: pnpm run test

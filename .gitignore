@@ -5,3 +5,15 @@ local
 **/dist
 **/output
 benchmark-data.json
+vitest-output.json
+
+# Tracked by mistake: 36MB core dump from another program (see specs/product-review-2026-11.md P0-8)
+core
+core.*
+
+# pnpm is the package manager of record (see .github/workflows/deploy.yml)
+package-lock.json
+yarn.lock
+
+# Local agent/session state
+.pi/

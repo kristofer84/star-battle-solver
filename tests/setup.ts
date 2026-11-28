@@ -1,12 +1,12 @@
-import { beforeEach } from "vitest";
-
-console.log = (... params: any) => {};
-console.warn = (... params: any) => {};
+// Keep debug chatter out of the test output, but leave warnings and errors
+// visible: the solver's slow-technique warning goes through console.warn and is
+// a signal, not noise (specs/product-review-2026-11.md P0-5).
+console.log = () => {};
+console.debug = () => {};
 
 // Polyfill requestAnimationFrame for jsdom (it may not be available or may hang in test environment)
 // Always use setTimeout-based implementation in tests to avoid hanging
 if (typeof window !== 'undefined') {
-  const originalRAF = window.requestAnimationFrame;
   window.requestAnimationFrame = (callback: FrameRequestCallback) => {
     // Use setTimeout as fallback for test environment to avoid hanging
     // This ensures the promise resolves immediately
@@ -25,10 +25,3 @@ if (typeof window !== 'undefined') {
     };
   }
 }
-
-beforeEach((ctx) => {
-  // Get the test name from the task
-  const testName = ctx.task?.name || 'unknown test';
-  process.stdout.write(`→ Running: ${testName}`);
-});
-

@@ -1,6 +1,6 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
-import type { TechniqueResult } from '../../types/deductions';
+import type { TechniqueResult, Deduction } from '../../types/deductions';
 import { emptyCells, getCell, neighbors8 } from '../helpers';
 import { countSolutions } from '../search';
 
