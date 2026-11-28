@@ -25,6 +25,8 @@ const props = defineProps<{
   regionTheme: string;
   themeOptions: ThemeOption[];
   autoMarkNeighbors: boolean;
+  regionsUsed: number;
+  canEnterPlay: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -64,6 +66,8 @@ const emit = defineEmits<{
           class="mode-toggle__option"
           :class="{ active: props.mode === 'play' }"
           :aria-pressed="props.mode === 'play'"
+          :disabled="props.mode === 'editor' && !props.canEnterPlay"
+          :title="props.canEnterPlay ? 'Play this puzzle' : `Assign regions first: ${props.regionsUsed} of 10 used`"
           @click="emit('changeMode', 'play')"
         >
           <span class="material-symbols-outlined btn__icon" aria-hidden="true">sports_esports</span>
@@ -120,68 +124,73 @@ const emit = defineEmits<{
       </button>
     </div>
 
-    <div class="toolbar-row toolbar-row--display">
-      <button
-        type="button"
-        class="btn secondary"
-        :class="{ active: props.showRowColNumbers }"
-        :aria-pressed="props.showRowColNumbers"
-        @click="emit('toggleRowColNumbers')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">grid_on</span>
-        <span class="btn__label">Grid no</span>
-      </button>
-      <button
-        type="button"
-        class="btn secondary"
-        :class="{ active: props.showAreaLabels }"
-        :aria-pressed="props.showAreaLabels"
-        :disabled="props.mode !== 'play'"
-        @click="emit('toggleAreaLabels')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">label</span>
-        <span class="btn__label">Area labels</span>
-      </button>
-      <label class="theme-select-control">
-        <span class="material-symbols-outlined theme-select-control__icon" aria-hidden="true">palette</span>
-        <select
-          class="theme-select-control__select"
-          :value="props.regionTheme"
-          aria-label="Select region theme"
-          @change="emit('changeTheme', ($event.target as HTMLSelectElement).value as RegionTheme)"
+    <details class="toolbar-more">
+      <summary class="toolbar-more__summary">Board options</summary>
+      <div class="toolbar-row toolbar-row--display">
+        <button
+          type="button"
+          class="btn secondary"
+          :class="{ active: props.showRowColNumbers }"
+          :aria-pressed="props.showRowColNumbers"
+          @click="emit('toggleRowColNumbers')"
         >
-          <option v-for="option in props.themeOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
-    </div>
+          <span class="material-symbols-outlined btn__icon" aria-hidden="true">grid_on</span>
+          <span class="btn__label">Grid no</span>
+        </button>
+        <button
+          type="button"
+          class="btn secondary"
+          :class="{ active: props.showAreaLabels }"
+          :aria-pressed="props.showAreaLabels"
+          :disabled="props.mode !== 'play'"
+          @click="emit('toggleAreaLabels')"
+        >
+          <span class="material-symbols-outlined btn__icon" aria-hidden="true">label</span>
+          <span class="btn__label">Area labels</span>
+        </button>
+        <label class="theme-select-control">
+          <span class="material-symbols-outlined theme-select-control__icon" aria-hidden="true">palette</span>
+          <select
+            class="theme-select-control__select"
+            :value="props.regionTheme"
+            aria-label="Select region theme"
+            @change="emit('changeTheme', ($event.target as HTMLSelectElement).value as RegionTheme)"
+          >
+            <option v-for="option in props.themeOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
     
-    <div v-if="props.mode === 'editor'" class="subtle-text">
-      Click cells to assign them to the selected region. All 100 cells should belong to regions 1–10.
-    </div>
+      <div v-if="props.mode === 'editor'" class="subtle-text">
+        Click cells to assign them to the selected region. All 100 cells should belong to regions 1–10.
+      </div>
 
-    <div v-if="props.mode === 'play'" class="toolbar-row toolbar-row--actions">
-      <button
-        type="button"
-        class="btn secondary"
-        @click="emit('clear')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">backspace</span>
-        <span class="btn__label">Clear board</span>
-      </button>
-      <button
-        type="button"
-        class="btn secondary toggle-button"
-        :class="{ active: props.autoMarkNeighbors }"
-        :aria-pressed="props.autoMarkNeighbors"
-        :title="props.autoMarkNeighbors ? 'Auto-cross neighbors on (click to disable)' : 'Auto-cross neighbors off (click to enable)'"
-        @click="emit('toggleAutoMarkNeighbors')"
-      >
-        <span class="material-symbols-outlined btn__icon" aria-hidden="true">border_clear</span>
-        <span class="btn__label">Auto-cross</span>
-      </button>
-    </div>
+      <div v-if="props.mode === 'play'" class="toolbar-row toolbar-row--actions">
+        <button
+          type="button"
+          class="btn secondary"
+          @click="emit('clear')"
+        >
+          <span class="material-symbols-outlined btn__icon" aria-hidden="true">backspace</span>
+          <span class="btn__label">Clear board</span>
+        </button>
+        <button
+          type="button"
+          class="btn secondary toggle-button"
+          :class="{ active: props.autoMarkNeighbors }"
+          :aria-pressed="props.autoMarkNeighbors"
+          :title="props.autoMarkNeighbors ? 'Auto-cross neighbors on (click to disable)' : 'Auto-cross neighbors off (click to enable)'"
+          @click="emit('toggleAutoMarkNeighbors')"
+        >
+          <span class="material-symbols-outlined btn__icon" aria-hidden="true">border_clear</span>
+          <span class="btn__label">Auto-cross</span>
+        </button>
+      </div>
+
+
+    </details>
 
     <div v-if="props.mode === 'play'" class="toolbar-row toolbar-row--solver">
       <button

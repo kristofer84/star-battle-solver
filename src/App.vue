@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import StarBattleBoard from './components/StarBattleBoard.vue';
 import RegionPicker from './components/RegionPicker.vue';
 import ModeToolbar from './components/ModeToolbar.vue';
+import { samplePuzzles } from './specs/samplePuzzles';
 import HintPanel from './components/HintPanel.vue';
 import EntanglementViewer from './components/EntanglementViewer.vue';
 
@@ -88,100 +89,9 @@ watch(selectedPuzzle, () => {
   loadPredefinedPuzzle();
 });
 
-// Predefined puzzles
-const predefinedPuzzles = [
-  {
-    name: 'Puzzle 1',
-    data: `0 0 0 1 1 1 2 2 3 3
-0 0 0 1 1 1 2 2 3 3
-4 4 0 0 1 2 2 2 2 3
-4 0 0 0 1 2 2 3 2 3
-4 0 5 0 1 7 7 3 3 3
-4 0 5 1 1 7 3 3 9 3
-4 5 5 5 1 7 3 8 9 3
-4 4 5 5 5 5 5 8 9 9
-4 4 6 6 6 5 5 8 9 9
-6 6 6 5 5 5 5 8 9 9`
-  },
-  {
-    name: 'Puzzle 2',
-    data: `0 0 0 0 0 1 1 1 1 1
-2 2 2 0 1 1 1 1 1 3
-2 2 0 0 1 3 3 3 3 3
-4 4 0 4 3 3 3 3 3 8
-4 4 0 4 3 3 3 7 7 8
-5 4 4 4 6 6 7 7 8 8
-5 6 4 6 6 6 6 7 7 8
-5 6 6 6 7 7 7 7 8 8
-5 5 5 6 6 7 9 9 9 9
-5 5 6 6 9 9 9 9 9 9`
-  },
-  {
-    name: 'Maho Yokota',
-    data: `0 0 0 0 0 0 0 0 1 1
-0 2 2 2 2 2 1 1 1 1
-2 2 3 4 4 4 1 1 5 5
-2 2 3 4 4 4 5 5 5 5
-2 6 3 3 3 4 4 4 5 5
-7 6 3 3 3 3 3 4 5 5
-7 6 6 6 3 4 4 4 5 9
-7 6 6 6 3 3 3 4 8 9
-7 6 7 6 8 8 8 8 8 9
-7 7 7 8 8 9 9 9 9 9`
-  },
-  {
-    name: 'Puzzle 4',
-    data: `0 0 0 1 1 1 1 1 1 1
-0 0 1 1 2 2 2 3 3 4
-0 0 1 0 0 2 3 3 4 4
-0 0 1 0 0 2 3 4 4 5
-6 0 1 0 2 2 3 4 4 5
-6 0 0 0 7 7 3 3 4 5
-6 8 8 8 7 7 9 9 4 5
-6 8 8 8 7 7 7 9 9 5
-6 6 6 8 8 7 7 9 9 5
-6 6 8 8 7 7 9 9 9 9`
-  },
-  {
-    name: 'Puzzle 5',
-    data: `0 0 0 1 1 1 1 1 1 1
-0 2 0 0 1 1 1 1 3 3
-0 2 0 1 1 3 3 3 3 3
-0 2 0 2 2 3 4 4 4 3
-5 2 2 2 3 3 4 4 6 7
-5 2 2 2 3 4 4 4 6 7
-5 2 8 8 8 4 4 4 6 7
-5 2 9 9 8 4 4 4 6 7
-5 9 9 9 8 8 6 6 6 7
-5 9 8 8 8 8 6 6 6 6`
-  },
-  {
-    name: 'Puzzle 6',
-    data: `0 0 0 1 1 1 1 1 1 1
-0 0 1 1 2 2 2 3 3 4
-0 0 1 0 0 2 3 3 4 4
-0 0 1 0 0 2 3 4 4 5
-6 0 1 0 2 2 3 4 4 5
-6 0 0 0 7 7 3 3 4 5
-6 8 8 8 7 7 9 9 4 5
-6 8 8 8 7 7 7 9 9 5
-6 6 6 8 8 7 7 9 9 5
-6 6 8 8 7 7 9 9 9 9`
-  },
-  {
-    name: "Kris De Asis",
-    data: `0 0 0 1 1 1 1 2 2 2
-0 3 3 3 1 1 1 1 1 2
-0 0 3 3 4 1 4 1 1 2
-0 4 4 4 4 4 4 4 2 2
-0 0 5 5 4 4 4 4 4 2
-0 0 0 5 5 6 6 6 7 7
-0 0 5 5 5 5 6 6 7 7
-8 5 5 5 5 5 5 5 7 7
-8 5 5 8 5 9 9 5 7 7
-8 8 8 8 9 9 9 9 9 7`
-  }
-];
+// Bundled puzzles live in src/specs/samplePuzzles.ts so the store can offer one
+// on a first visit (see loadInitialPuzzle).
+const predefinedPuzzles = samplePuzzles;
 
 const violations = computed(() => getRuleViolations(store.puzzle));
 
@@ -215,6 +125,19 @@ function onChangeMode(mode: 'editor' | 'play') {
   }
   setMode(mode);
 }
+
+const hintCardRef = ref<HTMLElement | null>(null);
+watch(
+  () => store.currentHint,
+  (hint) => {
+    if (!hint) return;
+    // A phone shows the board full-width, so the hint lands below the fold.
+    nextTick(() => hintCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  },
+);
+
+const regionsUsed = computed(() => new Set(store.puzzle.def.regions.flat()).size);
+const canEnterPlay = computed(() => validateRegions(store.puzzle.def).length === 0);
 
 function onChangeSelection(mode: 'region' | 'star' | 'cross' | 'erase') {
   setSelectionMode(mode);
@@ -713,6 +636,7 @@ watch(
         :show-row-col-numbers="store.showRowColNumbers" :show-area-labels="store.showAreaLabels" :can-undo="canUndo()"
         :can-redo="canRedo()" :region-theme="store.regionTheme" :theme-options="regionThemeOptions"
         :auto-mark-neighbors="store.autoMarkNeighbors"
+        :regions-used="regionsUsed" :can-enter-play="canEnterPlay"
         @change-mode="onChangeMode" @change-selection="onChangeSelection" @request-hint="requestHint"
         @clear-regions="clearRegions"
         @apply-hint="applyHint" @try-solve="trySolve" @stop-solve="stopSolve" @clear="clearBoard"
@@ -767,7 +691,7 @@ watch(
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" ref="hintCardRef">
       <HintPanel
         v-if="store.mode === 'play' && !store.isAutoSolving"
         :hint="store.currentHint"

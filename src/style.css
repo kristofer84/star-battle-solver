@@ -1748,3 +1748,34 @@ body {
 }
 
 
+
+/* Secondary toolbar controls collapse behind a summary on narrow screens so the
+   hint and the board stay reachable. */
+.toolbar-more {
+  margin: 0.35rem 0 0.25rem 0;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.toolbar-more__summary {
+  cursor: pointer;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #94a3b8;
+  list-style: none;
+  user-select: none;
+}
+
+.toolbar-more__summary::before {
+  content: '▶ ';
+  font-size: 0.65rem;
+}
+
+details[open] > .toolbar-more__summary::before {
+  content: '▼ ';
+}
+
+.toolbar-more .toolbar-row {
+  padding: 0 0.4rem 0.35rem 0.4rem;
+}

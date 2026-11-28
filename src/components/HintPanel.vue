@@ -4,7 +4,7 @@ import type { Hint, TechniqueId } from '../types/hints';
 import type { Deduction } from '../types/deductions';
 import type { Coords } from '../types/puzzle';
 import { techniqueNameById } from '../logic/techniques';
-import { idToLetter } from '../logic/helpers';
+import { idToLetter, cellLabel } from '../logic/helpers';
 
 const props = defineProps<{
   hint: Hint | null;
@@ -19,10 +19,6 @@ function onPatternIdClick(patternId: string) {
   emit('patternClick', patternId);
 }
 
-function formatCoords(cell: Coords): string {
-  return `R${cell.row + 1}C${cell.col + 1}`;
-}
-
 function techniqueName(technique: TechniqueId): string {
   return techniqueNameById[technique] ?? technique;
 }
@@ -32,11 +28,11 @@ function techniqueName(technique: TechniqueId): string {
 function formatBlock(deduction: Extract<Deduction, { kind: 'block' }>): string {
   const { bRow, bCol } = deduction.block;
   if (deduction.technique === 'square-counting') {
-    return `Block at ${formatCoords({ row: bRow, col: bCol })}`;
+    return `Block at ${cellLabel({ row: bRow, col: bCol })}`;
   }
   const topLeft = { row: 2 * bRow, col: 2 * bCol };
   const bottomRight = { row: 2 * bRow + 1, col: 2 * bCol + 1 };
-  return `2x2 block ${formatCoords(topLeft)} to ${formatCoords(bottomRight)}`;
+  return `2x2 block ${cellLabel(topLeft)} to ${cellLabel(bottomRight)}`;
 }
 
 function formatAreaLabel(areaType: 'row' | 'column' | 'region', areaId: number): string {
@@ -47,7 +43,7 @@ function formatAreaLabel(areaType: 'row' | 'column' | 'region', areaId: number):
 
 function formatCellList(cells: Coords[], limit = 6): string {
   if (!cells.length) return 'none';
-  const clipped = cells.slice(0, limit).map(formatCoords);
+  const clipped = cells.slice(0, limit).map(cellLabel);
   if (cells.length > limit) {
     clipped.push(`… +${cells.length - limit} more`);
   }
@@ -58,7 +54,7 @@ function summarizeDeduction(deduction: Deduction): string {
   switch (deduction.kind) {
     case 'cell': {
       const target = deduction.type === 'forceStar' ? 'a star' : 'empty';
-      const base = `${formatCoords(deduction.cell)} must be ${target} (${techniqueName(deduction.technique)})`;
+      const base = `${cellLabel(deduction.cell)} must be ${target} (${techniqueName(deduction.technique)})`;
       return deduction.explanation ? `${base} – ${deduction.explanation}` : base;
     }
     case 'block': {
@@ -102,6 +98,31 @@ function summarizeDeduction(deduction: Deduction): string {
     }
   }
 }
+
+/** What the user is being asked to do, in one imperative sentence. */
+const actionLine = computed(() => {
+  const hint = props.hint;
+  if (!hint) return '';
+
+  const stars: Coords[] = [];
+  const crosses: Coords[] = [];
+  for (const cell of hint.resultCells) {
+    const type = hint.schemaCellTypes?.get(`${cell.row},${cell.col}`);
+    if (type === 'cross' || (!type && hint.kind === 'place-cross')) crosses.push(cell);
+    else stars.push(cell);
+  }
+
+  const parts: string[] = [];
+  if (stars.length > 0) {
+    parts.push(`place ${stars.length === 1 ? 'a star' : `${stars.length} stars`} at ${formatCellList(stars, 4)}`);
+  }
+  if (crosses.length > 0) {
+    parts.push(`place ${crosses.length === 1 ? 'a cross' : `${crosses.length} crosses`} at ${formatCellList(crosses, 4)}`);
+  }
+  if (parts.length === 0) return '';
+  const sentence = parts.join(', and ');
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1) + '.';
+});
 
 const PROOF_SEPARATOR = '\n\nProof:\n';
 
@@ -202,6 +223,14 @@ const hiddenDeductionCount = computed(() =>
     </div>
 
     <div v-else>
+      <!-- What the two highlight colours mean. Only shown when something is highlighted. -->
+      <div v-if="hint.highlights && (hint.highlights.cells?.length || hint.highlights.rows?.length || hint.highlights.cols?.length || hint.highlights.regions?.length)" class="hint-legend-row">
+        <span class="swatch swatch--result"></span>
+        <span class="swatch-label">cells to mark</span>
+        <span class="swatch swatch--support"></span>
+        <span class="swatch-label">cells the hint reasons about</span>
+      </div>
+
       <!-- Highlights first so the user knows where to look before reading -->
       <div v-if="hint.highlights && (hint.highlights.rows?.length || hint.highlights.cols?.length || hint.highlights.regions?.length || hint.highlights.cells?.length)" class="hint-legend">
         <div class="hint-badge-row">
@@ -219,6 +248,8 @@ const hiddenDeductionCount = computed(() =>
           </span>
         </div>
       </div>
+
+      <p v-if="actionLine" class="hint-action">{{ actionLine }}</p>
 
       <!-- Main explanation as numbered steps when multiple sentences -->
       <ol v-if="explanationSentences.length > 1" class="hint-steps">
@@ -272,6 +303,41 @@ const hiddenDeductionCount = computed(() =>
 </template>
 
 <style scoped>
+.hint-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.3rem 0 0.45rem 0;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.swatch--result {
+  box-shadow: inset 0 0 0 2px rgba(248, 113, 113, 1);
+}
+
+.swatch--support {
+  box-shadow: inset 0 0 0 2px rgba(167, 139, 250, 1);
+}
+
+.swatch-label {
+  margin-right: 0.5rem;
+}
+
+.hint-action {
+  margin: 0.35rem 0 0.45rem 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
 .hint-steps {
   margin: 0.4rem 0 0.5rem 0;
   padding-left: 1.4rem;

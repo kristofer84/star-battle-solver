@@ -3,6 +3,7 @@ import type { CellState, Coords, PuzzleState } from '../types/puzzle';
 import type { Deduction } from '../types/deductions';
 import type { TechniqueId } from '../types/hints';
 import { createEmptyPuzzleDef, createEmptyPuzzleState, DEFAULT_STARS_PER_UNIT } from '../types/puzzle';
+import { samplePuzzles } from '../specs/samplePuzzles';
 import type { Hint } from '../types/hints';
 import { clearVerificationCache } from '../logic/schemas/verification/verificationCache';
 import { neighbors8 } from '../logic/helpers';
@@ -91,13 +92,39 @@ interface StoredUIState {
   autoMarkNeighbors?: boolean;
 }
 
+/** Parse a bundled sample puzzle, or null if the data does not parse. */
+function samplePuzzleState(): PuzzleState | null {
+  const sample = samplePuzzles[0];
+  if (!sample) return null;
+  const rows = sample.data
+    .trim()
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/).map((cell) => parseInt(cell, 10)));
+  if (rows.length !== 10 || rows.some((row) => row.length !== 10)) return null;
+  return createEmptyPuzzleState({ size: 10, starsPerUnit: DEFAULT_STARS_PER_UNIT, regions: rows });
+}
+
+/** True when this browser has never stored a board, i.e. a first visit. */
+function isFirstVisit(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
 function loadInitialPuzzle(): PuzzleState {
   if (typeof window === 'undefined') {
     return createEmptyPuzzleState(createEmptyPuzzleDef());
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyPuzzleState(createEmptyPuzzleDef());
+    if (!raw) {
+      // First visit: start on a real puzzle in Play mode rather than a blank
+      // editor, so there is something to press.
+      return samplePuzzleState() ?? createEmptyPuzzleState(createEmptyPuzzleDef());
+    }
     const parsed = JSON.parse(raw) as { puzzle?: PuzzleState };
     if (!parsed?.puzzle) return createEmptyPuzzleState(createEmptyPuzzleDef());
     return parsed.puzzle;
@@ -174,10 +201,11 @@ function deepClonePuzzleState(state: PuzzleState): PuzzleState {
 
 const initialPuzzle = loadInitialPuzzle();
 const uiState = loadUIState();
+const firstVisit = isFirstVisit();
 
 export const store = reactive<StoreState>({
-  mode: uiState.mode || 'editor',
-  selectionMode: 'region',
+  mode: uiState.mode || (firstVisit ? 'play' : 'editor'),
+  selectionMode: firstVisit && !uiState.mode ? 'star' : 'region',
   selectedRegionId: 1,
   puzzle: initialPuzzle,
   currentHint: null,
