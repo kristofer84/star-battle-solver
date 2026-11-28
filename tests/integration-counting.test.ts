@@ -13,7 +13,7 @@ describe('Integration Tests: Counting Category', () => {
     const tech = techniquesInOrder.find(t => t.id === 'undercounting');
     if (tech) {
       // Call directly to verify it works
-      const result = tech.findHint(state);
+      const result = await tech.findHint(state);
       expect(result === null || (result.technique === 'undercounting' && Array.isArray(result.resultCells))).toBe(true);
     }
   });
@@ -26,7 +26,7 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'overcounting');
     if (tech) {
-      const result = tech.findHint(state);
+      const result = await tech.findHint(state);
       expect(result === null || (result.technique === 'overcounting' && Array.isArray(result.resultCells))).toBe(true);
     }
   });
@@ -39,7 +39,7 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'composite-shapes');
     if (tech) {
-      const result = tech.findHint(state);
+      const result = await tech.findHint(state);
       expect(result === null || (result.technique === 'composite-shapes' && Array.isArray(result.resultCells))).toBe(true);
     }
   });
@@ -97,7 +97,7 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'finned-counts');
     if (tech) {
-      const result = tech.findHint(state);
+      const result = await tech.findHint(state);
       expect(result === null || (result.technique === 'finned-counts' && Array.isArray(result.resultCells))).toBe(true);
     }
   });
@@ -110,7 +110,7 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'set-differentials');
     if (tech) {
-      const result = tech.findHint(state);
+      const result = await tech.findHint(state);
       expect(result === null || (result.technique === 'set-differentials' && Array.isArray(result.resultCells))).toBe(true);
     }
   });

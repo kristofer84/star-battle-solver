@@ -274,7 +274,7 @@ describe('Integration Tests: Basics Category', () => {
     expect(hasExclusion).toBe(true);
   }, 10000); // Increase timeout to 10 seconds
 
-  it('identifies simple shapes (1×4 strips)', () => {
+  it('identifies simple shapes (1×4 strips)', async () => {
     // Simple shapes requires specific region configurations
     // Just verify the technique is registered in the system and can be called
     const hasSimpleShapes = techniquesInOrder.some(t => t.id === 'simple-shapes');
@@ -287,8 +287,7 @@ describe('Integration Tests: Basics Category', () => {
     
     if (simpleShapesTech) {
       // Call the technique directly to verify it works
-      // findHint is synchronous, not async
-      const result = simpleShapesTech.findHint(state);
+      const result = await simpleShapesTech.findHint(state);
       // Result can be null if no simple shapes are found - that's OK
       // We're just verifying the technique can be called without errors
       expect(result === null || (result.technique === 'simple-shapes' && Array.isArray(result.resultCells))).toBe(true);
