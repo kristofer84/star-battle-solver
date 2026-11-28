@@ -54,6 +54,7 @@ describe('User puzzle: (3,4) cross via combined constraints', () => {
     const state = parsePuzzle(puzzle);
 
     // Iterate hints up to a small bound; we expect (3,4) to be crossed.
+    let crossedAtHint = -1;
     for (let iter = 0; iter < 50; iter += 1) {
       const hint = await findNextHint(state);
       if (!hint) break;
@@ -62,13 +63,12 @@ describe('User puzzle: (3,4) cross via combined constraints', () => {
         state.cells[c.row][c.col] = hint.kind === 'place-star' ? 'star' : 'cross';
       }
       if (state.cells[3][4] === 'cross') {
-        // Record which technique fired the deduction for clarity.
-        // eslint-disable-next-line no-console
-        process.stderr.write(`(3,4) crossed after ${iter + 1} hints by ${hint.technique}\n`);
-        return;
+        crossedAtHint = iter + 1;
+        break;
       }
     }
 
-    throw new Error(`(3,4) was not crossed within hint budget; current state: ${state.cells[3][4]}`);
+    expect(state.cells[3][4]).toBe('cross');
+    expect(crossedAtHint).toBeGreaterThan(0);
   });
 });

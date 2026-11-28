@@ -71,7 +71,7 @@ describe('Debug Composite Shapes at Iteration 12', () => {
       console.log(`  Explanation: ${hint.explanation}`);
 
       // Analyze which regions are involved
-      if (hint.highlights.regions) {
+      if (hint.highlights?.regions) {
         console.log(`\n  Regions involved: ${hint.highlights.regions.join(', ')}`);
         for (const regId of hint.highlights.regions) {
           const region = regionCells(state, regId);
@@ -81,7 +81,7 @@ describe('Debug Composite Shapes at Iteration 12', () => {
         }
       }
 
-      if (hint.highlights.rows) {
+      if (hint.highlights?.rows) {
         console.log(`\n  Row involved: ${hint.highlights.rows[0]}`);
       }
     } else {

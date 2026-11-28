@@ -97,7 +97,7 @@ describe('Debug Trivial Marks at Iteration 14', () => {
       console.log(`  Cells:`, hint.resultCells.map(c => `[${c.row},${c.col}]`));
       console.log(`  Explanation: ${hint.explanation}`);
       
-      if (hint.highlights.rows) {
+      if (hint.highlights?.rows) {
         console.log(`  Row involved: ${hint.highlights.rows[0]}`);
         const row = rowCells(state, hint.highlights.rows[0]);
         const rowStars = countStars(state, row);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { PuzzleState } from '../src/types/puzzle';
+import type { PuzzleState, CellState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
 
 describe('Debug Region 7 Square Counting', () => {
@@ -20,7 +20,7 @@ describe('Debug Region 7 Square Counting', () => {
 
     // Parse regions from the puzzle (first number in each cell)
     const regions: number[][] = [];
-    const cells: string[][] = [];
+    const cells: CellState[][] = [];
     
     const lines = puzzleText.split('\n').filter(l => l.trim());
     for (let r = 0; r < lines.length; r++) {

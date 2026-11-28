@@ -80,7 +80,7 @@ function checkAgainstExpected(state: PuzzleState, iteration: number): {
 }
 
 describe('Debug Solution Comparison', () => {
-  it('should track each step and compare against expected solution', () => {
+  it('should track each step and compare against expected solution', async () => {
     const state = createEmptyPuzzleState({
       size: 10,
       starsPerUnit: 2,
@@ -100,7 +100,7 @@ describe('Debug Solution Comparison', () => {
     }> = [];
 
     while (iteration < maxIterations) {
-      const hint = findNextHint(state);
+      const hint = await findNextHint(state);
       if (!hint) {
         console.log(`No more hints found at iteration ${iteration}`);
         break;

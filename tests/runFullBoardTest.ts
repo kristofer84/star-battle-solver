@@ -2,6 +2,7 @@ import { createEmptyPuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
 import { validateState } from '../src/logic/validation';
 import type { PuzzleState } from '../src/types/puzzle';
+import type { Hint } from '../src/types/hints';
 import { store } from '../src/store/puzzleStore';
 import { puzzles } from './puzzles';
 
@@ -44,12 +45,7 @@ function parsePuzzle(puzzleStr: string): { regions: number[][]; expectedStars: [
   return { regions, expectedStars };
 }
 
-function applyHint(state: PuzzleState): { applied: boolean; cellsChanged: [number, number, string][] } {
-  const hint = findNextHint(state);
-  if (!hint) {
-    return { applied: false, cellsChanged: [] };
-  }
-  
+function applyHint(state: PuzzleState, hint: Hint): { applied: boolean; cellsChanged: [number, number, string][] } {
   const cellsChanged: [number, number, string][] = [];
   for (const cell of hint.resultCells) {
     const oldValue = state.cells[cell.row][cell.col];
@@ -137,13 +133,13 @@ async function runTest(puzzleIndex: number, puzzleStr: string): Promise<TestResu
     }> = [];
     
     while (iteration < maxIterations) {
-      const hint = findNextHint(state);
+      const hint = await findNextHint(state);
       if (!hint) {
         log(`No more hints found at iteration ${iteration}`);
         break;
       }
     
-      const { applied, cellsChanged } = applyHint(state);
+      const { applied, cellsChanged } = applyHint(state, hint);
       
       if (!applied || cellsChanged.length === 0) {
         log(`Hint at iteration ${iteration} did not change any cells`);
