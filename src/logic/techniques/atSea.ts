@@ -12,7 +12,8 @@ import {
   difference,
   formatRow,
   formatCol,
-  idToLetter
+  idToLetter,
+  cellLabelList
 } from '../helpers';
 
 let hintCounter = 0;
@@ -279,7 +280,7 @@ function buildIsolationExplanation(
   resultType: 'star' | 'cross'
 ): string {
   const unitName = formatUnitName(unitType, unitId);
-  const cellRefs = cells.map(c => `(${c.row + 1}, ${c.col + 1})`).join(', ');
+  const cellRefs = cellLabelList(cells);
 
   if (resultType === 'star') {
     return `At sea: ${unitName} has isolated cells ${cellRefs} that must all be stars to satisfy intersecting unit constraints.`;
