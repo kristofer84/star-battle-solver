@@ -6,8 +6,6 @@ import { analyzeDeductionsWithContext } from './mainSolver';
 import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
 import { findTrivialMarksHint, findTrivialMarksResult } from './techniques/trivialMarks';
-import { findLockedLineHint, findLockedLineResult } from './techniques/lockedLine';
-import { findAdjacentRowColHint, findAdjacentRowColResult } from './techniques/adjacentRowCol';
 import { findSquareCountingHint, findSquareCountingResult } from './techniques/squareCounting';
 import { findCrossPressureHint, findCrossPressureResult } from './techniques/crossPressure';
 import { findCrossEmptyPatternsHint, findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
@@ -76,18 +74,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['trivial-marks'],
     findHint: findTrivialMarksHint,
     findResult: findTrivialMarksResult,
-  },
-  {
-    id: 'locked-line',
-    name: techniqueNameById['locked-line'],
-    findHint: findLockedLineHint,
-    findResult: findLockedLineResult,
-  },
-  {
-    id: 'adjacent-row-col',
-    name: techniqueNameById['adjacent-row-col'],
-    findHint: findAdjacentRowColHint,
-    findResult: findAdjacentRowColResult,
   },
   {
     id: 'simple-shapes',

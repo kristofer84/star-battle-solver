@@ -81,7 +81,9 @@ export type ExplanationStepKind =
   | 'applyPigeonhole'
   | 'fixRegionBandQuota'
   | 'assignCageStars'
-  | 'eliminateOtherRegionCells';
+  | 'eliminateOtherRegionCells'
+  | 'projectRegionOntoLine'
+  | 'runInUnit';
 
 /**
  * Explanation step

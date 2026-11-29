@@ -13,7 +13,7 @@ describe('Technique Ordering', () => {
 
     // Basics first: the cheapest always-applicable rules lead.
     expect(ids[0]).toBe('trivial-marks');
-    expect(ids.slice(0, 3)).toEqual(['trivial-marks', 'locked-line', 'adjacent-row-col']);
+    expect(ids[1]).toBe('simple-shapes');
 
     // O(n^2) exclusion-family rules come before the counting rules.
     const index = (id: TechniqueId) => ids.indexOf(id);
@@ -34,8 +34,6 @@ describe('Technique Ordering', () => {
   it('should have all technique IDs mapped to names', () => {
     const allTechniqueIds: TechniqueId[] = [
       'trivial-marks',
-      'locked-line',
-      'adjacent-row-col',
       'simple-shapes',
       'exclusion',
       'pressured-exclusion',
@@ -74,10 +72,11 @@ describe('Technique Ordering', () => {
   });
 
   it('keeps the registered and live counts explicit', () => {
-    // 37 registry rows minus saturation, which duplicated trivial-marks.
-    expect(techniquesInOrder).toHaveLength(36);
+    // 37 registry rows minus saturation, which duplicated trivial-marks, minus
+    // locked-line and adjacent-row-col, which are G3/G4 schemas now.
+    expect(techniquesInOrder).toHaveLength(34);
     // finned-counts and set-differentials are registered bodies that return null.
-    expect(liveTechniques).toHaveLength(34);
+    expect(liveTechniques).toHaveLength(32);
   });
 
   it('should have unique technique IDs', () => {
@@ -110,7 +109,7 @@ describe('Technique Ordering', () => {
     // cheap (non-expensive) technique — either a star-placing one or the
     // earliest cross-placing one if no star is forced.
     const cheapTechniques: TechniqueId[] = [
-      'trivial-marks', 'locked-line', 'adjacent-row-col',
+      'trivial-marks',
       'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
@@ -135,7 +134,8 @@ describe('Technique Ordering', () => {
   });
 
   it.skip('should return null when no techniques apply', async () => {
-    // TEST_REGIONS has region 8 entirely in column 7, so locked-line fires even on an empty board.
+    // TEST_REGIONS has region 8 entirely in column 7, so the G3 locked-line
+    // schema fires even on an empty board.
     // A meaningful "no techniques" test would require a fully solved puzzle state.
     const def = createEmptyPuzzleDef();
     def.regions = TEST_REGIONS;

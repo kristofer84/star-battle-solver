@@ -8,8 +8,6 @@ import type { TechniqueId } from '../types/hints';
  */
 export const techniqueNameById: Record<TechniqueId, string> = {
   'trivial-marks': 'Trivial Marks',
-  'locked-line': 'Locked Row/Column',
-  'adjacent-row-col': 'Adjacent Row/Column',
   'simple-shapes': 'Simple Shapes',
   'exclusion': 'Exclusion',
   'pressured-exclusion': 'Pressured Exclusion',

@@ -6,8 +6,6 @@ describe('Integration Tests: Technique Verification', () => {
   it('verifies all techniques are registered', () => {
     const expectedTechniques: TechniqueId[] = [
       'trivial-marks',
-      'locked-line',
-      'adjacent-row-col',
       'simple-shapes',
       'exclusion',
       'pressured-exclusion',
@@ -40,8 +38,8 @@ describe('Integration Tests: Technique Verification', () => {
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(36);
-    expect(liveTechniques.length).toBe(34);
+    expect(techniquesInOrder.length).toBe(34);
+    expect(liveTechniques.length).toBe(32);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 

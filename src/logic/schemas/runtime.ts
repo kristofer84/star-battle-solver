@@ -86,6 +86,12 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
     if (step.entities.unit) {
       pushUnitHighlight(highlights, step.entities.unit);
     }
+    // G4 names the contiguous run it reasons about; highlight those cells too.
+    if (Array.isArray(step.entities.runCells)) {
+      for (const cellId of step.entities.runCells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
+      }
+    }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])
         .map((r: any) => r.regionId)
@@ -144,6 +150,12 @@ export function buildSchemaNarrative(
     // G2 names the unit whose quota fills exactly; highlight that row/column/region.
     if (step.entities.unit) {
       pushUnitHighlight(highlights, step.entities.unit);
+    }
+    // G4 names the contiguous run it reasons about; highlight those cells too.
+    if (Array.isArray(step.entities.runCells)) {
+      for (const cellId of step.entities.runCells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
+      }
     }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])

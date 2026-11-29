@@ -265,6 +265,50 @@ export function renderExplanation(
         break;
       }
 
+      case 'projectRegionOntoLine': {
+        // G3: a region's remaining stars all fall inside one line
+        const region = step.entities.region as { regionId: number };
+        const unit = step.entities.unit as { kind: string; id: string };
+        const remaining: number = step.entities.remainingStars ?? 0;
+        const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
+        const regionName = groupLabel('region', `region_${region.regionId}`);
+        const unitName = formatGroup(unit.kind, unit.id);
+        const starsText = remaining === 1
+          ? 'its last star'
+          : `all ${remaining} of its remaining stars`;
+        lines.push(
+          `${regionName} must place ${starsText} inside ${unitName}, so every other cell in ${unitName} must be a cross: ${formatCellList(forcedEmpty, size)}.`
+        );
+        break;
+      }
+
+      case 'runInUnit': {
+        // G4: a unit packing its stars into one contiguous run of empty cells
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const remaining: number = step.entities.remainingStars ?? 0;
+        const runCells = (step.entities.runCells ?? []) as number[];
+        const forced = (step.entities.forced ?? []) as number[];
+        const starWord = remaining === 1 ? 'star' : 'stars';
+
+        if (step.entities.case === 'allStars') {
+          const cell = formatCell(runCells[0], size);
+          lines.push(
+            `${unitName} needs ${remaining} more ${starWord} and has exactly one empty cell left, ${cell}, so it must be a star.`
+          );
+          break;
+        }
+
+        const direction = unit.kind === 'row' ? 'above and below' : 'to the left and right of';
+        const from = formatCell(runCells[0], size);
+        const to = formatCell(runCells[runCells.length - 1], size);
+        const verb = remaining === 1 ? 'holds' : 'hold';
+        lines.push(
+          `${unitName} needs ${remaining} ${starWord} and its ${runCells.length} empty cells form one contiguous run, ${from} to ${to}. Whichever ${remaining} of them ${verb} the ${starWord}, every cell ${direction} the run touches one of them, so ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a cross' : 'crosses'}.`
+        );
+        break;
+      }
+
       case 'eliminateOtherRegionCells': {
         if (step.entities.note) {
           const note: string = step.entities.note;

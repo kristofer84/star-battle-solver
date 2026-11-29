@@ -62,7 +62,7 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // (row/adjacency saturation) but forced-placement finds a star (forced by
     // region constraints), so forced-placement is returned instead.
     const cheapTechniques: TechniqueId[] = [
-      'trivial-marks', 'locked-line', 'adjacent-row-col',
+      'trivial-marks',
       'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
@@ -291,8 +291,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
       const firstTechnique = techniquesUsed[0];
       const basicTechniques: TechniqueId[] = [
         'trivial-marks',
-        'locked-line',
-          'adjacent-row-col',
         'simple-shapes',
         'exclusion',
         'pressured-exclusion',

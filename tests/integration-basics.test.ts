@@ -16,7 +16,7 @@ describe('Integration Tests: Basics Category', () => {
     expect(hint).not.toBeNull();
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
-      'trivial-marks', 'locked-line', 'saturation', 'adjacent-row-col',
+      'trivial-marks', 'saturation',
       'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
