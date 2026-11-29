@@ -6,17 +6,49 @@ Star Battle rules (10×10, 2-star variant):
 
 ---
 
+## Current state of the registry (2026-11)
+
+`src/logic/techniques.ts` is the source of truth, not this document. Counts verified against the code:
+
+| Item | Count | Where |
+|---|---|---|
+| Registry rows | 31 | `techniquesInOrder` |
+| Live rows | 29 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Disabled rows | 2 | `finned-counts`, `set-differentials`; kept so the guide and the technique manager stay honest |
+| Technique modules | 31 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 26 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 6 | `G1`-`G6` below |
+
+### Ported into the schema engine
+
+These six rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
+
+| Guide technique | Schema | File |
+|---|---|---|
+| 2×2 Blocks | `G1` Block Single Star | `src/logic/schemas/schemas/G1_blockSingleStar.ts` |
+| Exact Fill | `G2` Unit Exact Fill | `src/logic/schemas/schemas/G2_unitExactFill.ts` |
+| Locked Row/Column | `G3` Locked Line | `src/logic/schemas/schemas/G3_lockedLine.ts` |
+| Adjacent Row/Column | `G4` Adjacent Units | `src/logic/schemas/schemas/G4_adjacentUnits.ts` |
+| Undercounting | `G5` Undercount | `src/logic/schemas/schemas/G5_undercount.ts` |
+| Overcounting, Partial Overcounting | `G6` Overcount | `src/logic/schemas/schemas/G6_overcount.ts` |
+
+Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.
+
+How to read the rest of this file: the sections from **How the Solver Loop Works** down describe the guide's taxonomy and the rules as they were measured before the schema ports. They are not a current registry listing. In particular the **Ordering Summary** near the end still shows the pre-tier Basics order and still lists rules that are now schemas (`Locked Row/Column`, `2×2 Blocks`, `Exact Fill`, `Adjacent Row/Column`) or names that no longer have a registry row (`Saturation`, `Overcounting`, `Undercounting`). The benchmark shares and win counts quoted per technique date from earlier runs and are not re-measured here; treat them as historical unless re-run with `pnpm run benchmark`.
+
+---
+
 ## How the Solver Loop Works
 
-Each call to `findNextHint` iterates over `techniquesInOrder` and handles two kinds of results:
+Each call to `findNextHint` iterates over `techniquesInOrder` in two passes, `cheapTier` then `expensiveTier`, and handles two kinds of results:
 
 ### Direct hints (`type: 'hint'`)
-The technique is certain: it returns a specific set of cells to mark as stars or crosses. Star hints are returned immediately; the loop keeps scanning for a star hint when it finds a cross hint first, then returns the cross if no star is found before the first expensive technique.
+The technique is certain: it returns a specific set of cells to mark as stars or crosses. The first hint of either kind wins and ends the step. There is no star-over-cross hoist: a star held back a cross the user could have had immediately.
 
 ### Deductions (`type: 'deductions'`)
 The technique is not yet certain enough to produce a move, but it contributes partial information (e.g. "region A has at least 1 star in columns 3–5"). These accumulate in a pool. After each technique runs, `analyzeDeductionsWithContext` combines everything in the pool and checks whether the combined information resolves to a forced cell. When it does, the *last technique to contribute the decisive deduction* is credited as the "winner," but the log also shows `via: …` for every earlier technique whose deduction was part of the pool.
 
-This is why **deduction-emitting techniques must run before the technique that ultimately triggers the move**: if 2×2 Blocks emits `forceEmpty` for a cell at step 3, and Exact Fill resolves that to a star at step 7, removing 2×2 Blocks would prevent that star from being found until a different technique rediscovers it.
+This is why **deduction-emitting techniques must run before the technique that ultimately triggers the move**: if one rule emits `forceEmpty` for a cell and a later rule resolves it to a star, removing the first rule prevents that star from being found until something else rediscovers it. The same holds inside the schema engine, where `G1`-`G6` run in tier order and share the pool.
 
 ### Technique return types
 
@@ -31,9 +63,9 @@ This is why **deduction-emitting techniques must run before the technique that u
 ## Ordering Principles
 
 1. **Cheap and certain before expensive**: Trivial Marks runs in microseconds. By a Thread spends seconds per cell. Running expensive techniques before cheap ones wastes time on every step.
-2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (from benchmark data). Overcounting wins 479 times per 1000 puzzles; Partial Undercounting wins 24 times — so Overcounting runs first.
-3. **Deduction enablers before hint resolvers**: 2×2 Blocks emits `CellDeduction forceEmpty` for every empty cell in a star-containing 2×2. These deductions feed the pool. Other techniques then combine them with their own deductions to reach moves. 2×2 must run early every step; moving it after the counting techniques would break that chain.
-4. **Cross hints yield to star hints**: Finding a cross is useful but a star is more informative. The solver collects the first cross hint, continues scanning non-expensive techniques for a star, then falls back to the cross if none is found.
+2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (benchmark data, recorded before the schema ports). The counting rows follow that: `locked-outside-footprint` and `square-counting` run before `partial-undercounting`. The old Overcounting/Undercounting pair is now `G6`/`G5` and runs inside the `schema-based` row.
+3. **Deduction enablers before hint resolvers**: The block rule (now `G1`) emits `CellDeduction forceEmpty` for every empty cell in a star-containing 2×2. These deductions feed the pool. Other techniques then combine them with their own deductions to reach moves. The block rule must run early every step; moving it after the counting techniques would break that chain.
+4. **First hint wins, whatever its kind**: A cross found now is worth more than a star found later. The loop does not hold a cross back while it looks for a star; that hoist was removed (review P1-5).
 5. **Search techniques last**: By a Thread and By a Thread at Sea enumerate cell hypotheses with full search. They are correct but expensive and should only run when every other technique is exhausted.
 
 ---

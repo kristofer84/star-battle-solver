@@ -9,8 +9,8 @@ This file provides structured instructions for AI coding assistants (like Codex,
 ### Key Characteristics
 
 - **Pure logic solver**: No guessing, only sound logical deductions
-- **Technique-based**: Implements 31+ solving techniques from "A Star Battle Guide" by Kris De Asis
-- **Schema-based engine**: 18 logical schemas for structured deductions
+- **Technique-based**: 31 registry rows, 29 live (two disabled), from "A Star Battle Guide" by Kris De Asis
+- **Schema-based engine**: 26 registered schemas for structured deductions; six former techniques (`G1`-`G6`) now live only there
 - **Pattern matching**: Pre-generated pattern library for common configurations
 - **Entanglement patterns**: Star-based pattern recognition with D4 symmetry
 - **Vue 3 Composition API**: Modern reactive state management
@@ -20,8 +20,8 @@ This file provides structured instructions for AI coding assistants (like Codex,
 
 The solver uses a hierarchical technique system:
 1. **Technique Registry** (`src/logic/techniques.ts`): Orchestrates all solving techniques in priority order
-2. **Individual Techniques** (`src/logic/techniques/`): 31+ pure functions that analyze puzzle state
-3. **Schema System** (`src/logic/schemas/`): 18 structured logical schemas
+2. **Individual Techniques** (`src/logic/techniques/`): 31 technique modules, pure functions that analyze puzzle state
+3. **Schema System** (`src/logic/schemas/`): 26 schemas, registered in `src/logic/schemas/index.ts`
 4. **Pattern Matching** (`src/logic/patterns/`): Pre-generated pattern matchers
 5. **Entanglement Matching** (`src/logic/entanglements/`): Star-based pattern recognition
 6. **State Management** (`src/store/puzzleStore.ts`): Vue reactive store for puzzle state
@@ -139,7 +139,7 @@ star-battle-solver/
 │   │
 │   ├── logic/                     # Core solving logic
 │   │   ├── techniques.ts         # Technique registry (START HERE)
-│   │   ├── techniques/           # Individual techniques (31 files)
+│   │   ├── techniques/           # Individual techniques (31 modules + 2 helpers)
 │   │   │   ├── trivialMarks.ts
 │   │   │   ├── schemaBased.ts    # Delegates to schema system
 │   │   │   └── ...
@@ -147,7 +147,7 @@ star-battle-solver/
 │   │   ├── schemas/              # Schema-based logical engine
 │   │   │   ├── registry.ts       # Schema registration
 │   │   │   ├── runtime.ts        # Runtime integration
-│   │   │   ├── schemas/          # Individual schemas (18 files)
+│   │   │   ├── schemas/          # Individual schemas (26 files)
 │   │   │   │   ├── E1_candidateDeficit.ts
 │   │   │   │   ├── A1_rowBandRegionBudget.ts
 │   │   │   │   └── ...
@@ -173,7 +173,7 @@ star-battle-solver/
 │       └── entanglements/        # Entanglement pattern JSON files
 │
 ├── tests/                        # Test files (mirrors src/ structure)
-│   └── ...                      # 85+ test files
+│   └── ...                      # 95 test files
 │
 ├── specs/                        # Project documentation
 │   ├── design.md                # Design document
@@ -482,6 +482,8 @@ console.log('[DEBUG] YourTechnique:', {
 - **Design Document**: `specs/design.md` - Architecture and design decisions
 - **Requirements**: `specs/requirements.md` - Detailed requirements
 - **Schema Documentation**: `src/logic/schemas/README.md` - Schema system docs
+- **Schema Migration**: `specs/schema-engine.md` - Target state and port order for moving the remaining techniques into the schema engine
+- **Technique Reference**: `TECHNIQUES.md` - Current registry counts, the ported-schema list, and a description of each rule
 - **Entanglement Docs**: `ENTANGLEMENT.md` - Entanglement pattern format
 
 ---

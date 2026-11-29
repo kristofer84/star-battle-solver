@@ -1,44 +1,35 @@
-# Star Battle 10×10 · 2★ Logic Solver
+# Star Battle 10x10, 2 stars
 
-Front-end only Star Battle helper built with Vite + Vue 3 + TypeScript. The goal is to provide **purely logical**, step-by-step hints for 10×10, 2-star puzzles, following techniques from “A Star Battle Guide” by Kris De Asis (sections 1–4).
+A front-end Star Battle hint app for 10x10 puzzles with two stars per row, column and region. It gives one logical deduction at a time, never a guess, and names the technique that found it.
 
-## Getting started
+## Screenshot
 
-Requires Node 20 or newer and pnpm (the package manager the deploy workflow uses;
-`npm install` works too, but do not commit the resulting `package-lock.json`).
+<!-- Screenshot slot: capture play mode as images/board.png, then uncomment the line below. -->
+<!-- ![Star Battle board in play mode: a 10x10 grid divided into ten coloured regions, with stars and crosses placed, and the hint card on the right naming the technique behind the current hint.](images/board.png) -->
+
+Not captured yet; the image belongs at `images/board.png`.
+
+## Run locally
+
+Node 20 and pnpm 10, matching `.github/workflows/`.
 
 ```bash
 pnpm install
-pnpm run dev
+pnpm run dev        # http://localhost:5173
 ```
 
-Open the printed local URL in your browser. To work on the solver only, run
-`pnpm run typecheck` and `pnpm test`.
-
-## Modes
-
-- **Editor mode**: assign each cell to a region (1–10). You must cover all 100 cells and use every region id at least once before switching to Play mode.
-- **Play mode**: place stars and crosses manually, request hints, and apply them.
-
-## Scripts
-
-- `pnpm run dev` – start Vite dev server.
-- `pnpm run build` – build static assets for deployment (e.g. GitHub Pages).
-- `pnpm run preview` – preview the production build locally.
-- `pnpm run typecheck` – `vue-tsc --noEmit` over `src/` and `tests/`.
-- `pnpm test` – run the Vitest suite (about 12 minutes; `pnpm run test:slow` runs
-  only the board-sized walks).
-- `pnpm run benchmark` – technique timings into `benchmark-data.json`.
-
-### GitHub Pages
-
-If you deploy under a GitHub Pages subpath, set `base` in `vite.config.ts` to your repository name, for example:
-
-```ts
-export default defineConfig({
-  base: '/star-battle-solver/',
-  plugins: [vue()],
-});
+```bash
+pnpm run typecheck  # vue-tsc --noEmit over src and tests
+pnpm run test:fast  # suite minus the board-sized, property and regression walks
+pnpm test           # full Vitest suite
 ```
 
+`pnpm run build` writes `dist/`, `pnpm run preview` serves it.
 
+## Deployment
+
+`.github/workflows/deploy.yml` builds on every push to `main` or `master` and publishes `dist/` to GitHub Pages, setting `VITE_BASE_PATH` to `/<repository-name>/`. `.github/workflows/ci.yml` runs typecheck and build on pushes and pull requests; the test step there is `continue-on-error: true` until the known failures listed in `specs/product-review-2026-11.md` are fixed.
+
+## Where hints come from
+
+`src/logic/techniques.ts` holds `techniquesInOrder`: 31 registry rows, 29 live and two disabled (`finned-counts`, `set-differentials`). Each hint request runs the cheap tier first and escalates to the expensive tier only when nothing fired. A technique either returns a hint directly or emits partial deductions; those accumulate in a pool in `src/logic/mainSolver.ts`, where a later technique can resolve them into a forced cell. Schema hints are checked before display by `src/logic/schemas/verification/schemaHintVerifier.ts` and entanglement-pattern hints by `src/logic/verification/forceVerifier.ts`, both via `countSolutions` under a budget. Six guide rules have already moved into the schema engine as `G1` to `G6` (two of them merged into `G6`; listed in `TECHNIQUES.md`); `specs/schema-engine.md` is the target for the rest, and `TECHNIQUES.md` describes each rule and marks which are now schemas.

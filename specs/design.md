@@ -1,5 +1,7 @@
 # Design Document: Star Battle Techniques
 
+> Status (2026-11): this is the original design, kept as the written statement of intent. The counts in the next paragraph are historical. The registry now has 31 rows, 29 of them live, and the schema engine has 26 registered schemas; six guide techniques have been ported into it as `G1`-`G6`. Current state: `TECHNIQUES.md`; migration target: `specs/schema-engine.md`.
+
 ## Overview
 
 This design extends the existing Star Battle puzzle solver to implement all 21 logical solving techniques from "A Star Battle Guide" by Kris De Asis. The system currently implements 5 basic techniques (trivial-marks, two-by-two, one-by-n, exclusion, simple-shapes) and needs 16 additional techniques across counting, uniqueness, and idiosyncratic categories.
