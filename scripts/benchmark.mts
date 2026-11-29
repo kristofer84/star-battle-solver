@@ -25,7 +25,7 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle.js';
 import { createEmptyPuzzleState } from '../src/types/puzzle.js';
-import { techniquesInOrder } from '../src/logic/techniques.js';
+import { techniquesInOrder, cheapTier, expensiveTier } from '../src/logic/techniques.js';
 import { analyzeDeductionsWithContext } from '../src/logic/mainSolver.js';
 import { mergeDeductions } from '../src/logic/deductionUtils.js';
 import { countSolutions } from '../src/logic/search.js';
@@ -243,20 +243,15 @@ async function runSolverOnPuzzle(def: PuzzleDef, puzzleIndex: number): Promise<P
     let stepDone = false;
     const deductionContributors: string[] = []; // techniques that added deductions this step
 
-    let firstCrossHint: { hint: any; techId: string; techIndex: number } | null = null;
+    // Mirror findNextHint()'s selection: cheap tier in registry order first,
+    // then the expensive tier only if the cheap pass produced nothing, and the
+    // first hint of any kind wins (no star-over-cross hoist). The winner index
+    // stays a `techniquesInOrder` index so the reporting does not change.
+    const selection = [...cheapTier, ...expensiveTier];
 
-    for (let ti = 0; ti < techniquesInOrder.length && !stepDone; ti++) {
-      const tech = techniquesInOrder[ti];
-
-      // Mirror the real solver: if we have a cross hint and reach an expensive technique, stop
-      if (firstCrossHint !== null && tech.expensive) {
-        winnerTechniqueId = firstCrossHint.techId;
-        winnerTechniqueIndex = firstCrossHint.techIndex;
-        hintKind = 'place-cross';
-        applyHint(state, firstCrossHint.hint);
-        stepDone = true;
-        break;
-      }
+    for (let ti = 0; ti < selection.length && !stepDone; ti++) {
+      const tech = selection[ti];
+      const registryIndex = techniquesInOrder.indexOf(tech);
 
       const t0 = performance.now();
       let result: any;
@@ -281,19 +276,12 @@ async function runSolverOnPuzzle(def: PuzzleDef, puzzleIndex: number): Promise<P
 
       if (result.type === 'hint') {
         const hintObj = result.hint;
-        if (hintObj.kind === 'place-star') {
-          calls.push({ techniqueId: tech.id, timeMs, resultType: 'hint-star' });
-          winnerTechniqueId = tech.id;
-          winnerTechniqueIndex = ti;
-          hintKind = 'place-star';
-          applyHint(state, hintObj);
-          stepDone = true;
-        } else {
-          calls.push({ techniqueId: tech.id, timeMs, resultType: 'hint-cross' });
-          if (firstCrossHint === null) {
-            firstCrossHint = { hint: hintObj, techId: tech.id, techIndex: ti };
-          }
-        }
+        calls.push({ techniqueId: tech.id, timeMs, resultType: hintObj.kind === 'place-star' ? 'hint-star' : 'hint-cross' });
+        winnerTechniqueId = tech.id;
+        winnerTechniqueIndex = registryIndex;
+        hintKind = hintObj.kind;
+        applyHint(state, hintObj);
+        stepDone = true;
       } else if (result.type === 'deductions') {
         const newDeds: Deduction[] = result.deductions ?? [];
         accumulatedDeductions = mergeDeductions(accumulatedDeductions, newDeds);
@@ -302,34 +290,19 @@ async function runSolverOnPuzzle(def: PuzzleDef, puzzleIndex: number): Promise<P
         const analysis = analyzeDeductionsWithContext(accumulatedDeductions, state);
         if (analysis.hint) {
           const hintObj = analysis.hint;
-          if (hintObj.kind === 'place-star') {
-            calls.push({ techniqueId: tech.id, timeMs, resultType: 'deductions-resolved-star', deductionCount: newDeds.length, deductionContributors: [...deductionContributors] });
-            winnerTechniqueId = tech.id;
-            winnerTechniqueIndex = ti;
-            hintKind = 'place-star';
-            applyHint(state, hintObj);
-            stepDone = true;
-          } else {
-            calls.push({ techniqueId: tech.id, timeMs, resultType: 'deductions-resolved-cross', deductionCount: newDeds.length, deductionContributors: [...deductionContributors] });
-            if (firstCrossHint === null) {
-              firstCrossHint = { hint: hintObj, techId: tech.id, techIndex: ti };
-            }
-          }
+          const isStar = hintObj.kind === 'place-star';
+          calls.push({ techniqueId: tech.id, timeMs, resultType: isStar ? 'deductions-resolved-star' : 'deductions-resolved-cross', deductionCount: newDeds.length, deductionContributors: [...deductionContributors] });
+          winnerTechniqueId = tech.id;
+          winnerTechniqueIndex = registryIndex;
+          hintKind = isStar ? 'place-star' : 'place-cross';
+          applyHint(state, hintObj);
+          stepDone = true;
         } else {
           calls.push({ techniqueId: tech.id, timeMs, resultType: 'deductions', deductionCount: newDeds.length });
         }
       } else {
         calls.push({ techniqueId: tech.id, timeMs, resultType: 'none' });
       }
-    }
-
-    // If no star hint found but we have a cross hint, use it
-    if (!stepDone && firstCrossHint !== null) {
-      winnerTechniqueId = firstCrossHint.techId;
-      winnerTechniqueIndex = firstCrossHint.techIndex;
-      hintKind = 'place-cross';
-      applyHint(state, firstCrossHint.hint);
-      stepDone = true;
     }
 
     steps.push({
