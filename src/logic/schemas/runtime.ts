@@ -6,11 +6,36 @@
 import type { PuzzleState } from '../../types/puzzle';
 import type { HintHighlight } from '../../types/hints';
 import { puzzleStateToBoardState } from './model/state';
-import { getAllSchemas } from './registry';
-import type { SchemaApplication, SchemaContext } from './types';
+import { getAllSchemas, getBranchSchemas } from './registry';
+import type { Deduction, SchemaApplication, SchemaContext, SchemaDeduction } from './types';
+import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
 import { renderExplanation } from './explanations/templates';
 import { clearPackingCache } from './helpers/blockPacking';
 import { store } from '../../store/puzzleStore';
+
+/**
+ * Tier 3 gate: run branch-capable schemas when no plain schema fires.
+ *
+ * Off on purpose. `getBranchSchemas()` is empty today (no branch schema is
+ * registered yet; `line-case-split` and `forcing-chains` are still technique
+ * files, see `specs/schema-engine.md` tier 3), so this path would do nothing
+ * but cost a registry walk. It is wired here so the first branch schema only
+ * has to be registered, not also integrated. Flip to true in the commit that
+ * registers a branch schema, together with the corpus check in
+ * `specs/schema-engine.md` §3.
+ */
+export const BRANCH_SCHEMAS_ENABLED = false;
+
+/** Budget for the branch pass, same order of magnitude as the plain pass. */
+const BRANCH_BUDGET_MS = 500;
+
+export interface SchemaSearchOptions {
+  /**
+   * Override {@link BRANCH_SCHEMAS_ENABLED}. Production callers pass nothing;
+   * tests use it to exercise the branch path while the flag is still off.
+   */
+  branchSchemasEnabled?: boolean;
+}
 
 /**
  * Convert schema application to hint format
@@ -187,7 +212,8 @@ export function buildSchemaNarrative(
  * must verify forcedness before returning a user hint.
  */
 export async function findBestSchemaApplication(
-  state: PuzzleState
+  state: PuzzleState,
+  options: SchemaSearchOptions = {},
 ): Promise<{ app: SchemaApplication; baseExplanation: string; baseHighlights?: HintHighlight } | null> {
   const startTime = performance.now();
   const schemaTimings: Record<string, number> = {};
@@ -284,9 +310,109 @@ export async function findBestSchemaApplication(
     }
   }
 
+  // Tier 3: no plain schema fired, so give branch schemas a turn.
+  if (options.branchSchemasEnabled ?? BRANCH_SCHEMAS_ENABLED) {
+    const budgetMs = Math.max(0, HARD_BUDGET_MS - (performance.now() - startTime));
+    const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs });
+    if (branchApp) {
+      const { baseExplanation, baseHighlights } = buildSchemaNarrative(branchApp, state);
+      store.currentTechnique = originalTechnique;
+      return { app: branchApp, baseExplanation, baseHighlights };
+    }
+  }
+
   // Restore original technique name
   store.currentTechnique = originalTechnique;
   return null;
+}
+
+/**
+ * Run the branch-capable schemas and resolve their cases into plain cell marks.
+ *
+ * Each `SchemaBranch[]` goes through the two resolvers in `branchResolver.ts`:
+ *
+ * - `commonDeductions` — a fact forced in every surviving case; here the
+ *   technique-independent version of `lineCaseSplit`'s cross-line intersection.
+ * - `deadHypothesisDeductions` — the negation of a case that only dies; here
+ *   the technique-independent version of `forcingChains`' cell mark.
+ *
+ * Only cell deductions become marks. Block, area, exclusive-set and
+ * area-relation facts need the deduction pool that tier 4 installs; emitting
+ * them from here would be the `as any` shim §2.1 removes. The marks are handed
+ * to the caller as a `SchemaApplication`, so the existing verifier
+ * (`verifyAndBuildSchemaHint`) checks them exactly like a plain schema's.
+ *
+ * First application with marks wins, mirroring the plain loop's ordering
+ * (`getBranchSchemas()` is tier-then-priority sorted).
+ */
+export async function findBranchSchemaApplication(
+  state: PuzzleState,
+  ctx: SchemaContext = { state: puzzleStateToBoardState(state), puzzleState: state },
+  options: { signal?: AbortSignal | null; budgetMs?: number } = {},
+): Promise<SchemaApplication | null> {
+  const signal = options.signal ?? null;
+  const budgetMs = options.budgetMs ?? BRANCH_BUDGET_MS;
+  const startTime = performance.now();
+  const size = state.def.size;
+
+  for (const schema of getBranchSchemas()) {
+    if (signal?.aborted) return null;
+
+    try {
+      const branches = await schema.branch(ctx);
+      if (branches.length === 0) continue;
+
+      const resolved: SchemaDeduction[] = [
+        ...commonDeductions(branches),
+        ...deadHypothesisDeductions(branches),
+      ];
+      const deductions = cellMarks(resolved, state);
+      if (deductions.length === 0) continue;
+
+      return {
+        schemaId: schema.id,
+        params: { branches: branches.length },
+        deductions,
+        // The branch schemas carry no explanation instance yet: rendering the
+        // cases (hypothesis → forced → contradiction) is part of porting
+        // `lineCaseSplit`/`forcingChains` into `schemas/schemas/`.
+        explanation: { schemaId: schema.id, steps: [] },
+      };
+    } catch (error) {
+      console.warn(`Error branching schema ${schema.id}:`, error);
+    }
+
+    if (performance.now() - startTime > budgetMs) break;
+  }
+
+  return null;
+}
+
+/**
+ * Keep the cell deductions that still change the board, deduplicated by
+ * cell+value. Facts about cells that are already marked are dropped for the
+ * same reason the plain loop drops them: the verifier only sees real work.
+ */
+function cellMarks(
+  deductions: SchemaDeduction[],
+  state: PuzzleState,
+): Deduction[] {
+  const size = state.def.size;
+  const marks: Deduction[] = [];
+  const seen = new Set<string>();
+
+  for (const deduction of deductions) {
+    if ('kind' in deduction) continue;
+    const row = Math.floor(deduction.cell / size);
+    const col = deduction.cell % size;
+    if (state.cells[row][col] !== 'empty') continue;
+    const key = `${deduction.cell}|${deduction.type}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    marks.push(deduction);
+  }
+
+  return marks;
 }
 
 /**
