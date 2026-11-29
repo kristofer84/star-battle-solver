@@ -168,3 +168,30 @@ Tier 4, cleanup:
 - Unifying `CellId` and `Coords` across the whole codebase. The conversion stays at
   the schema boundary until tier 4.
 - Rewriting the explanation templates to prose-rich text. That is P1-2.
+
+---
+
+## 6. Status (2026-11-29)
+
+Done. The registry holds `schema-based` (the engine entry) and one disabled row; every rule
+that was a technique is a schema, `G1` to `G35`.
+
+- §2.1 deduction union and `deductionBridge.ts`: done.
+- §2.2 `Schema.tier`, tier-then-priority ordering: done.
+- §2.3 `SchemaBranch`, `BranchSchema`, `branchResolver.ts`: done. The contract gap found during
+  the by-a-thread port (a schema may not count solutions, so "this case has exactly one
+  completion" had nowhere to live) was closed in the verifier layer, not the schema layer:
+  `src/logic/schemas/verification/branchCompletion.ts` asks the counter and reports a verdict,
+  and the runtime branch pass consumes it. See its tests and `tests/branchUniqueness.test.ts`.
+- Ports: `G1`-`G35`. Four port groups reported a missing capability and each was closed rather
+  than papered over: the wider deduction kinds (`G3`), tiering (`G5`/`G6` folding
+  `partial-overcounting`), the cell-only forwarding bug that briefly blinded the resolver
+  (`G35`), and the branch completion verdict (`G16`).
+
+Consequences worth keeping: `square-counting`'s abuse of the block field is gone, so
+`deductionUtils` and `mainSolver` no longer branch on technique id to read `bRow`/`bCol`;
+`techniques.ts` holds two rows; and the cost of one hint moved inside `schema-based`, which
+`9dfb45a` brought from 2.5s to 2.3ms per moving position.
+
+Remaining, and deliberately not part of the migration: P1-6 (helper duplication), P1-14 (the
+logic layer still importing the store and the DOM), and the P2 rows in the product review.

@@ -251,6 +251,21 @@ walk over the published example board that stops before the board is solved, is 
 the known solution) and by the walk-until-stop loop in `tests/explanationNamesCells.test.ts` (same
 board, every hint's explanation checked).
 
+Third pass (migration completed, plus the closing P1 rows):
+
+| Row | Commit | What changed |
+|---|---|---|
+| P1-5 | `9e7aade` | cheap tier then expensive tier, first hint of any kind wins, star hoist and cross fallback removed; measured 61->58 hints and 227->184 technique calls |
+| P1-7 | `ee7bc7a`, `189084e` | `findResult` is the single entry point; the `findHint` shims and wrapper are gone; `debugSolverStop` deleted, which was the last red file |
+| P1-2 | `a7ae287` | one sentence shape (`explanationText.ts`), 19 locationless explanations to 0, guard test over 84 literals and a board corpus |
+| P2-9 | `548f7c4` | README in five sections with verified numbers, prompt artifacts archived, `AGENTS.md` the single instruction source |
+| P1-3 | `59be871` | solvability verdicts (inconsistent / stuck / complete) from a bounded `countSolutions` |
+| P1-4 | `358d314`, `95f8c4e` | soundness property generated from a known solution; quota assertion in every regression guard |
+| Ports | `818d8f0` … `8642a65` | `G7`-`G35`: exclusion, pressured-exclusion, cross-pressure, squeeze, set-differentials, square-counting, simple-shapes, composite-shapes, locked-outside-footprint, by-a-thread (first branch schema), the shape idiosyncrasies, adjacent-exclusion, shared-row-column, region-candidates, the two case splits, the sea pair, the entanglement pair, and the final three. Registry 39 -> 2 rows |
+| Perf | `9dfb45a` | one hint 2.5s -> 2.3ms per position, 2.5s terminal position -> no full verification; example-board test 17.1s -> 3.3s; full suite green under load |
+
+Open at this point: P1-6, P1-14, the remaining P2 rows, and the core-dump history rewrite.
+
 ---
 
 ## 3. Backlog
