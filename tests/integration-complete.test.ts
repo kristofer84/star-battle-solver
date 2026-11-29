@@ -108,8 +108,6 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     ];
     
     const countingTechniques: TechniqueId[] = [
-      'undercounting',
-      'overcounting',
       'finned-counts',
       'composite-shapes',
       'squeeze',

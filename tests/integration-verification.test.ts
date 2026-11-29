@@ -16,9 +16,6 @@ describe('Integration Tests: Technique Verification', () => {
       'cross-pressure',
       'forced-placement',
       'line-case-split',
-      'undercounting',
-      'overcounting',
-      'partial-overcounting',
       'locked-outside-footprint',
       'square-counting',
       'finned-counts',
@@ -38,8 +35,8 @@ describe('Integration Tests: Technique Verification', () => {
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(34);
-    expect(liveTechniques.length).toBe(32);
+    expect(techniquesInOrder.length).toBe(31);
+    expect(liveTechniques.length).toBe(29);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 
@@ -53,7 +50,7 @@ describe('Integration Tests: Technique Verification', () => {
     const index = (id: TechniqueId) => ids.indexOf(id);
 
     expect(ids[0]).toBe('trivial-marks');
-    expect(index('exclusion')).toBeLessThan(index('undercounting'));
+    expect(index('exclusion')).toBeLessThan(index('locked-outside-footprint'));
     expect(index('by-a-thread')).toBeGreaterThan(index('schema-based'));
     // Every id is unique and named.
     expect(new Set(ids).size).toBe(ids.length);

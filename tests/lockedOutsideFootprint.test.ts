@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findLockedOutsideFootprintHint } from '../src/logic/techniques/overcounting';
+import { findLockedOutsideFootprintHint } from '../src/logic/techniques/lockedOutsideFootprint';
 import type { PuzzleState, PuzzleDef, CellState } from '../src/types/puzzle';
 
 function makeState(

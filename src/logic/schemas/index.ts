@@ -30,6 +30,8 @@ export * from './schemas/G1_blockSingleStar';
 export * from './schemas/G2_unitExactFill';
 export * from './schemas/G3_lockedLine';
 export * from './schemas/G4_adjacentUnits';
+export * from './schemas/G5_undercount';
+export * from './schemas/G6_overcount';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -57,6 +59,8 @@ import { G1Schema } from './schemas/G1_blockSingleStar';
 import { G2Schema } from './schemas/G2_unitExactFill';
 import { G3Schema } from './schemas/G3_lockedLine';
 import { G4Schema } from './schemas/G4_adjacentUnits';
+import { G5Schema } from './schemas/G5_undercount';
+import { G6Schema } from './schemas/G6_overcount';
 
 
 let initialized = false;
@@ -115,4 +119,8 @@ export function initSchemas() {
     console.log('[DEBUG] G3Schema registered', performance.now() - start)
     registerSchema(G4Schema);
     console.log('[DEBUG] G4Schema registered', performance.now() - start)
+    registerSchema(G5Schema);
+    console.log('[DEBUG] G5Schema registered', performance.now() - start)
+    registerSchema(G6Schema);
+    console.log('[DEBUG] G6Schema registered', performance.now() - start)
 }

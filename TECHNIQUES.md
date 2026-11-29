@@ -150,15 +150,14 @@ These analyze groups of cells, rows, columns, and regions to derive lower and up
 
 The counting section is **ordered by win rate from benchmark data**. Faster techniques that win more often run before slower ones that rarely win.
 
-#### Overcounting (479 wins/1000, ~1.0%)
+#### Overcounting (G6_overcount schema, 479 wins/1000, ~1.0%)
 Identifies a set of regions whose valid placements are all confined within a fixed set of rows or columns. If the total star demand equals the line capacity, no other region can use those lines. Other cells in those lines are crosses.
 - **Output**: direct `hint (place-cross)`
 - **Cost**: expensive
+- **Status**: a tier-2 schema since the port; `techniques/overcounting.ts` is gone.
 
-#### Partial Overcounting (210 wins/1000, ~0.5%)
-Variant of Overcounting that considers partial confinement: some but not all placements are confined. Derives upper bounds on how many stars can land outside the confined area.
-- **Output**: direct `hint (place-cross)`
-- **Cost**: expensive
+#### Partial Overcounting (folded into G6_overcount, 210 wins/1000, ~0.5%)
+Variant of Overcounting that considers partial confinement: some but not all placements are confined. Derives upper bounds on how many stars can land outside the confined area. It is the same rule as Overcounting with the full case as the degenerate partial case, so the two are one schema, `G6_overcount`, in its general form.
 
 #### Locked Outside Footprint (177 wins/1000, ~0.4%)
 When a region's "footprint" (the minimal bounding box of its valid placements) is contained within a band of rows/columns, other regions sharing those rows/columns but outside the footprint are constrained.
@@ -170,10 +169,11 @@ Analyzes bands of 2 consecutive rows/columns using bitmask DFS with 2×2 block p
 - **Output**: `BlockDeduction` or direct `hint`
 - **Cost**: expensive (DFS per band)
 
-#### Undercounting (~rare wins)
-Computes a lower bound on how many stars must fall within a composite shape (union of rows + regions). If the minimum exceeds the cells available outside the shape, some must be stars inside. Uses search verification to confirm.
+#### Undercounting (G5_undercount schema, ~rare wins)
+Computes a lower bound on how many stars must fall within a composite shape (union of rows + regions). If the minimum exceeds the cells available outside the shape, some must be stars inside.
 - **Output**: `AreaDeduction minStars`
 - **Cost**: expensive
+- **Status**: a tier-2 schema since the port; `techniques/undercounting.ts` is gone. The old per-cell `countSolutions` confirmation moved to the schema verifier, which every schema hint already goes through.
 
 #### Partial Undercounting (24 wins/1000, ~0.1%)
 Variant of Undercounting for partial overlaps. Very slow (avg 16622ms wasted before winning) and rarely decisive — runs after all higher-win-rate counting techniques.
@@ -315,8 +315,9 @@ Case split / enumeration
   Line Case-Split → Region Candidates → Forcing Chains
 
 Counting (ordered by win rate: high → low)
-  Overcounting → Partial Overcounting → Locked Outside Footprint
-  → Square Counting → Undercounting → Partial Undercounting
+  Overcounting + Partial Overcounting (G6_overcount schema)
+  → Locked Outside Footprint → Square Counting
+  → Undercounting (G5_undercount schema) → Partial Undercounting
   → Finned Counts → Composite Shapes → Squeeze → Set Differentials
 
 Shape idiosyncrasies (rare, specific)

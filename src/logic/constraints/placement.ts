@@ -88,3 +88,42 @@ export function canPlaceAllStarsSimultaneously(
 
   return [...candidates];
 }
+
+function combinations<T>(items: T[], k: number): T[][] {
+  if (k === 0) return [[]];
+  if (k > items.length) return [];
+  const [first, ...rest] = items;
+  const withFirst = combinations(rest, k - 1).map((combo) => [first, ...combo]);
+  const withoutFirst = combinations(rest, k);
+  return [...withFirst, ...withoutFirst];
+}
+
+/**
+ * Largest number of `cells` that can hold stars at the same time, capped at
+ * `limit`.
+ *
+ * `canPlaceAllStarsSimultaneously` only approves locally valid placements, so
+ * the number it finds can exceed what a real solution allows: this is an upper
+ * bound on capacity, never a lower one. The counting techniques rely on that
+ * direction (an over-estimated cap weakens their conclusion, it cannot make one
+ * wrong), which is also why large sets return `limit` without enumerating them.
+ */
+export function maxPackableStars(
+  state: PuzzleState,
+  cells: Coords[],
+  limit: number,
+  starsPerUnit: number,
+): number {
+  const maxK = Math.min(limit, cells.length);
+  if (maxK <= 0) return 0;
+  if (cells.length > 8) return limit;
+
+  for (let k = maxK; k >= 1; k -= 1) {
+    for (const subset of combinations(cells, k)) {
+      if (canPlaceAllStarsSimultaneously(state, subset, starsPerUnit) !== null) {
+        return k;
+      }
+    }
+  }
+  return 0;
+}

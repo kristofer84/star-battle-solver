@@ -17,8 +17,8 @@ describe('Technique Ordering', () => {
 
     // O(n^2) exclusion-family rules come before the counting rules.
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('exclusion')).toBeLessThan(index('undercounting'));
-    expect(index('pressured-exclusion')).toBeLessThan(index('overcounting'));
+    expect(index('exclusion')).toBeLessThan(index('locked-outside-footprint'));
+    expect(index('pressured-exclusion')).toBeLessThan(index('locked-outside-footprint'));
 
     // Search-shaped techniques come last, after the cheap pattern rules.
     for (const id of ['by-a-thread', 'by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
@@ -44,8 +44,6 @@ describe('Technique Ordering', () => {
       'cross-pressure',
       'forced-placement',
       'line-case-split',
-      'undercounting',
-      'overcounting',
       'square-counting',
       'finned-counts',
       'composite-shapes',
@@ -73,10 +71,11 @@ describe('Technique Ordering', () => {
 
   it('keeps the registered and live counts explicit', () => {
     // 37 registry rows minus saturation, which duplicated trivial-marks, minus
-    // locked-line and adjacent-row-col, which are G3/G4 schemas now.
-    expect(techniquesInOrder).toHaveLength(34);
+    // locked-line, adjacent-row-col, undercounting, overcounting and
+    // partial-overcounting: G3–G6 are schemas now.
+    expect(techniquesInOrder).toHaveLength(31);
     // finned-counts and set-differentials are registered bodies that return null.
-    expect(liveTechniques).toHaveLength(32);
+    expect(liveTechniques).toHaveLength(29);
   });
 
   it('should have unique technique IDs', () => {

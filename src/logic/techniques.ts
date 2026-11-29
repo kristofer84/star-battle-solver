@@ -17,8 +17,8 @@ import { findBandBlockDeficitHint, findBandBlockDeficitResult } from './techniqu
 import { findForcedPlacementHint, findForcedPlacementResult } from './techniques/forcedPlacement';
 import { findLineCaseSplitHint, findLineCaseSplitResult } from './techniques/lineCaseSplit';
 import { findSimpleShapesHint, findSimpleShapesResult } from './techniques/simpleShapes';
-import { findUndercountingHint, findUndercountingResult, findPartialUndercountingHint, findPartialUndercountingResult } from './techniques/undercounting';
-import { findOvercountingHint, findOvercountingResult, findPartialOvercountingHint, findPartialOvercountingResult, findLockedOutsideFootprintHint, findLockedOutsideFootprintResult } from './techniques/overcounting';
+import { findPartialUndercountingHint, findPartialUndercountingResult } from './techniques/partialUndercounting';
+import { findLockedOutsideFootprintHint, findLockedOutsideFootprintResult } from './techniques/lockedOutsideFootprint';
 import { findFinnedCountsHint, findFinnedCountsResult } from './techniques/finnedCounts';
 import { findCompositeShapesHint, findCompositeShapesResult } from './techniques/compositeShapes';
 import { findSqueezeHint, findSqueezeResult } from './techniques/squeeze';
@@ -59,7 +59,7 @@ export interface Technique {
  * Ordering principles:
  *   1. Basics (trivial, cheap, always applicable) first.
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
- *   3. Counting techniques (undercounting→set-differentials) in middle.
+ *   3. Counting techniques (locked-outside-footprint→set-differentials) in middle.
  *   4. Shape/pattern idiosyncrasies after counting.
  *   5. Expensive search techniques (entanglement, by-a-thread) last.
  *
@@ -154,21 +154,8 @@ export const techniquesInOrder: Technique[] = [
     findHint: findForcingChainsHint,
     findResult: findForcingChainsResult,
   },
-  // ── Counting (ordered by win rate from benchmark) ───────────────────────────
-  {
-    id: 'overcounting',
-    name: techniqueNameById['overcounting'],
-    expensive: true,
-    findHint: findOvercountingHint,
-    findResult: findOvercountingResult,
-  },
-  {
-    id: 'partial-overcounting',
-    name: techniqueNameById['partial-overcounting'],
-    expensive: true,
-    findHint: findPartialOvercountingHint,
-    findResult: findPartialOvercountingResult,
-  },
+  // ── Counting (ordered by win rate from benchmark; undercounting and
+  //    overcounting are G5/G6 schemas now) ──────────────────────────────────
   {
     id: 'locked-outside-footprint',
     name: techniqueNameById['locked-outside-footprint'],
@@ -182,13 +169,6 @@ export const techniquesInOrder: Technique[] = [
     expensive: true,
     findHint: findSquareCountingHint,
     findResult: findSquareCountingResult,
-  },
-  {
-    id: 'undercounting',
-    name: techniqueNameById['undercounting'],
-    expensive: true,
-    findHint: findUndercountingHint,
-    findResult: findUndercountingResult,
   },
   {
     id: 'partial-undercounting',

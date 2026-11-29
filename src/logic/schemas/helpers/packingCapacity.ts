@@ -1,0 +1,167 @@
+/**
+ * Packing capacity: how many stars a set of candidate cells can hold at once.
+ *
+ * A placement is legal under the same three constraints the rest of the engine
+ * uses: at most `starsPerLine` stars per row and column, at most
+ * `starsPerRegion` per region, and no two stars in the same 3×3 neighbourhood
+ * (a star blocks all eight neighbours).
+ *
+ * The counting schemas G5 and G6 need an *upper bound* on how many stars a set
+ * can still hold: a quota minus that bound is what turns "the row must spend its
+ * stars here" into a forced placement. The bound therefore only has to be sound
+ * in one direction. Over-estimating what fits outside an intersection makes the
+ * forced count inside smaller, which costs a deduction; under-estimating would
+ * invent one. That is why `maxPackableStars` returns `limit` unchanged for sets
+ * larger than eight cells instead of enumerating them: the loop over every
+ * k-subset is exact only for the small sets the rules actually reason about.
+ *
+ * This is combinatorics over one state, not a search for solutions: it never
+ * looks past the current board, so it is allowed inside a schema. Whether a
+ * deduced cell is really forced is the verifier's question, and only it may
+ * call `countSolutions`.
+ */
+
+import type { BoardState, CellId } from '../model/types';
+import { CellState, cellIdToCoord } from '../model/types';
+
+/** Everything the capacity tests read, computed once per schema application. */
+export interface PackingView {
+  size: number;
+  starsPerLine: number;
+  starsPerRegion: number;
+  rowStars: number[];
+  colStars: number[];
+  regionStars: Map<number, number>;
+  /** Region id per cell, -1 for a cell no region claims. */
+  regionByCell: number[];
+}
+
+export function buildPackingView(state: BoardState): PackingView {
+  const { size } = state;
+  const rowStars = new Array<number>(size).fill(0);
+  const colStars = new Array<number>(size).fill(0);
+  const regionStars = new Map<number, number>();
+  const regionByCell = new Array<number>(size * size).fill(-1);
+
+  for (const region of state.regions) {
+    for (const cellId of region.cells) regionByCell[cellId] = region.id;
+  }
+
+  for (let cellId = 0; cellId < size * size; cellId += 1) {
+    if (state.cellStates[cellId] !== CellState.Star) continue;
+    const { row, col } = cellIdToCoord(cellId, size);
+    rowStars[row] += 1;
+    colStars[col] += 1;
+    const regionId = regionByCell[cellId];
+    regionStars.set(regionId, (regionStars.get(regionId) ?? 0) + 1);
+  }
+
+  return {
+    size,
+    starsPerLine: state.starsPerLine,
+    starsPerRegion: state.starsPerRegion,
+    rowStars,
+    colStars,
+    regionStars,
+    regionByCell,
+  };
+}
+
+/** Stars already placed in a row, column or region of the view. */
+export function starCountInLine(view: PackingView, kind: 'row' | 'column', index: number): number {
+  return kind === 'row' ? view.rowStars[index] : view.colStars[index];
+}
+
+export function starCountInRegion(view: PackingView, regionId: number): number {
+  return view.regionStars.get(regionId) ?? 0;
+}
+
+/**
+ * An unknown cell that could still take a star: its row, column and region are
+ * all short of quota and no placed star touches it.
+ */
+export function isViableStarCandidate(
+  state: BoardState,
+  view: PackingView,
+  cellId: CellId,
+): boolean {
+  if (state.cellStates[cellId] !== CellState.Unknown) return false;
+
+  const { size, starsPerLine, starsPerRegion } = view;
+  const { row, col } = cellIdToCoord(cellId, size);
+  if (view.rowStars[row] >= starsPerLine) return false;
+  if (view.colStars[col] >= starsPerLine) return false;
+  const regionId = view.regionByCell[cellId];
+  if ((view.regionStars.get(regionId) ?? 0) >= starsPerRegion) return false;
+
+  for (let dr = -1; dr <= 1; dr += 1) {
+    for (let dc = -1; dc <= 1; dc += 1) {
+      if (dr === 0 && dc === 0) continue;
+      const r = row + dr;
+      const c = col + dc;
+      if (r < 0 || r >= size || c < 0 || c >= size) continue;
+      if (state.cellStates[r * size + c] === CellState.Star) return false;
+    }
+  }
+
+  return true;
+}
+
+/** True when every cell in `cells` can be a star at the same time. */
+export function canPackTogether(view: PackingView, cells: CellId[]): boolean {
+  const { size, starsPerLine, starsPerRegion } = view;
+
+  for (let i = 0; i < cells.length; i += 1) {
+    const row = Math.floor(cells[i] / size);
+    const col = cells[i] % size;
+    const regionId = view.regionByCell[cells[i]];
+    let rowUsed = 0;
+    let colUsed = 0;
+    let regionUsed = 0;
+
+    for (let j = 0; j < i; j += 1) {
+      const otherRow = Math.floor(cells[j] / size);
+      const otherCol = cells[j] % size;
+      if (Math.abs(otherRow - row) <= 1 && Math.abs(otherCol - col) <= 1) return false;
+      if (otherRow === row) rowUsed += 1;
+      if (otherCol === col) colUsed += 1;
+      if (view.regionByCell[cells[j]] === regionId) regionUsed += 1;
+    }
+
+    if (view.rowStars[row] + rowUsed + 1 > starsPerLine) return false;
+    if (view.colStars[col] + colUsed + 1 > starsPerLine) return false;
+    if ((view.regionStars.get(regionId) ?? 0) + regionUsed + 1 > starsPerRegion) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function combinations<T>(items: T[], k: number): T[][] {
+  if (k === 0) return [[]];
+  if (k > items.length) return [];
+  const [first, ...rest] = items;
+  const withFirst = combinations(rest, k - 1).map((combo) => [first, ...combo]);
+  const withoutFirst = combinations(rest, k);
+  return [...withFirst, ...withoutFirst];
+}
+
+/**
+ * Largest number of cells of `cells` that can hold stars simultaneously, capped
+ * at `limit`. `cells` are expected to be viable candidates already.
+ */
+export function maxPackableStars(view: PackingView, cells: CellId[], limit: number): number {
+  const maxK = Math.min(limit, cells.length);
+  if (maxK <= 0) return 0;
+  // Conservative fallback: claiming the whole quota keeps the caller's forced
+  // count at zero rather than over-claiming a star, at the cost of a deduction.
+  if (cells.length > 8) return limit;
+
+  for (let k = maxK; k >= 1; k -= 1) {
+    for (const subset of combinations(cells, k)) {
+      if (canPackTogether(view, subset)) return k;
+    }
+  }
+  return 0;
+}

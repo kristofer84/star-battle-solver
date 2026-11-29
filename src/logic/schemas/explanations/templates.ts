@@ -23,6 +23,29 @@ function formatCellList(cells: number[], size: number): string {
 }
 
 /**
+ * A band of rows or columns. Contiguous bands read as "rows 3–5"; a band picked
+ * as an arbitrary subset (G5/G6 enumerate those) has to name each unit.
+ */
+function formatBand(indices: number[], kind: 'row' | 'column'): string {
+  if (indices.length === 0) return 'this band';
+  const contiguous = indices.every((value, i) => i === 0 || value === indices[i - 1] + 1);
+  if (contiguous) return kind === 'row' ? formatRowBand(indices) : formatColumnBand(indices);
+  const labels = indices.map((index) => `${kind} ${index + 1}`);
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
+/** "region G", "regions G and H", "regions G, H and I". */
+function formatRegionList(regionIds: number[]): string {
+  if (regionIds.length === 0) return 'no region';
+  const letters = regionIds.map((id) => idToLetter(id));
+  if (letters.length === 1) return `region ${letters[0]}`;
+  const head = `${letters.slice(0, -1).join(', ')} and ${letters[letters.length - 1]}`;
+  return `regions ${head}`;
+}
+
+/**
  * Render explanation instance to human-readable text
  */
 export function renderExplanation(
@@ -306,6 +329,67 @@ export function renderExplanation(
         lines.push(
           `${unitName} needs ${remaining} ${starWord} and its ${runCells.length} empty cells form one contiguous run, ${from} to ${to}. Whichever ${remaining} of them ${verb} the ${starWord}, every cell ${direction} the run touches one of them, so ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a cross' : 'crosses'}.`
         );
+        break;
+      }
+
+      case 'countIntersectionStars': {
+        // G5: a unit and a group of regions cannot spend their quotas apart
+        const unit = step.entities.unit as { kind: 'row' | 'column'; id: string };
+        const regions = (step.entities.regions ?? []) as Array<{ regionId: number }>;
+        const unitRemaining: number = step.entities.unitRemaining ?? 0;
+        const regionsRemaining: number = step.entities.regionsRemaining ?? 0;
+        const unitOutsideCap: number = step.entities.unitOutsideCap ?? 0;
+        const regionsOutsideCap: number = step.entities.regionsOutsideCap ?? 0;
+        const candidates = (step.entities.candidates ?? []) as number[];
+        const forced = (step.entities.forced ?? []) as number[];
+
+        const unitName = groupLabel(unit.kind, unit.id);
+        const regionPhrase = formatRegionList(regions.map((region) => region.regionId));
+        const regionVerb = regions.length === 1 ? 'needs' : 'together need';
+        const unitNoun = unit.kind === 'row' ? 'row' : 'column';
+
+        lines.push(
+          `${unitName} needs ${unitRemaining} more star${unitRemaining !== 1 ? 's' : ''} and ${regionPhrase} ${regionVerb} ${regionsRemaining} more star${regionsRemaining !== 1 ? 's' : ''}.`
+        );
+        lines.push(
+          `Outside the ${candidates.length} cell${candidates.length !== 1 ? 's' : ''} they share, at most ${unitOutsideCap} star${unitOutsideCap !== 1 ? 's' : ''} fit in the ${unitNoun} and ${regionsOutsideCap} in ${regions.length === 1 ? 'the region' : 'the regions'}, so every shared cell must be a star: ${formatCellList(forced, size)}.`
+        );
+        break;
+      }
+
+      case 'saturateBand': {
+        // G6: a band whose list of mandatory contributions already fills it
+        const band = step.entities.band as { kind: 'rowBand' | 'colBand'; rows?: number[]; cols?: number[] };
+        const bandStars: number = step.entities.bandStars ?? 0;
+        const contributions = (step.entities.contributions ?? []) as Array<{
+          regionId: number;
+          remaining: number;
+          minIn: number;
+          maxOut: number;
+        }>;
+        const zeroRegions = (step.entities.zeroRegions ?? []) as number[];
+        const forced = (step.entities.forcedEmpty ?? []) as number[];
+
+        const bandLabel = formatBand(
+          band.kind === 'rowBand' ? (band.rows ?? []) : (band.cols ?? []),
+          band.kind === 'rowBand' ? 'row' : 'column'
+        );
+        lines.push(`${bandLabel} together must contain ${bandStars} star${bandStars !== 1 ? 's' : ''}.`);
+
+        const notes = contributions.map((contribution) => {
+          const regionName = formatGroup('region', `region_${contribution.regionId}`);
+          if (contribution.minIn === contribution.remaining) {
+            return `${regionName} has no candidate outside the band, so all ${contribution.remaining} of its stars fall there`;
+          }
+          return `${regionName} needs ${contribution.remaining} star${contribution.remaining !== 1 ? 's' : ''} but can place at most ${contribution.maxOut} outside, so at least ${contribution.minIn} must fall there`;
+        });
+        if (notes.length > 0) lines.push(`${notes.join('; ')}.`);
+
+        if (forced.length > 0) {
+          lines.push(
+            `Those contributions already fill the band, so ${formatRegionList(zeroRegions)} must place every star outside it: ${formatCellList(forced, size)} ${forced.length === 1 ? 'is a cross' : 'are crosses'}.`
+          );
+        }
         break;
       }
 

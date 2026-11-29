@@ -15,10 +15,7 @@ export type TechniqueId =
   | 'forced-placement'
   | 'line-case-split'
   // 2. Counting
-  | 'undercounting'
   | 'partial-undercounting'
-  | 'overcounting'
-  | 'partial-overcounting'
   | 'locked-outside-footprint'
   | 'finned-counts'
   | 'composite-shapes'

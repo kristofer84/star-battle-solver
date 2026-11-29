@@ -4,33 +4,6 @@ import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
 import { makeState, applyHint } from './integration-helpers';
 
 describe('Integration Tests: Counting Category', () => {
-  it('identifies undercounting patterns', async () => {
-    // Just verify the technique is registered and can be called
-    const hasUndercounting = techniquesInOrder.some(t => t.id === 'undercounting');
-    expect(hasUndercounting).toBe(true);
-    
-    const state = makeState();
-    const tech = techniquesInOrder.find(t => t.id === 'undercounting');
-    if (tech) {
-      // Call directly to verify it works
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'undercounting' && Array.isArray(result.resultCells))).toBe(true);
-    }
-  });
-
-  it('identifies overcounting patterns', async () => {
-    // Just verify the technique is registered and can be called
-    const hasOvercounting = techniquesInOrder.some(t => t.id === 'overcounting');
-    expect(hasOvercounting).toBe(true);
-    
-    const state = makeState();
-    const tech = techniquesInOrder.find(t => t.id === 'overcounting');
-    if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'overcounting' && Array.isArray(result.resultCells))).toBe(true);
-    }
-  });
-
   it('identifies composite shapes', async () => {
     // Just verify the technique is registered and can be called
     const hasCompositeShapes = techniquesInOrder.some(t => t.id === 'composite-shapes');

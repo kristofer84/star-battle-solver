@@ -83,7 +83,9 @@ export type ExplanationStepKind =
   | 'assignCageStars'
   | 'eliminateOtherRegionCells'
   | 'projectRegionOntoLine'
-  | 'runInUnit';
+  | 'runInUnit'
+  | 'countIntersectionStars'
+  | 'saturateBand';
 
 /**
  * Explanation step
