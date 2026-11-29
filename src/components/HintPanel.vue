@@ -3,13 +3,21 @@ import { computed } from 'vue';
 import type { Hint, TechniqueId } from '../types/hints';
 import type { Deduction } from '../types/deductions';
 import type { Coords } from '../types/puzzle';
+import type { Solvability } from '../logic/solvability';
+import { solvabilityMessage } from '../logic/solvability';
 import { techniqueNameById } from '../logic/techniques';
 import { idToLetter, cellLabel } from '../logic/helpers';
 
 const props = defineProps<{
   hint: Hint | null;
   deductions?: Deduction[];
+  /** Board-level verdict from the bounded solvability check. */
+  solvability?: Solvability;
 }>();
+
+/** The board-level note, or null when there is nothing to say. */
+const solvabilityNotice = computed(() => solvabilityMessage(props.solvability ?? 'unknown'));
+const boardInconsistent = computed(() => props.solvability === 'inconsistent');
 
 const emit = defineEmits<{
   (e: 'patternClick', patternId: string): void;
@@ -204,6 +212,11 @@ const hiddenDeductionCount = computed(() =>
       </div>
     </div>
 
+    <div v-if="solvabilityNotice" class="hint-solvability"
+      :class="{ 'hint-solvability--bad': boardInconsistent }">
+      {{ solvabilityNotice }}
+    </div>
+
     <div v-if="!hint">
       <div class="subtle-text">
         No hint yet. In Play mode, press “Get hint” to search for the next forced move.
@@ -343,6 +356,25 @@ const hiddenDeductionCount = computed(() =>
   padding-left: 1.4rem;
   font-size: 0.88rem;
   line-height: 1.5;
+}
+
+/* Board-level verdict: about the marks, not about the hint above it. */
+.hint-solvability {
+  margin: 0.1rem 0 0.5rem 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.hint-solvability--bad {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.45);
 }
 
 .hint-steps li {

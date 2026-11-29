@@ -1329,6 +1329,30 @@ body {
   margin-top: 0.5rem;
 }
 
+/* Board-level verdict next to the status area: inconsistent marks or a
+   position no technique reaches. Distinct from `.issues-list`, which reports
+   broken rules. */
+.solvability-status {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.solvability-status--inconsistent {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+
+.solvability-status--stuck {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
 /* Log panel styles */
 .log-panel {
   background: rgba(15, 23, 42, 0.95);

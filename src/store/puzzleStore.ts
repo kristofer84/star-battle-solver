@@ -6,6 +6,7 @@ import { createEmptyPuzzleDef, createEmptyPuzzleState, DEFAULT_STARS_PER_UNIT } 
 import { samplePuzzles } from '../specs/samplePuzzles';
 import type { Hint } from '../types/hints';
 import { clearVerificationCache } from '../logic/schemas/verification/verificationCache';
+import type { Solvability } from '../logic/solvability';
 import { neighbors8 } from '../logic/helpers';
 import { isDebugEnabled } from '../utils/debugFlag';
 
@@ -76,6 +77,10 @@ interface StoreState {
   isAutoSolving: boolean;
   // Auto-mark 8 neighbors as crosses when a star is placed in play mode.
   autoMarkNeighbors: boolean;
+  // Whether the current marks still admit a completion, and whether the
+  // techniques can make progress. Set by the bounded check, never by
+  // `issues` (which stays about rule violations).
+  solvability: Solvability;
 }
 
 const STORAGE_KEY = 'star-battle-10x10-v1';
@@ -241,6 +246,7 @@ export const store = reactive<StoreState>({
   solveAbortController: null,
   isAutoSolving: false,
   autoMarkNeighbors: uiState.autoMarkNeighbors ?? false,
+  solvability: 'unknown',
 });
 
 /**
@@ -636,6 +642,7 @@ export function replacePuzzleFromImport(regions: number[][], cells: CellState[][
   store.selectedRegionId = 1;
   store.currentHint = null;
   store.issues = [];
+  store.solvability = 'unknown';
   savePuzzleToStorage(store.puzzle);
 }
 

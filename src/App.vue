@@ -49,6 +49,13 @@ import type { Coords, CellState } from './types/puzzle';
 import type { TechniqueId } from './types/hints';
 import { validateState, validateRegions, getRuleViolations, isPuzzleComplete } from './logic/validation';
 import { findNextHint, techniquesInOrder, techniqueNameById } from './logic/techniques';
+import {
+  probeSolvability,
+  clearSolvabilityCache,
+  puzzleSignature,
+  solvabilityFromProbe,
+  solvabilityMessage,
+} from './logic/solvability';
 import { yieldToBrowser } from './logic/yieldUtils';
 
 const importText = ref('');
@@ -141,6 +148,63 @@ function onCellClick(coords: Coords) {
   store.issues = validateState(store.puzzle);
 }
 
+/**
+ * Solvability signal (P1-3). One bounded solution count answers "can these
+ * marks still be finished?", which the techniques never ask: on an impossible
+ * board `findNextHint` still finds trivial-marks work.
+ *
+ * Cost control: the count is cached per board signature, runs at most once per
+ * 400ms of quiet after a mark change, and never runs inside an auto-solve loop
+ * (the loop's end does one check instead).
+ */
+const SOLVABILITY_DEBOUNCE_MS = 400;
+let solvabilityTimer: ReturnType<typeof setTimeout> | null = null;
+let solvabilityController: AbortController | null = null;
+
+const solvabilitySignature = computed(() => puzzleSignature(store.puzzle));
+
+function cancelPendingSolvabilityCheck() {
+  if (solvabilityTimer !== null) {
+    clearTimeout(solvabilityTimer);
+    solvabilityTimer = null;
+  }
+}
+
+async function runSolvabilityCheck(noHintFound: boolean) {
+  cancelPendingSolvabilityCheck();
+  solvabilityController?.abort();
+  const controller = new AbortController();
+  solvabilityController = controller;
+  const probe = await probeSolvability(store.puzzle, { signal: controller.signal });
+  if (controller.signal.aborted) return;
+  store.solvability = solvabilityFromProbe(probe, noHintFound);
+}
+
+function scheduleSolvabilityCheck() {
+  if (store.mode !== 'play' || store.isAutoSolving) return;
+  cancelPendingSolvabilityCheck();
+  solvabilityTimer = setTimeout(() => {
+    solvabilityTimer = null;
+    if (store.mode !== 'play' || store.isAutoSolving) return;
+    void runSolvabilityCheck(false);
+  }, SOLVABILITY_DEBOUNCE_MS);
+}
+
+// Every board change voids the previous verdict: marks moved, so the answer
+// about the old board says nothing about this one.
+watch(solvabilitySignature, () => {
+  clearSolvabilityCache();
+  store.solvability = 'unknown';
+  scheduleSolvabilityCheck();
+});
+
+const solvabilityNotice = computed(() => {
+  if (store.solvability === 'inconsistent' || store.solvability === 'stuck') {
+    return solvabilityMessage(store.solvability);
+  }
+  return null;
+});
+
 function onChangeMode(mode: 'editor' | 'play') {
   if (mode === 'play') {
     const regionIssues = validateRegions(store.puzzle.def);
@@ -151,6 +215,9 @@ function onChangeMode(mode: 'editor' | 'play') {
     }
   }
   setMode(mode);
+  // Entering play is a fresh board as far as the signal is concerned: a board
+  // restored from storage may already be contradictory.
+  if (mode === 'play') scheduleSolvabilityCheck();
 }
 
 const hintCardRef = ref<HTMLElement | null>(null);
@@ -215,6 +282,11 @@ async function requestHint() {
     store.issues = signal.aborted
       ? ['Stopped.']
       : ['No further logical hint found with current techniques.'];
+    if (!signal.aborted) {
+      // Solutions may exist (a technique is missing) or not (the marks are
+      // contradictory). The bounded count is what separates the two.
+      await runSolvabilityCheck(true);
+    }
   } else {
     store.issues = [];
   }
@@ -236,6 +308,9 @@ async function trySolve() {
   const maxIterations = 500; // Safety limit
   let iteration = 0;
   let hintsApplied = 0;
+  // Propagated to the single check at the end of the run: an auto-solve that
+  // ran out of hints is exactly the ``stuck`` case.
+  let endedWithoutHint = false;
 
   try {
     while (iteration < maxIterations) {
@@ -294,6 +369,7 @@ async function trySolve() {
       store.issues = signal.aborted
         ? ['Stopped.']
         : ['No further logical hint found with current techniques.'];
+      endedWithoutHint = !signal.aborted;
       return;
     }
 
@@ -350,6 +426,8 @@ async function trySolve() {
   store.issues = ['Reached maximum iterations. Puzzle may be unsolvable with current techniques.'];
   } finally {
     store.isAutoSolving = false;
+    // One check for the whole run, not one per applied hint.
+    if (store.mode === 'play') void runSolvabilityCheck(endedWithoutHint);
   }
 }
 
@@ -456,6 +534,10 @@ onMounted(() => {
       store.issues = validateRegions(store.puzzle.def);
     }
   }
+
+  // A board restored from storage can already carry a contradictory cross, so
+  // the first verdict is not waited for until the first tap.
+  if (store.mode === 'play') scheduleSolvabilityCheck();
 });
 
 watch(
@@ -715,6 +797,10 @@ watch(
             </li>
           </ul>
         </div>
+        <div v-if="solvabilityNotice" class="solvability-status"
+          :class="`solvability-status--${store.solvability}`">
+          {{ solvabilityNotice }}
+        </div>
       </div>
     </div>
 
@@ -722,6 +808,7 @@ watch(
       <HintPanel
         v-if="store.mode === 'play' && !store.isAutoSolving"
         :hint="store.currentHint"
+        :solvability="store.solvability"
         :deductions="store.filteredDeductions"
         @pattern-click="onPatternClick"
       />
