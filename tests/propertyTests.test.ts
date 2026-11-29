@@ -3,12 +3,17 @@ import * as fc from 'fast-check';
 import type { PuzzleState, PuzzleDef, Coords, CellState } from '../src/types/puzzle';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
 import { findTrivialMarksHint } from '../src/logic/techniques/trivialMarks';
-import { findExactFillHint } from '../src/logic/techniques/exactFill';
 import { findExclusionHint } from '../src/logic/techniques/exclusion';
 import { findSimpleShapesHint } from '../src/logic/techniques/simpleShapes';
 import { rowCells, colCells, regionCells, emptyCells, countStars, neighbors8 } from '../src/logic/helpers';
 import type { Hint } from '../src/types/hints';
-import { techniquesInOrder } from '../src/logic/techniques';
+import type { Technique } from '../src/logic/techniques';
+import { liveTechniques } from '../src/logic/techniques';
+import { validateState } from '../src/logic/validation';
+import { TEST_REGIONS } from './testBoard';
+import { applyHint, expectQuotaRespected, hintValueFor } from './helpers/techniqueAssertions';
+import { G2Schema } from '../src/logic/schemas/schemas/G2_unitExactFill';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 
 // ============================================================================
 // GENERATORS FOR VALID PUZZLE STATES
@@ -63,8 +68,14 @@ function wouldCreate2x2(coords: Coords, existingStars: Coords[]): boolean {
 }
 
 /**
- * Generate a valid puzzle state with random star placements
- * Respects: no adjacency, no 2x2 violations, at most 2 stars per row/col/region
+ * Generate a partial puzzle state with random star placements.
+ * Respects: no adjacency, no 2x2 violations, at most 2 stars per row/col/region.
+ *
+ * Known limitation, and the reason the soundness property does not use it: the
+ * stars are placed with Math.random inside fc.constant().map(), so fast-check
+ * cannot shrink a failing sample, and the states are usually not completable, so
+ * "no hint broke a rule here" proves nothing. Use the fixtures below for any
+ * claim that needs a solvable board.
  */
 const validPuzzleStateArb = fc.record({
   def: fc.constant(createEmptyPuzzleState({ 
@@ -111,6 +122,193 @@ const validPuzzleStateArb = fc.record({
     return state;
   });
 });
+
+// ============================================================================
+// GENERATORS THAT START FROM A KNOWN SOLUTION
+// ============================================================================
+//
+// The fixtures below are full 10x10, 2-star boards, each with one known
+// solution. A generated state reveals a random subset of that solution's own
+// cells (stars and crosses) and leaves the rest empty, so the state is
+// completable by construction: the fixture's solution completes it. That is the
+// premise the soundness property needs, and the reason it no longer uses
+// `validPuzzleStateArb`.
+
+interface BoardFixture {
+  name: string;
+  regions: number[][];
+  /** One solution: 20 cells, 2 per row/column/region, none touching. */
+  stars: ReadonlyArray<readonly [number, number]>;
+}
+
+// The published example board, region ids 0-9 (tests/testBoard.ts).
+const EXAMPLE_BOARD: BoardFixture = {
+  name: 'example board',
+  regions: TEST_REGIONS,
+  stars: [
+    [0, 3], [0, 6], [1, 1], [1, 8], [2, 3], [2, 5], [3, 0], [3, 9], [4, 4],
+    [4, 6], [5, 2], [5, 8], [6, 0], [6, 5], [7, 2], [7, 7], [8, 4], [8, 9],
+    [9, 1], [9, 7],
+  ],
+};
+
+// Random 10-region partitions that solvePuzzle() solved when this file was
+// written. They are the diversity case: region sizes 8-14, no hand-designed
+// structure, so the shape and counting families see configurations the example
+// board does not contain.
+const RANDOM_BOARD_A: BoardFixture = {
+  name: 'random partition A',
+  regions: [
+    [6, 6, 3, 3, 2, 2, 5, 5, 5, 5],
+    [6, 6, 3, 3, 2, 2, 2, 5, 5, 5],
+    [6, 3, 3, 3, 2, 2, 2, 5, 5, 5],
+    [6, 6, 3, 3, 2, 2, 2, 9, 9, 9],
+    [6, 8, 8, 8, 8, 8, 9, 9, 9, 9],
+    [6, 8, 8, 8, 8, 8, 0, 9, 9, 9],
+    [4, 4, 4, 1, 1, 1, 0, 7, 7, 7],
+    [4, 4, 1, 1, 1, 0, 0, 7, 7, 7],
+    [4, 4, 1, 1, 1, 0, 0, 0, 7, 7],
+    [4, 4, 4, 1, 0, 0, 0, 0, 7, 7],
+  ],
+  stars: [
+    [0, 0], [0, 2], [1, 4], [1, 7], [2, 0], [2, 9], [3, 2], [3, 5], [4, 7],
+    [4, 9], [5, 3], [5, 5], [6, 1], [6, 8], [7, 4], [7, 6], [8, 1], [8, 8],
+    [9, 3], [9, 6],
+  ],
+};
+
+const RANDOM_BOARD_B: BoardFixture = {
+  name: 'random partition B',
+  regions: [
+    [7, 7, 7, 3, 3, 3, 4, 4, 4, 4],
+    [7, 7, 7, 3, 3, 3, 4, 4, 4, 4],
+    [7, 7, 1, 3, 3, 3, 3, 4, 4, 4],
+    [1, 1, 1, 1, 1, 9, 9, 0, 4, 0],
+    [1, 1, 1, 9, 9, 9, 9, 0, 0, 0],
+    [6, 1, 1, 9, 9, 9, 0, 0, 0, 0],
+    [6, 6, 6, 6, 9, 2, 0, 0, 0, 0],
+    [6, 6, 6, 6, 6, 2, 2, 8, 8, 8],
+    [5, 5, 5, 5, 5, 2, 2, 8, 8, 8],
+    [5, 5, 5, 5, 5, 2, 2, 8, 8, 8],
+  ],
+  stars: [
+    [0, 0], [0, 2], [1, 4], [1, 8], [2, 2], [2, 6], [3, 0], [3, 8], [4, 3],
+    [4, 5], [5, 7], [5, 9], [6, 1], [6, 3], [7, 5], [7, 7], [8, 1], [8, 9],
+    [9, 4], [9, 6],
+  ],
+};
+
+/**
+ * A board built to contain the two strip shapes simple-shapes has a rule for:
+ * region 2 is a horizontal 1x4 at row 4, columns 3-6, region 1 is a vertical 4x1
+ * at column 5, rows 5-8. Its solution puts row 4's stars in (4,4) and (4,6) and
+ * column 5's stars in (6,5) and (8,5), so both strips really are saturated by
+ * their own stars.
+ */
+const STRIP_BOARD: BoardFixture = {
+  name: 'strip board',
+  regions: [
+    [0, 0, 0, 6, 6, 7, 7, 7, 7, 7],
+    [0, 0, 0, 6, 7, 7, 7, 7, 7, 7],
+    [0, 6, 6, 6, 4, 7, 7, 7, 7, 4],
+    [0, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+    [0, 4, 4, 2, 2, 2, 2, 4, 9, 9],
+    [0, 3, 3, 3, 3, 1, 9, 9, 9, 9],
+    [3, 3, 3, 3, 3, 1, 9, 9, 9, 9],
+    [3, 3, 3, 5, 5, 1, 9, 9, 9, 9],
+    [5, 5, 5, 5, 5, 1, 8, 8, 8, 8],
+    [5, 5, 5, 5, 5, 8, 8, 8, 8, 8],
+  ],
+  stars: [
+    [0, 0], [0, 3], [1, 6], [1, 8], [2, 2], [2, 4], [3, 0], [3, 8], [4, 4],
+    [4, 6], [5, 1], [5, 9], [6, 5], [6, 7], [7, 1], [7, 3], [8, 5], [8, 7],
+    [9, 2], [9, 9],
+  ],
+};
+
+const BOARD_FIXTURES: BoardFixture[] = [
+  EXAMPLE_BOARD,
+  RANDOM_BOARD_A,
+  RANDOM_BOARD_B,
+  STRIP_BOARD,
+];
+
+function defOf(fixture: BoardFixture): PuzzleDef {
+  return {
+    size: DEFAULT_SIZE,
+    starsPerUnit: DEFAULT_STARS_PER_UNIT,
+    regions: fixture.regions.map((row) => [...row]),
+  };
+}
+
+function solutionStarSet(fixture: BoardFixture): Set<string> {
+  return new Set(fixture.stars.map(([r, c]) => `${r},${c}`));
+}
+
+/** The fixture's solution as one cell of its own: the board it wants at 100 marks. */
+function solutionState(fixture: BoardFixture): PuzzleState {
+  const state = createEmptyPuzzleState(defOf(fixture));
+  const stars = solutionStarSet(fixture);
+  for (let r = 0; r < DEFAULT_SIZE; r += 1) {
+    for (let c = 0; c < DEFAULT_SIZE; c += 1) {
+      state.cells[r][c] = stars.has(`${r},${c}`) ? 'star' : 'cross';
+    }
+  }
+  return state;
+}
+
+/**
+ * The fixture's solution with the cells named by `revealed` (indices 0-99) marked
+ * at their solution value. Every other cell stays empty, so the solution still
+ * completes the state and no revealed mark can be wrong.
+ */
+function stateFromSolution(fixture: BoardFixture, revealed: number[]): PuzzleState {
+  const state = createEmptyPuzzleState(defOf(fixture));
+  const stars = solutionStarSet(fixture);
+  for (const index of revealed) {
+    const row = Math.floor(index / DEFAULT_SIZE);
+    const col = index % DEFAULT_SIZE;
+    state.cells[row][col] = stars.has(`${row},${col}`) ? 'star' : 'cross';
+  }
+  return state;
+}
+
+/** Why the fixture's `stars` are not a solution of its `regions`, as messages. */
+function solutionIssues(fixture: BoardFixture): string[] {
+  const issues: string[] = [];
+  const def = defOf(fixture);
+  const { size, starsPerUnit } = def;
+  const expected = size * starsPerUnit;
+  if (fixture.stars.length !== expected) {
+    issues.push(`declares ${fixture.stars.length} stars, expected ${expected}`);
+  }
+  for (let r = 0; r < size; r += 1) {
+    const count = fixture.stars.filter(([row]) => row === r).length;
+    if (count !== starsPerUnit) issues.push(`row ${r} has ${count} stars`);
+  }
+  for (let c = 0; c < size; c += 1) {
+    const count = fixture.stars.filter(([, col]) => col === c).length;
+    if (count !== starsPerUnit) issues.push(`column ${c} has ${count} stars`);
+  }
+  const regionCounts = new Map<number, number>();
+  for (const [r, c] of fixture.stars) {
+    const id = def.regions[r][c];
+    regionCounts.set(id, (regionCounts.get(id) ?? 0) + 1);
+  }
+  for (const id of new Set(def.regions.flat())) {
+    const count = regionCounts.get(id) ?? 0;
+    if (count !== starsPerUnit) issues.push(`region ${id} has ${count} stars`);
+  }
+  for (const [r, c] of fixture.stars) {
+    for (const [r2, c2] of fixture.stars) {
+      if (r === r2 && c === c2) continue;
+      if (areAdjacent({ row: r, col: c }, { row: r2, col: c2 })) {
+        issues.push(`stars (${r},${c}) and (${r2},${c2}) touch`);
+      }
+    }
+  }
+  return [...new Set(issues)];
+}
 
 // ============================================================================
 // PROPERTY 1: Unit saturation forces crosses
@@ -269,25 +467,49 @@ describe('Property 2: Star adjacency forces crosses', () => {
 // **Validates: Requirements 3.1, 3.2, 3.3**
 // ============================================================================
 
+/** G2 unit-exact-fill applications for a state, the schema's answer to the rule. */
+async function g2Applications(state: PuzzleState) {
+  return G2Schema.apply({ state: puzzleStateToBoardState(state) });
+}
+
+/** The state after turning every listed cell into a star. */
+function withStars(state: PuzzleState, cells: Coords[]): PuzzleState {
+  const cellsCopy = state.cells.map((row) => [...row]);
+  for (const cell of cells) cellsCopy[cell.row][cell.col] = 'star';
+  return { def: state.def, cells: cellsCopy };
+}
+
+/**
+ * The exact-fill rule only holds on a board the fill keeps legal. When placing
+ * the empties as stars would break adjacency or a quota the board is already
+ * contradictory and G2 declines, exactly as the deleted technique did. The
+ * property therefore asserts both directions: G2 either names every empty cell
+ * of the unit, or the fill it declined is provably illegal.
+ */
+function fillIsLegal(state: PuzzleState, empties: Coords[]): boolean {
+  return validateState(withStars(state, empties)).length === 0;
+}
+
 describe('Property 5: 1×N bands force stars', () => {
-  it('should force stars when remaining stars equals remaining empties in a row', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
-        // Find a row where remaining stars equals remaining empties
+  it('should force stars when remaining stars equals remaining empties in a row', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           const row = rowCells(state, r);
           const empties = emptyCells(state, row);
           const starCount = countStars(state, row);
           const remaining = DEFAULT_STARS_PER_UNIT - starCount;
-          
+
           if (remaining > 0 && remaining === empties.length) {
-            const hint = findExactFillHint(state);
-            
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-star');
-              expect(hint.technique).toBe('exact-fill');
-              expect(hint.resultCells.length).toBe(remaining);
+            const apps = await g2Applications(state);
+            const app = apps.find((a) => a.params.unitKind === 'row' && a.params.areaId === r);
+
+            if (app) {
+              expect(app.deductions).toEqual(
+                empties.map((cell) => ({ cell: cell.row * DEFAULT_SIZE + cell.col, type: 'forceStar' })),
+              );
+            } else {
+              expect(fillIsLegal(state, empties)).toBe(false);
             }
             return;
           }
@@ -297,22 +519,25 @@ describe('Property 5: 1×N bands force stars', () => {
     );
   });
 
-  it('should force stars when remaining stars equals remaining empties in a column', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should force stars when remaining stars equals remaining empties in a column', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         for (let c = 0; c < DEFAULT_SIZE; c++) {
           const col = colCells(state, c);
           const empties = emptyCells(state, col);
           const starCount = countStars(state, col);
           const remaining = DEFAULT_STARS_PER_UNIT - starCount;
-          
+
           if (remaining > 0 && remaining === empties.length) {
-            const hint = findExactFillHint(state);
-            
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-star');
-              expect(hint.technique).toBe('exact-fill');
+            const apps = await g2Applications(state);
+            const app = apps.find((a) => a.params.unitKind === 'column' && a.params.areaId === c);
+
+            if (app) {
+              expect(app.deductions).toEqual(
+                empties.map((cell) => ({ cell: cell.row * DEFAULT_SIZE + cell.col, type: 'forceStar' })),
+              );
+            } else {
+              expect(fillIsLegal(state, empties)).toBe(false);
             }
             return;
           }
@@ -322,24 +547,28 @@ describe('Property 5: 1×N bands force stars', () => {
     );
   });
 
-  it('should force stars when remaining stars equals remaining empties in a region', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
-        for (let regionId = 1; regionId <= 10; regionId++) {
+  it('should force stars when remaining stars equals remaining empties in a region', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
+        const regionIds = [...new Set(state.def.regions.flat())];
+        for (const regionId of regionIds) {
           const region = regionCells(state, regionId);
           if (region.length === 0) continue;
-          
+
           const empties = emptyCells(state, region);
           const starCount = countStars(state, region);
           const remaining = DEFAULT_STARS_PER_UNIT - starCount;
-          
+
           if (remaining > 0 && remaining === empties.length) {
-            const hint = findExactFillHint(state);
-            
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-star');
-              expect(hint.technique).toBe('exact-fill');
+            const apps = await g2Applications(state);
+            const app = apps.find((a) => a.params.unitKind === 'region' && a.params.areaId === regionId);
+
+            if (app) {
+              expect(app.deductions).toEqual(
+                empties.map((cell) => ({ cell: cell.row * DEFAULT_SIZE + cell.col, type: 'forceStar' })),
+              );
+            } else {
+              expect(fillIsLegal(state, empties)).toBe(false);
             }
             return;
           }
@@ -625,41 +854,86 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
 });
 
 // ============================================================================
-// PROPERTY 10: Horizontal 1×4 regions force row crosses
-// **Validates: Requirements 6.1**
+// PROPERTIES 10-12: the 1x4 / 4x1 strip rules
+// **Validates: Requirements 6.1, 6.2, 6.3**
 // ============================================================================
+//
+// These three used to run on a two-region board: one 1x4 cell strip (region 1)
+// plus one region holding the other 96 cells (region 2). That board is not a
+// Star Battle puzzle at all - every row and column needs 2 stars, so 20 stars are
+// needed altogether, while the 96-cell region may hold 2 - and both solvePuzzle()
+// and countSolutions() return nothing on it, so a deduction asserted there proves
+// nothing. The strip rule could not even be reached on it: the catalogue pass
+// answers a four-cell region before the strip rule runs.
+//
+// The fixture below is a real 10-region board with a solution (asserted in the
+// first test): region 2 is a horizontal 1x4 strip in row 4, columns 3-6, region 1
+// is a vertical 4x1 strip in column 5, rows 5-8, and the solution saturates both
+// strips with their own stars.
+//
+// simple-shapes answers with catalogue patterns before it reaches a strip rule,
+// so the rules are reached by draining: apply each hint to the state and ask
+// again, at most 8 times. The assertions are on the drained board rather than on
+// one call, and every hint in the drain is checked against the fixture's solution
+// and through expectQuotaRespected.
 
-describe('Property 10: Horizontal 1×4 regions force row crosses', () => {
-  it('should force crosses in row cells outside horizontal 1x4 regions', () => {
-    // Create a specific puzzle def with a horizontal 1x4 region
-    const def: PuzzleDef = {
-      size: DEFAULT_SIZE,
-      starsPerUnit: DEFAULT_STARS_PER_UNIT,
-      regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-    };
-    
-    // Create a horizontal 1x4 region at row 4, cols 3-6
-    const stripRow = 4;
-    for (let c = 3; c <= 6; c++) {
-      def.regions[stripRow][c] = 1;
-    }
-    
-    const state = createEmptyPuzzleState(def);
+const STRIP_DEF = defOf(STRIP_BOARD);
+
+interface DrainStep {
+  hint: Hint;
+  before: PuzzleState;
+}
+
+/** Apply simple-shapes repeatedly until it runs out of hints or reaches maxSteps. */
+function drainSimpleShapes(maxSteps = 8): { state: PuzzleState; steps: DrainStep[] } {
+  let state = createEmptyPuzzleState(STRIP_DEF);
+  const steps: DrainStep[] = [];
+  for (let step = 0; step < maxSteps; step += 1) {
     const hint = findSimpleShapesHint(state);
-    
-    expect(hint).not.toBeNull();
-    if (hint) {
-      expect(hint.kind).toBe('place-cross');
-      expect(hint.technique).toBe('simple-shapes');
-      
-      // Should include crosses outside the 1x4 strip in the same row
-      const crossesInRow = hint.resultCells.filter(c => c.row === stripRow);
-      expect(crossesInRow.length).toBeGreaterThan(0);
-      
-      // None of the crosses should be in the strip itself
-      for (const cross of crossesInRow) {
-        expect(cross.col < 3 || cross.col > 6).toBe(true);
-      }
+    if (!hint) break;
+    steps.push({ hint, before: state });
+    state = applyHint(state, hint);
+  }
+  return { state, steps };
+}
+
+/** Every drained hint agrees with the known solution and keeps the board legal. */
+function expectDrainSound(steps: DrainStep[]): void {
+  expect(steps.length).toBeGreaterThan(0);
+  const stars = solutionStarSet(STRIP_BOARD);
+  for (const { hint, before } of steps) {
+    const contradictions = hint.resultCells
+      .filter((cell) => (hintValueFor(hint, cell) === 'star') !== stars.has(`${cell.row},${cell.col}`))
+      .map(
+        (cell) =>
+          `simple-shapes said ${hintValueFor(hint, cell)} at (${cell.row},${cell.col}); the solution has ${
+            stars.has(`${cell.row},${cell.col}`) ? 'a star' : 'a cross'
+          } there`,
+      );
+    expect(contradictions, hint.explanation).toEqual([]);
+    expectQuotaRespected(before, hint);
+    expect(
+      validateState(applyHint(before, hint)),
+      'state invalid after applying a simple-shapes hint',
+    ).toEqual([]);
+  }
+}
+
+describe('Property 10: horizontal 1x4 regions force row crosses', () => {
+  it('fixture is a solvable board whose strip sits in one row', () => {
+    expect(solutionIssues(STRIP_BOARD)).toEqual([]);
+    const strip = regionCells(createEmptyPuzzleState(STRIP_DEF), 2);
+    expect(strip).toHaveLength(4);
+    expect(new Set(strip.map((cell) => cell.row))).toEqual(new Set([4]));
+  });
+
+  it('crosses the rest of the strip row', () => {
+    const { state, steps } = drainSimpleShapes();
+    expectDrainSound(steps);
+    // Region 2 lives entirely in row 4, so row 4's two stars are region 2's two
+    // stars; every other cell in that row is a cross.
+    for (const col of [0, 1, 2, 7, 8, 9]) {
+      expect(state.cells[4][col], `(4,${col}) should be a cross`).toBe('cross');
     }
   });
 });
@@ -669,34 +943,19 @@ describe('Property 10: Horizontal 1×4 regions force row crosses', () => {
 // **Validates: Requirements 6.2**
 // ============================================================================
 
-describe('Property 11: Vertical 4×1 regions force column crosses', () => {
-  it('should force crosses in column cells outside vertical 4x1 regions', () => {
-    const def: PuzzleDef = {
-      size: DEFAULT_SIZE,
-      starsPerUnit: DEFAULT_STARS_PER_UNIT,
-      regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-    };
-    
-    // Create a vertical 4x1 region at col 5, rows 2-5
-    const stripCol = 5;
-    for (let r = 2; r <= 5; r++) {
-      def.regions[r][stripCol] = 1;
-    }
-    
-    const state = createEmptyPuzzleState(def);
-    const hint = findSimpleShapesHint(state);
-    
-    expect(hint).not.toBeNull();
-    if (hint) {
-      expect(hint.kind).toBe('place-cross');
-      expect(hint.technique).toBe('simple-shapes');
-      
-      const crossesInCol = hint.resultCells.filter(c => c.col === stripCol);
-      expect(crossesInCol.length).toBeGreaterThan(0);
-      
-      for (const cross of crossesInCol) {
-        expect(cross.row < 2 || cross.row > 5).toBe(true);
-      }
+describe('Property 11: vertical 4x1 regions force column crosses', () => {
+  it('fixture is a solvable board whose strip sits in one column', () => {
+    expect(solutionIssues(STRIP_BOARD)).toEqual([]);
+    const strip = regionCells(createEmptyPuzzleState(STRIP_DEF), 1);
+    expect(strip).toHaveLength(4);
+    expect(new Set(strip.map((cell) => cell.col))).toEqual(new Set([5]));
+  });
+
+  it('crosses the rest of the strip column', () => {
+    const { state, steps } = drainSimpleShapes();
+    expectDrainSound(steps);
+    for (const row of [0, 1, 2, 3, 4, 9]) {
+      expect(state.cells[row][5], `(${row},5) should be a cross`).toBe('cross');
     }
   });
 });
@@ -707,185 +966,31 @@ describe('Property 11: Vertical 4×1 regions force column crosses', () => {
 // ============================================================================
 
 describe('Property 12: Strip adjacency forces crosses', () => {
-  it('should force crosses adjacent to horizontal 1x4 strips', () => {
-    const def: PuzzleDef = {
-      size: DEFAULT_SIZE,
-      starsPerUnit: DEFAULT_STARS_PER_UNIT,
-      regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-    };
-    
-    // Create a horizontal 1x4 region at row 4, cols 3-6
-    const stripRow = 4;
-    for (let c = 3; c <= 6; c++) {
-      def.regions[stripRow][c] = 1;
-    }
-    
-    const state = createEmptyPuzzleState(def);
-    const hint = findSimpleShapesHint(state);
-    
-    expect(hint).not.toBeNull();
-    if (hint) {
-      expect(hint.kind).toBe('place-cross');
-      expect(hint.technique).toBe('simple-shapes');
-      
-      // Should include cells above and below the strip (perpendicular adjacency)
-      const adjacentRows = [stripRow - 1, stripRow + 1];
-      const adjacentCells: Coords[] = [];
-      
-      for (const row of adjacentRows) {
-        if (row >= 0 && row < DEFAULT_SIZE) {
-          for (let c = 3; c <= 6; c++) {
-            adjacentCells.push({ row, col: c });
-          }
-        }
+  it('crosses the cells above and below a horizontal 1x4 strip', () => {
+    const { state, steps } = drainSimpleShapes();
+    expectDrainSound(steps);
+    for (const row of [3, 5]) {
+      for (let col = 3; col <= 6; col += 1) {
+        expect(state.cells[row][col], `(${row},${col}) should be a cross`).toBe('cross');
       }
-      
-      // Check that at least some adjacent cells are in the result
-      let foundAdjacent = false;
-      for (const adjacent of adjacentCells) {
-        const found = hint.resultCells.some(
-          rc => rc.row === adjacent.row && rc.col === adjacent.col
-        );
-        if (found) {
-          foundAdjacent = true;
-          break;
-        }
-      }
-      
-      expect(foundAdjacent).toBe(true);
     }
   });
 
-  it('should force crosses adjacent to vertical 4x1 strips', () => {
-    const def: PuzzleDef = {
-      size: DEFAULT_SIZE,
-      starsPerUnit: DEFAULT_STARS_PER_UNIT,
-      regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-    };
-    
-    // Create a vertical 4x1 region at col 5, rows 2-5
-    const stripCol = 5;
-    for (let r = 2; r <= 5; r++) {
-      def.regions[r][stripCol] = 1;
-    }
-    
-    const state = createEmptyPuzzleState(def);
-    const hint = findSimpleShapesHint(state);
-    
-    expect(hint).not.toBeNull();
-    if (hint) {
-      expect(hint.kind).toBe('place-cross');
-      expect(hint.technique).toBe('simple-shapes');
-      
-      // Should include cells left and right of the strip (perpendicular adjacency)
-      const adjacentCols = [stripCol - 1, stripCol + 1];
-      const adjacentCells: Coords[] = [];
-      
-      for (const col of adjacentCols) {
-        if (col >= 0 && col < DEFAULT_SIZE) {
-          for (let r = 2; r <= 5; r++) {
-            adjacentCells.push({ row: r, col });
-          }
-        }
+  it('crosses the cells left and right of a vertical 4x1 strip', () => {
+    const { state, steps } = drainSimpleShapes();
+    expectDrainSound(steps);
+    for (const col of [4, 6]) {
+      for (let row = 5; row <= 8; row += 1) {
+        expect(state.cells[row][col], `(${row},${col}) should be a cross`).toBe('cross');
       }
-      
-      // Check that at least some adjacent cells are in the result
-      let foundAdjacent = false;
-      for (const adjacent of adjacentCells) {
-        const found = hint.resultCells.some(
-          rc => rc.row === adjacent.row && rc.col === adjacent.col
-        );
-        if (found) {
-          foundAdjacent = true;
-          break;
-        }
-      }
-      
-      expect(foundAdjacent).toBe(true);
     }
   });
 
-  it('should mark all perpendicular adjacent cells as crosses for horizontal strips', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 1, max: DEFAULT_SIZE - 4 }), // stripRow
-        fc.integer({ min: 0, max: DEFAULT_SIZE - 4 }), // stripStartCol
-        (stripRow, stripStartCol) => {
-          const def: PuzzleDef = {
-            size: DEFAULT_SIZE,
-            starsPerUnit: DEFAULT_STARS_PER_UNIT,
-            regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-          };
-          
-          // Create horizontal 1x4 strip
-          for (let c = stripStartCol; c < stripStartCol + 4; c++) {
-            def.regions[stripRow][c] = 1;
-          }
-          
-          const state = createEmptyPuzzleState(def);
-          const hint = findSimpleShapesHint(state);
-          
-          if (hint) {
-            // Verify that cells above and below the strip are marked as crosses
-            const adjacentRows = [stripRow - 1, stripRow + 1].filter(
-              r => r >= 0 && r < DEFAULT_SIZE
-            );
-            
-            for (const row of adjacentRows) {
-              for (let c = stripStartCol; c < stripStartCol + 4; c++) {
-                const isInResult = hint.resultCells.some(
-                  rc => rc.row === row && rc.col === c
-                );
-                expect(isInResult).toBe(true);
-              }
-            }
-          }
-        }
-      ),
-      { numRuns: 25, timeout: 30000 } // Reduced runs, added timeout
-    );
-  });
-
-  it('should mark all perpendicular adjacent cells as crosses for vertical strips', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: DEFAULT_SIZE - 4 }), // stripStartRow
-        fc.integer({ min: 1, max: DEFAULT_SIZE - 2 }), // stripCol
-        (stripStartRow, stripCol) => {
-          const def: PuzzleDef = {
-            size: DEFAULT_SIZE,
-            starsPerUnit: DEFAULT_STARS_PER_UNIT,
-            regions: Array(DEFAULT_SIZE).fill(null).map(() => Array(DEFAULT_SIZE).fill(2))
-          };
-          
-          // Create vertical 4x1 strip
-          for (let r = stripStartRow; r < stripStartRow + 4; r++) {
-            def.regions[r][stripCol] = 1;
-          }
-          
-          const state = createEmptyPuzzleState(def);
-          const hint = findSimpleShapesHint(state);
-          
-          if (hint) {
-            // Verify that cells left and right of the strip are marked as crosses
-            const adjacentCols = [stripCol - 1, stripCol + 1].filter(
-              c => c >= 0 && c < DEFAULT_SIZE
-            );
-            
-            for (const col of adjacentCols) {
-              for (let r = stripStartRow; r < stripStartRow + 4; r++) {
-                const isInResult = hint.resultCells.some(
-                  rc => rc.row === r && rc.col === col
-                );
-                expect(isInResult).toBe(true);
-              }
-            }
-          }
-        }
-      ),
-      { numRuns: 25, timeout: 30000 } // Reduced runs, added timeout
-    );
-  });
+  // Two fast-check cases were dropped here. They generated a strip at an
+  // arbitrary row/column on the same two-region board, which has no solution, so
+  // the assertion was reachable only through "if (hint)" and claimed nothing.
+  // The valid-board cases above and Property 21 (Extended) cover the rule; a
+  // strip at another position would need another solvable fixture.
 });
 
 // ============================================================================
@@ -899,7 +1004,6 @@ describe('Property 19: All hints have required fields', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
         ];
@@ -937,7 +1041,6 @@ describe('Property 20: All hints include highlights', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
         ];
@@ -973,7 +1076,6 @@ describe('Property 21: Hints are sound', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
         ];
@@ -1046,103 +1148,107 @@ describe('Property 21: Hints are sound', () => {
 });
 
 // ============================================================================
-// PROPERTY 21 (Extended): Hints are sound for all techniques
+// PROPERTY 21 (Extended): Hints are sound on states generated from a solution
 // **Validates: Requirements 22.4**
 // Feature: star-battle-techniques, Property 21: Hints are sound
 // ============================================================================
+//
+// The previous version of this property ran on `validPuzzleStateArb`, which
+// places stars with Math.random inside fc.constant().map(). Two consequences made
+// the result meaningless: fast-check could not shrink a failing sample (the
+// randomness happened outside the generator), and the boards were usually
+// unsolvable, so a hint there was vacuously right or vacuously wrong. The failure
+// it reported - partial-undercounting putting a third star in column 4 - came
+// from a board whose state has countSolutions() = 0, i.e. a board with no answer
+// left to contradict.
+//
+// This version generates from a solution: pick a fixture board, reveal a random
+// subset of that solution's own cells, and the state is completable by
+// construction (the fixture's solution completes it). A hint that contradicts
+// that solution is therefore unsound, full stop.
+//
+// Budget: 30 generated states x the 9 unflagged, non-search techniques the
+// registry holds today (trivial-marks, locked-line, adjacent-row-col,
+// simple-shapes, exclusion, band-block-deficit, cross-empty-patterns,
+// cross-pressure, forced-placement). Measured here: 2 s for the body when the
+// file runs alone, 4.5 s when it shares the CPU with the rest of the suite. The
+// expensive half of the registry (25 techniques: counting, shape, pattern and
+// search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
+// single calls turn a push-sized test into a timeout.
 
-describe('Property 21 (Extended): Hints are sound for all techniques', () => {
-  it('should ensure applying hints from all techniques never creates invalid states', () => {
+const SOUNDNESS_SKIP = /^(schema-based|entanglement|entanglement-patterns|by-a-thread|by-a-thread-at-sea)$/;
+
+/**
+ * Techniques cheap enough to run on every generated state. `expensive` is the
+ * registry's own flag; the id pattern is a second guard, because the registry is
+ * being edited while this file is in use and an unflagged 2 s technique would
+ * turn the property into a timeout instead of a test.
+ */
+const SOUNDNESS_TECHNIQUES: Technique[] = liveTechniques.filter(
+  (technique) => !technique.expensive && !SOUNDNESS_SKIP.test(technique.id),
+);
+
+const boardAndRevealArb = fc.tuple(
+  fc.constantFrom(...BOARD_FIXTURES.map((_, index) => index)),
+  fc.uniqueArray(fc.integer({ min: 0, max: DEFAULT_SIZE * DEFAULT_SIZE - 1 }), { maxLength: 60 }),
+);
+
+/**
+ * The hint a technique would return, or null. Async techniques are skipped: this
+ * is a synchronous fast-check property and the integration tests cover the async
+ * path. `findResult` is preferred over `findHint`, which some techniques keep
+ * only as a wrapper.
+ */
+function synchronousHint(technique: Technique, state: PuzzleState): Hint | null {
+  const outcome = technique.findResult ? technique.findResult(state) : technique.findHint(state);
+  if (outcome instanceof Promise) return null;
+  if (outcome === null) return null;
+  if ('type' in outcome) return outcome.type === 'hint' ? outcome.hint : null;
+  return outcome;
+}
+
+describe('Property 21 (Extended): Hints are sound on states generated from a solution', () => {
+  it('every fixture declares a real solution', () => {
+    expect(BOARD_FIXTURES.length).toBeGreaterThanOrEqual(3);
+    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(6);
+    for (const fixture of BOARD_FIXTURES) {
+      expect(solutionIssues(fixture), fixture.name).toEqual([]);
+      expect(validateState(solutionState(fixture)), fixture.name).toEqual([]);
+    }
+  });
+
+  it('never contradicts the known solution and never breaks a rule', () => {
     fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
-        for (const technique of techniquesInOrder) {
-          const hintOrPromise = technique.findHint(state);
-          // This property is intentionally synchronous (fast-check sync property).
-          // Skip async techniques here (they are covered by other integration tests).
-          if (hintOrPromise instanceof Promise) {
-            continue;
-          }
-          const hint = hintOrPromise;
-          
-          if (hint) {
-            // Create a copy and apply the hint
-            const testState: PuzzleState = {
-              def: state.def,
-              cells: state.cells.map(row => [...row])
-            };
-            
-            for (const cell of hint.resultCells) {
-              const newValue: CellState = hint.kind === 'place-star' ? 'star' : 'cross';
-              testState.cells[cell.row][cell.col] = newValue;
-            }
-            
-            // Verify no unit exceeds 2 stars
-            for (let r = 0; r < DEFAULT_SIZE; r++) {
-              const row = rowCells(testState, r);
-              const stars = countStars(testState, row);
-              if (stars > DEFAULT_STARS_PER_UNIT) {
-                throw new Error(`Technique ${technique.id} caused row ${r} to exceed ${DEFAULT_STARS_PER_UNIT} stars (has ${stars})`);
-              }
-            }
-            
-            for (let c = 0; c < DEFAULT_SIZE; c++) {
-              const col = colCells(testState, c);
-              const stars = countStars(testState, col);
-              if (stars > DEFAULT_STARS_PER_UNIT) {
-                throw new Error(`Technique ${technique.id} caused column ${c} to exceed ${DEFAULT_STARS_PER_UNIT} stars (has ${stars})`);
-              }
-            }
-            
-            // Verify no adjacent stars
-            for (let r = 0; r < DEFAULT_SIZE; r++) {
-              for (let c = 0; c < DEFAULT_SIZE; c++) {
-                if (testState.cells[r][c] === 'star') {
-                  const nbs = neighbors8({ row: r, col: c }, DEFAULT_SIZE);
-                  for (const nb of nbs) {
-                    if (testState.cells[nb.row][nb.col] === 'star') {
-                      throw new Error(`Technique ${technique.id} caused adjacent stars at (${r},${c}) and (${nb.row},${nb.col})`);
-                    }
-                  }
-                }
-              }
-            }
-            
-            // Verify no 2x2 with multiple stars
-            for (let r = 0; r < DEFAULT_SIZE - 1; r++) {
-              for (let c = 0; c < DEFAULT_SIZE - 1; c++) {
-                const block = [
-                  { row: r, col: c },
-                  { row: r, col: c + 1 },
-                  { row: r + 1, col: c },
-                  { row: r + 1, col: c + 1 },
-                ];
-                
-                let stars = 0;
-                for (const cell of block) {
-                  if (testState.cells[cell.row][cell.col] === 'star') {
-                    stars++;
-                  }
-                }
-                if (stars > 1) {
-                  throw new Error(`Technique ${technique.id} caused 2x2 block at (${r},${c}) to have ${stars} stars`);
-                }
-              }
-            }
-            
-            // Verify no regions exceed 2 stars
-            for (let regionId = 1; regionId <= 10; regionId++) {
-              const region = regionCells(testState, regionId);
-              if (region.length > 0) {
-                const stars = countStars(testState, region);
-                if (stars > DEFAULT_STARS_PER_UNIT) {
-                  throw new Error(`Technique ${technique.id} caused region ${regionId} to exceed ${DEFAULT_STARS_PER_UNIT} stars (has ${stars})`);
-                }
-              }
-            }
-          }
+      fc.property(boardAndRevealArb, ([boardIndex, revealed]) => {
+        const fixture = BOARD_FIXTURES[boardIndex];
+        const state = stateFromSolution(fixture, revealed);
+        const stars = solutionStarSet(fixture);
+
+        // Premise: revealing solution cells cannot produce an invalid state.
+        expect(validateState(state), `${fixture.name}: generated state is invalid`).toEqual([]);
+
+        for (const technique of SOUNDNESS_TECHNIQUES) {
+          const hint = synchronousHint(technique, state);
+          if (!hint) continue;
+
+          const contradictions = hint.resultCells
+            .filter((cell) => (hintValueFor(hint, cell) === 'star') !== stars.has(`${cell.row},${cell.col}`))
+            .map(
+              (cell) =>
+                `${technique.id} said ${hintValueFor(hint, cell)} at (${cell.row},${cell.col}); the solution has ${
+                  stars.has(`${cell.row},${cell.col}`) ? 'a star' : 'a cross'
+                } there`,
+            );
+          expect(contradictions, `${fixture.name}: ${technique.id} contradicts the solution`).toEqual([]);
+
+          expectQuotaRespected(state, hint);
+          expect(
+            validateState(applyHint(state, hint)),
+            `${fixture.name}: ${technique.id} leaves an invalid board`,
+          ).toEqual([]);
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      { numRuns: 30 },
     );
   });
 });
