@@ -225,6 +225,24 @@ New known issues found while doing the above, not yet in the backlog:
 - The deleted `core` dump is still in git history (`git count-objects -vH`); untracking
   does not shrink a clone. A history rewrite is the only cure and needs a force push.
 
+
+Second pass (schema migration + remaining P1s):
+
+| Row | Commit | What changed |
+|---|---|---|
+| P1-3 | `59be871` | `src/logic/solvability.ts`: bounded `countSolutions` gives three verdicts (inconsistent marks, stuck-but-solvable, complete) shown beside rule violations |
+| P1-4 | `358d314`, `95f8c4e` | soundness property generated from a known solution (9s, 24 tests); `tests/helpers/techniqueAssertions.ts` quota/adjacency assertion now called by every regression guard |
+| P1-11 | `6f8f13a` | developer surface behind `?debug=1`, console captured only while the panel is open |
+| P1-12 | `3493d9f` | node by default, jsdom on request, `test:fast`/`test:slow` |
+| P1-15 | `2de2ba6` | grid semantics, roving tabindex, per-cell aria-label, aria-live actions, non-colour violation badge |
+| P1-8, P2-16 | `2379ffe` | `saturation` deleted, disabled rows named, ordering assertions reduced to properties |
+| §2.1 | `2957838` | schema deduction union (cell/block/area/exclusive-set/area-relation) plus `deductionBridge.ts` |
+| §2.2 | `b50dcba` | `Schema.tier`, tier-then-priority ordering |
+| §2.3 | `76632aa` | `SchemaBranch`, `BranchSchema`, `branchResolvers`: common deductions and dead-hypothesis negation |
+| Ports | `aef162f`, `93390ff`, `270d549`, `415bc89` | `two-by-two`→`G1`, `exact-fill`→`G2`, `locked-line`→`G3`, `adjacent-row-col`→`G4`, `undercounting`→`G5`, `overcounting`+`partial-overcounting`→`G6`. Registry 39 → 31 rows. |
+
+Open after this pass: P1-2, P1-5, P1-6, P1-7, P1-14, the remaining P2 rows, tier-2/3 ports, and wiring `branchResolver` into `lineCaseSplit` and `forcingChains`. `tests/debugSolverStop.test.ts` is the last known-red file.
+
 ---
 
 ## 3. Backlog
