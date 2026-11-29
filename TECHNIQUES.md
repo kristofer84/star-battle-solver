@@ -12,16 +12,16 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 26 | `techniquesInOrder` |
-| Live rows | 25 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Registry rows | 21 | `techniquesInOrder` |
+| Live rows | 20 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
-| Technique modules | 26 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 31 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 11 | `G1`-`G11` below |
+| Technique modules | 23 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 36 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 16 | `G1`-`G16` below |
 
 ### Ported into the schema engine
 
-These eleven rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
+These sixteen rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
 
 | Guide technique | Schema | File |
 |---|---|---|
@@ -36,6 +36,9 @@ These eleven rules no longer have a technique file or a registry row; the port d
 | Cross Pressure | `G9` Cross Pressure | `src/logic/schemas/schemas/G9_crossPressure.ts` |
 | Squeeze | `G10` Squeeze | `src/logic/schemas/schemas/G10_squeeze.ts` |
 | Set Differentials | `G11` Set Differentials | `src/logic/schemas/schemas/G11_setDifferentials.ts` |
+| Square Counting | `G12` Square Counting | `src/logic/schemas/schemas/G12_squareCounting.ts` |
+| Simple Shapes | `G13` Simple Shapes | `src/logic/schemas/schemas/G13_simpleShapes.ts` |
+| Composite Shapes | `G14` Composite Shapes | `src/logic/schemas/schemas/G14_compositeShapes.ts` |
 
 Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses.
 `tests/propertyTests.test.ts` reaches G7 through `G7Schema.apply`, so the property
@@ -71,7 +74,7 @@ This is why **deduction-emitting techniques must run before the technique that u
 ## Ordering Principles
 
 1. **Cheap and certain before expensive**: Trivial Marks runs in microseconds. By a Thread spends seconds per cell. Running expensive techniques before cheap ones wastes time on every step.
-2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (benchmark data, recorded before the schema ports). The counting rows follow that: `locked-outside-footprint` and `square-counting` run before `partial-undercounting`. The old Overcounting/Undercounting pair is now `G6`/`G5` and runs inside the `schema-based` row.
+2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (benchmark data, recorded before the schema ports). The counting rows follow that: `partial-undercounting` runs before `finned-counts`; the rules that used to sit above it (`locked-outside-footprint`, `square-counting`) are `G15`/`G12` schemas now. The old Overcounting/Undercounting pair is now `G6`/`G5` and runs inside the `schema-based` row.
 3. **Deduction enablers before hint resolvers**: The block rule (now `G1`) emits `CellDeduction forceEmpty` for every empty cell in a star-containing 2×2. These deductions feed the pool. Other techniques then combine them with their own deductions to reach moves. The block rule must run early every step; moving it after the counting techniques would break that chain.
 4. **First hint wins, whatever its kind**: A cross found now is worth more than a star found later. The loop does not hold a cross back while it looks for a star; that hoist was removed (review P1-5).
 5. **Search techniques last**: By a Thread and By a Thread at Sea enumerate cell hypotheses with full search. They are correct but expensive and should only run when every other technique is exhausted.
@@ -113,9 +116,9 @@ When a unit (row, column, or region) has exactly as many remaining empty cells a
 - **Output**: direct `hint (place-star)` or `CellDeduction forceStar`
 - **Benchmark**: ~5.3% of winning steps
 
-#### Simple Shapes
-Recognizes common region shapes (1×4/4×1 strips, L-shapes, T-shapes, S/Z-shapes, 2×2 squares, etc.) and applies pre-computed shape logic. For example, a 1×4 horizontal strip with 2 stars needed: stars must go in alternating cells, crosses fill the rest. Uses a pre-computed catalog for O(1) shape lookup.
-- **Output**: direct `hint` or `CellDeduction`
+#### Simple Shapes (`G13_simpleShapes` schema, tier 1)
+Small live shapes of a region force marks. The schema enumerates the ways to put the region's remaining stars in its still viable empty cells and reports what every way shares: a cell in all of them is a star, an empty cell that every way touches (or leaves in a row or column that way fills) is a cross. The 2–6 cell shapes are answered in O(1) from `src/logic/techniques/shapePatternCatalog.ts`, which is reused rather than reimplemented. A four-cell 1×4/4×1 strip additionally empties the rest of its row or column, because the region spends that whole line quota. The old body's ordered scan (catalog, strips, L, T, S, other) is gone: a schema states every fact it can, and the resolver picks.
+- **Output**: direct `hint` through the schema verifier; `ExclusiveSet`/`AreaDeduction` and `CellDeduction` marks in the pool
 - **Benchmark**: ~24.9% of winning steps (#1 or #2 overall)
 
 ---
@@ -204,10 +207,10 @@ When a region's "footprint" (the minimal bounding box of its valid placements) i
 - **Output**: direct `hint (place-cross)`
 - **Cost**: expensive
 
-#### Square Counting (28 wins/1000, ~0.1%)
-Analyzes bands of 2 consecutive rows/columns using bitmask DFS with 2×2 block pruning. Finds forced moves by exhaustively enumerating placements within a band.
-- **Output**: `BlockDeduction` or direct `hint`
-- **Cost**: expensive (DFS per band)
+#### Square Counting (`G12_squareCounting` schema, tier 2)
+A band of two adjacent rows or columns needs `remaining` more stars, and those stars can only stand one per non-overlapping 2×2 window along the band. The schema enumerates the packings of windows and states what they share: a cell in every packing is a star, and when every packing uses the same window set, each of those windows holds exactly one star. The window fact is an `exclusive-set` over its four cells, not a `block` deduction: the canonical block deduction addresses windows on even coordinates, and these start anywhere.
+- **Output**: `ExclusiveSetDeduction` beside the forced-star cell marks
+- **Cost**: a DFS per band (18 bands on a 10×10), the same enumeration the deleted technique ran
 
 #### Undercounting (G5_undercount schema, ~rare wins)
 Computes a lower bound on how many stars must fall within a composite shape (union of rows + regions). If the minimum exceeds the cells available outside the shape, some must be stars inside.
@@ -231,10 +234,10 @@ Case analysis on "fin" cells — cells that are the sole exception in a counting
 
 These build and analyze composite shapes to find forced moves that individual unit analysis cannot see.
 
-#### Composite Shapes (0 direct wins, fuels ~46/1000)
-Analyzes unions and intersections of rows and regions. Detects situations where combined placement constraints force specific cells. Never directly wins but contributes to the deduction pool that other techniques then resolve.
-- **Output**: `AreaDeduction`
-- **Cost**: very expensive (~90960ms total per 1000 puzzles)
+#### Composite Shapes (`G14_compositeShapes` schema, tier 3)
+A row that meets the union of three regions in a small shape. Two lower bounds on the shape's future stars (the row's quota minus the row's empty cells outside the shape, and the three regions' quota minus their empty cells outside the shape) and one upper bound (the row's quota, the union's quota, the viable empty cells) decide the two cases: the bound fills the shape, so every empty cell in it is a star; or the bound is zero, so none of them is. Rows only, as in the deleted body. The intermediate "at least k of these" case is not stated: the pool reads `starsRequired` as exact, so a lower bound there could be resolved into "the rest are crosses".
+- **Output**: `ExclusiveSetDeduction` (stars) or `AreaDeduction` with `maxStars: 0` (crosses), beside the cell marks
+- **Cost**: ~1 ms per pass over the 120 region triples × 10 rows
 
 #### Squeeze (`G10_squeeze` schema, tier 2)
 Identifies a unit and a region that cannot spend their quotas apart: if the viable cells they share are exactly as many as the two quotas still need there, all of them are stars. The rule is a schema now, not a registry row.
@@ -344,7 +347,7 @@ If you move a deduction enabler *after* the technique that consumes its output, 
 ```
 Basics (cheap, high win rate, deduction seeds)
   Trivial Marks → Locked Row/Col → Saturation → Adjacent Row/Col
-  → 2×2 Blocks → Exact Fill → Simple Shapes
+  → 2×2 Blocks → Exact Fill → Simple Shapes (`G13_simpleShapes`)
 
 Exclusion family (O(n²), medium cost)
   Exclusion → Pressured Exclusion → Adjacent Exclusion
@@ -356,9 +359,9 @@ Case split / enumeration
 
 Counting (ordered by win rate: high → low)
   Overcounting + Partial Overcounting (G6_overcount schema)
-  → Locked Outside Footprint → Square Counting
+  → Locked Outside Footprint → Square Counting (`G12_squareCounting`)
   → Undercounting (G5_undercount schema) → Partial Undercounting
-  → Finned Counts → Composite Shapes → Squeeze (`G10_squeeze`)
+  → Finned Counts → Composite Shapes (`G14_compositeShapes`) → Squeeze (`G10_squeeze`)
   → Set Differentials (`G11_setDifferentials`)
 
 Shape idiosyncrasies (rare, specific)

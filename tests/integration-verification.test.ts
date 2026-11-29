@@ -6,17 +6,13 @@ describe('Integration Tests: Technique Verification', () => {
   it('verifies all techniques are registered', () => {
     const expectedTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
       'adjacent-exclusion',
       'band-block-deficit',
       'shared-row-column',
       'cross-empty-patterns',
       'forced-placement',
       'line-case-split',
-      'locked-outside-footprint',
-      'square-counting',
       'finned-counts',
-      'composite-shapes',
       'at-sea',
       'kissing-ls',
       'the-m',
@@ -26,12 +22,11 @@ describe('Integration Tests: Technique Verification', () => {
       'schema-based',
       'entanglement-patterns',
       'entanglement',
-      'by-a-thread',
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(26);
-    expect(liveTechniques.length).toBe(25);
+    expect(techniquesInOrder.length).toBe(21);
+    expect(liveTechniques.length).toBe(20);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 
@@ -47,8 +42,8 @@ describe('Integration Tests: Technique Verification', () => {
     expect(ids[0]).toBe('trivial-marks');
     // The exclusion family still runs before the counting rules; `exclusion`
     // itself is G7_exclusion since port 7 of specs/schema-engine.md.
-    expect(index('adjacent-exclusion')).toBeLessThan(index('locked-outside-footprint'));
-    expect(index('by-a-thread')).toBeGreaterThan(index('schema-based'));
+    expect(index('adjacent-exclusion')).toBeLessThan(index('partial-undercounting'));
+    expect(index('schema-based')).toBeLessThan(index('by-a-thread-at-sea'));
     // Every id is unique and named.
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(techniqueNameById[id]).toBeTruthy();

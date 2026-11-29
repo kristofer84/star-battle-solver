@@ -267,13 +267,15 @@ describe('runtime branch pass', () => {
     return state;
   }
 
-  it('is off by default', () => {
-    expect(BRANCH_SCHEMAS_ENABLED).toBe(false);
+  it('is on now that a branch schema is registered', () => {
+    expect(BRANCH_SCHEMAS_ENABLED).toBe(true);
   });
 
-  it('does not call branch schemas while the flag is false', async () => {
+  it('does not call branch schemas when the caller turns the pass off', async () => {
     branchSpy.mockClear();
-    const best = await findBestSchemaApplication(boardWithMarkedCell());
+    const best = await findBestSchemaApplication(boardWithMarkedCell(), {
+      branchSchemasEnabled: false,
+    });
 
     expect(best).toBeNull();
     expect(branchSpy).not.toHaveBeenCalled();
@@ -281,9 +283,7 @@ describe('runtime branch pass', () => {
 
   it('resolves branch cases into cell marks when enabled', async () => {
     branchSpy.mockClear();
-    const best = await findBestSchemaApplication(boardWithMarkedCell(), {
-      branchSchemasEnabled: true,
-    });
+    const best = await findBestSchemaApplication(boardWithMarkedCell());
 
     expect(branchSpy).toHaveBeenCalledTimes(1);
     expect(best).not.toBeNull();
@@ -297,6 +297,8 @@ describe('runtime branch pass', () => {
       { cell: 11, type: 'forceEmpty' },
       { cell: 0, type: 'forceEmpty' },
     ]);
-    expect(best.baseExplanation).toContain('stub-branch');
+    // The dead case is the one the narrative explains.
+    expect(best.baseExplanation).toContain('leaves row 1 short');
+    expect(best.baseExplanation).toContain('must be a cross');
   });
 });

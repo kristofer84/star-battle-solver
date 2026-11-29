@@ -34,6 +34,14 @@ export interface CagePackingConstraints {
   rowRemaining?: Map<number, number>;
   colRemaining?: Map<number, number>;
   allowBlock?: (block: CageBlock) => boolean;
+  /**
+   * Stop after this many packings. Defaults to 1000, which is what the callers
+   * that need `possibleCells`/`mandatoryCells` require. A caller that only asks
+   * "is there a packing, and which is the first one" passes 1: the depth-first
+   * order is unchanged, so the first packing it gets back is the same one it
+   * would have got from a full enumeration, for a fraction of the search.
+   */
+  maxSolutions?: number;
 }
 
 /**
@@ -107,6 +115,7 @@ export function findCagePackings(
   constraints: CagePackingConstraints
 ): CagePackingResult {
   const { targetBlockCount, allowBlock } = constraints;
+  const maxSolutions = constraints.maxSolutions ?? 1000;
   
   // Create cache key: sorted block ID+cells + target count + allowBlock presence
   // Must include cell contents since same IDs can have different cells
@@ -114,7 +123,7 @@ export function findCagePackings(
     .map(b => `${b.id}:[${b.cells.slice().sort((a, z) => a - z).join(',')}]`)
     .sort()
     .join(';');
-  const cacheKey = `${blockSignatures}|${targetBlockCount}|${allowBlock ? '1' : '0'}`;
+  const cacheKey = `${blockSignatures}|${targetBlockCount}|${allowBlock ? '1' : '0'}|${maxSolutions}`;
   
   // Check cache
   const cached = packingCache.get(cacheKey);
@@ -151,7 +160,7 @@ export function findCagePackings(
   
   // Use backtracking to find all non-overlapping subsets of size targetBlockCount
   // Limit to prevent exponential explosion (1000 solutions is more than enough for any practical use)
-  const MAX_SOLUTIONS = 1000;
+  const MAX_SOLUTIONS = maxSolutions;
   const solutions: CagePackingSolution[] = [];
   
   function backtrack(

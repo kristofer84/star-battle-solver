@@ -116,8 +116,8 @@ function deductionToHighlight(ded: Deduction, state: PuzzleState): Required<Hint
       break;
     }
     case 'block': {
-      const baseRow = ded.technique === 'square-counting' ? ded.block.bRow : 2 * ded.block.bRow;
-      const baseCol = ded.technique === 'square-counting' ? ded.block.bCol : 2 * ded.block.bCol;
+      const baseRow = 2 * ded.block.bRow;
+      const baseCol = 2 * ded.block.bCol;
       addCells([
         { row: baseRow, col: baseCol },
         { row: baseRow, col: baseCol + 1 },
@@ -575,17 +575,9 @@ function resolveBlockDeductions(
   }
 
   for (const ded of blockDeductions) {
-    // For square-counting, bRow/bCol are already cell coordinates
-    // For other techniques (like two-by-two), they're grid coordinates that need to be multiplied by 2
-    let baseRow: number;
-    let baseCol: number;
-    if (ded.technique === 'square-counting') {
-      baseRow = ded.block.bRow;
-      baseCol = ded.block.bCol;
-    } else {
-      baseRow = 2 * ded.block.bRow;
-      baseCol = 2 * ded.block.bCol;
-    }
+    // bRow/bCol are block indices; the block's cells start at twice them.
+    const baseRow = 2 * ded.block.bRow;
+    const baseCol = 2 * ded.block.bCol;
     const blockCells: Coords[] = [
       { row: baseRow, col: baseCol },
       { row: baseRow, col: baseCol + 1 },

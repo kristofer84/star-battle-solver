@@ -513,10 +513,23 @@ export async function countSolutionsAsync(
   }
 
   const emptyCells: Coords[] = [];
+  // Empty-cell counts per unit, maintained incrementally. `canReachSolution()`
+  // is called once per search node and used to recount all three from scratch:
+  // a full 10x10 scan plus three allocations every node, which was the bulk of
+  // the search's per-node cost (measured on the example board: a schema-hint
+  // forcedness proof went from 60-250 ms to 5-20 ms). The values compared are
+  // the same numbers, maintained as marks go on and come off.
+  const emptyInRow = new Array<number>(size).fill(0);
+  const emptyInCol = new Array<number>(size).fill(0);
+  const emptyInRegion = new Map<number, number>();
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       if (cells[r][c] === 'empty') {
         emptyCells.push({ row: r, col: c });
+        emptyInRow[r] += 1;
+        emptyInCol[c] += 1;
+        const regionId = def.regions[r][c];
+        emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) + 1);
       }
     }
   }
@@ -565,33 +578,14 @@ export async function countSolutionsAsync(
   }
 
   function canReachSolution(): boolean {
-    const rowEmptyCounts = new Array(size).fill(0);
-    const colEmptyCounts = new Array(size).fill(0);
-    const regionEmptyCounts = new Map<number, number>();
-
     for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (cells[r][c] === 'empty') {
-          rowEmptyCounts[r]++;
-          colEmptyCounts[c]++;
-          const regionId = def.regions[r][c];
-          regionEmptyCounts.set(regionId, (regionEmptyCounts.get(regionId) ?? 0) + 1);
-        }
-      }
-    }
-
-    for (let r = 0; r < size; r++) {
-      const needed = starsPerUnit - rowCounts[r];
-      if (needed > rowEmptyCounts[r]) return false;
+      if (starsPerUnit - rowCounts[r] > emptyInRow[r]) return false;
     }
     for (let c = 0; c < size; c++) {
-      const needed = starsPerUnit - colCounts[c];
-      if (needed > colEmptyCounts[c]) return false;
+      if (starsPerUnit - colCounts[c] > emptyInCol[c]) return false;
     }
     for (const id of regionIds) {
-      const needed = starsPerUnit - (regionCounts.get(id) ?? 0);
-      const available = regionEmptyCounts.get(id) ?? 0;
-      if (needed > available) return false;
+      if (starsPerUnit - (regionCounts.get(id) ?? 0) > (emptyInRegion.get(id) ?? 0)) return false;
     }
 
     return true;
@@ -679,6 +673,9 @@ export async function countSolutionsAsync(
       colCounts[col]++;
       const regionId = def.regions[row][col];
       regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) + 1);
+      emptyInRow[row]--;
+      emptyInCol[col]--;
+      emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) - 1);
 
       await search(depth + 1);
 
@@ -686,13 +683,23 @@ export async function countSolutionsAsync(
       rowCounts[row]--;
       colCounts[col]--;
       regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) - 1);
+      emptyInRow[row]++;
+      emptyInCol[col]++;
+      emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) + 1);
       if (timedOut || solutionCount >= maxCount) return;
     }
 
     if (!timedOut && solutionCount < maxCount) {
       cells[row][col] = 'cross';
+      emptyInRow[row]--;
+      emptyInCol[col]--;
+      const crossRegionId = def.regions[row][col];
+      emptyInRegion.set(crossRegionId, (emptyInRegion.get(crossRegionId) ?? 0) - 1);
       await search(depth + 1);
       cells[row][col] = 'empty';
+      emptyInRow[row]++;
+      emptyInCol[col]++;
+      emptyInRegion.set(crossRegionId, (emptyInRegion.get(crossRegionId) ?? 0) + 1);
     }
   }
 

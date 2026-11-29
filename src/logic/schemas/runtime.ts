@@ -7,7 +7,7 @@ import type { PuzzleState } from '../../types/puzzle';
 import type { HintHighlight } from '../../types/hints';
 import { puzzleStateToBoardState } from './model/state';
 import { getAllSchemas, getBranchSchemas } from './registry';
-import type { Deduction, SchemaApplication, SchemaContext, SchemaDeduction } from './types';
+import type { Deduction, ExplanationInstance, SchemaApplication, SchemaBranch, SchemaContext, SchemaDeduction } from './types';
 import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
 import { renderExplanation } from './explanations/templates';
 import { clearPackingCache } from './helpers/blockPacking';
@@ -16,18 +16,33 @@ import { store } from '../../store/puzzleStore';
 /**
  * Tier 3 gate: run branch-capable schemas when no plain schema fires.
  *
- * Off on purpose. `getBranchSchemas()` is empty today (no branch schema is
- * registered yet; `line-case-split` and `forcing-chains` are still technique
- * files, see `specs/schema-engine.md` tier 3), so this path would do nothing
- * but cost a registry walk. It is wired here so the first branch schema only
- * has to be registered, not also integrated. Flip to true in the commit that
- * registers a branch schema, together with the corpus check in
- * `specs/schema-engine.md` §3.
+ * On since the first branch schema landed (`G16_byAThread`, the port of the
+ * deleted `techniques/byAThread.ts`); `getBranchSchemas()` is no longer empty.
+ * It stays a separate pass on purpose: a branch schema propagates every
+ * hypothesis it enumerates, which is an order of magnitude more work than a
+ * counting rule, so it only runs once the cheap tiers are exhausted.
+ *
+ * Measured on the published example board (complete solve, 67 hints), flag off
+ * vs flag on in the same tree: the hint sequence is byte-identical, same
+ * techniques and same cells, because a plain schema fires first on every
+ * position there. The pass itself costs a median 5 ms and at most 54 ms per
+ * position (69 positions, 0.66 s total) when it is called on every position;
+ * the pipeline only calls it when the plain pass found nothing.
  */
-export const BRANCH_SCHEMAS_ENABLED = false;
+export const BRANCH_SCHEMAS_ENABLED = true;
 
 /** Budget for the branch pass, same order of magnitude as the plain pass. */
 const BRANCH_BUDGET_MS = 500;
+
+/**
+ * Wall-clock budget for one plain pass over the schema list. The pass checks it
+ * before it starts another schema and stops when it is gone; the check is a
+ * stop-at-the-next-schema check, not a preemption, so one slow schema can still
+ * run past it. Chosen so the early-exit path (first application found) never
+ * reaches it: on the published example board the first application is found
+ * after 4-10 ms at every position.
+ */
+const PLAIN_PASS_BUDGET_MS = 500;
 
 export interface SchemaSearchOptions {
   /**
@@ -35,6 +50,13 @@ export interface SchemaSearchOptions {
    * tests use it to exercise the branch path while the flag is still off.
    */
   branchSchemasEnabled?: boolean;
+  /**
+   * Absolute `performance.now()` deadline shared by the plain pass, the branch
+   * pass and the collection pass of a single hint attempt. The technique wrapper
+   * sets one so an attempt cannot spend one budget per pass; without it each
+   * pass had its own, and the collection pass had none at all.
+   */
+  deadline?: number;
 }
 
 /**
@@ -123,6 +145,12 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
         highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
       }
     }
+    // G12-G14 name the cells their rule reads; highlight them.
+    if (Array.isArray(step.entities.cells)) {
+      for (const cellId of step.entities.cells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
+      }
+    }
     // G7 names the units a hypothetical star would break; highlight each one.
     if (Array.isArray(step.entities.units)) {
       for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
@@ -200,6 +228,12 @@ export function buildSchemaNarrative(
         highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
       }
     }
+    // G12-G14 name the cells their rule reads; highlight them.
+    if (Array.isArray(step.entities.cells)) {
+      for (const cellId of step.entities.cells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
+      }
+    }
     // G7 names the units a hypothetical star would break; highlight each one.
     if (Array.isArray(step.entities.units)) {
       for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
@@ -230,6 +264,36 @@ export function buildSchemaNarrative(
 }
 
 /**
+ * Per-schema timing of the last plain schema pass, in milliseconds, keyed by
+ * schema id. Filled by {@link findBestSchemaApplication}; read by
+ * `scripts/schemaPerf.mts` and by the `SCHEMA_DEBUG=1` dump below. Mutated in
+ * place so importers keep a live view; cleared at the start of each pass.
+ */
+export const lastSchemaTimings: Record<string, number> = {};
+
+/** How the last plain pass ended: wall time, schemas tried, budget state. */
+export const lastSchemaPass: {
+  totalMs: number;
+  schemasChecked: number;
+  stoppedByBudget: boolean;
+  hit: string | null;
+} = { totalMs: 0, schemasChecked: 0, stoppedByBudget: false, hit: null };
+
+function resetSchemaTimings(): void {
+  for (const key of Object.keys(lastSchemaTimings)) delete lastSchemaTimings[key];
+}
+
+function dumpSchemaTimings(): void {
+  if (typeof process === 'undefined' || process.env?.SCHEMA_DEBUG !== '1') return;
+  const rows = Object.entries(lastSchemaTimings).sort((a, b) => b[1] - a[1]);
+  console.debug(
+    `[schema] pass ${lastSchemaPass.totalMs.toFixed(1)}ms over ${lastSchemaPass.schemasChecked} schemas, ` +
+    `budget stop: ${lastSchemaPass.stoppedByBudget}, hit: ${lastSchemaPass.hit ?? 'none'}`,
+  );
+  for (const [id, ms] of rows) console.debug(`[schema]   ${id} ${ms.toFixed(2)}ms`);
+}
+
+/**
  * Find the best schema application (candidate deductions + narrative).
  *
  * IMPORTANT: This does NOT emit forced moves directly. The technique wrapper
@@ -240,20 +304,26 @@ export async function findBestSchemaApplication(
   options: SchemaSearchOptions = {},
 ): Promise<{ app: SchemaApplication; baseExplanation: string; baseHighlights?: HintHighlight } | null> {
   const startTime = performance.now();
-  const schemaTimings: Record<string, number> = {};
+  const schemaTimings = lastSchemaTimings;
   const schemaApplicationCounts: Record<string, number> = {};
   let totalSchemasChecked = 0;
-  const HARD_BUDGET_MS = 500;
+  const deadline = Math.min(
+    startTime + PLAIN_PASS_BUDGET_MS,
+    options.deadline ?? Number.POSITIVE_INFINITY,
+  );
   const signal = store.solveAbortController?.signal ?? null;
+
+  resetSchemaTimings();
+  lastSchemaPass.schemasChecked = 0;
+  lastSchemaPass.stoppedByBudget = false;
+  lastSchemaPass.hit = null;
 
   // Clear packing cache at start of each schema application
   // (state has changed, so previous cache entries are invalid)
   clearPackingCache();
-  console.log('[DEBUG] Starting schema application')
 
   // Convert to board state
   const boardState = puzzleStateToBoardState(state);
-  console.log('[DEBUG] Board state created')
   // Create schema context
   const ctx: SchemaContext = {
     state: boardState,
@@ -262,15 +332,27 @@ export async function findBestSchemaApplication(
 
   // Apply schemas with timing + hard global budget
   const allSchemas = getAllSchemas();
-  console.log('[DEBUG] All schemas created', allSchemas.length)
 
   // Store original technique name to restore later
   const originalTechnique = store.currentTechnique;
 
+  const finish = <T>(value: T): T => {
+    store.currentTechnique = originalTechnique;
+    lastSchemaPass.totalMs = performance.now() - startTime;
+    lastSchemaPass.schemasChecked = totalSchemasChecked;
+    dumpSchemaTimings();
+    return value;
+  };
+
   for (const schema of allSchemas) {
     if (signal?.aborted) {
-      store.currentTechnique = originalTechnique;
-      return null;
+      return finish(null);
+    }
+    // Checked before the schema runs, not only after it: the old check let one
+    // more schema start once the budget was already spent.
+    if (performance.now() > deadline) {
+      lastSchemaPass.stoppedByBudget = true;
+      break;
     }
     totalSchemasChecked++;
     const schemaStartTime = performance.now();
@@ -278,17 +360,13 @@ export async function findBestSchemaApplication(
     // Update UI to show current schema being tested
     store.currentTechnique = `Schema: ${schema.id}`;
     
-    // Yield to allow UI to update (but only occasionally to avoid too much overhead)
-    if (totalSchemasChecked % 3 === 0) {
-      await new Promise(resolve => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(resolve);
-        });
-      });
-    }
+    // No frame yield per schema. This loop used to await two `requestAnimationFrame`
+    // turns every third schema; on a full pass that is 24 macrotasks of latency in
+    // the middle of a synchronous enumeration, and none of them buys a paint the
+    // technique-level yield in `findNextHint` does not already give. Cancellation
+    // is checked below and inside `schema.apply` through the solve signal.
     if (signal?.aborted) {
-      store.currentTechnique = originalTechnique;
-      return null;
+      return finish(null);
     }
     
     try {
@@ -316,12 +394,9 @@ export async function findBestSchemaApplication(
       if (applications.length > 0) {
         const app = applications[0];
         const { baseExplanation, baseHighlights } = buildSchemaNarrative(app, state);
-        console.log('[DEBUG] Best schema application found', schema.id, 'schema time', performance.now() - startTime)
-        // Restore original technique name
-        store.currentTechnique = originalTechnique;
-        return { app, baseExplanation, baseHighlights };
+        lastSchemaPass.hit = schema.id;
+        return finish({ app, baseExplanation, baseHighlights });
       }
-      console.log('[DEBUG] Schema application not found', schema.id, 'schema time', performance.now() - startTime)
     } catch (error) {
       const schemaTime = performance.now() - schemaStartTime;
       schemaTimings[schema.id] = schemaTime;
@@ -329,25 +404,21 @@ export async function findBestSchemaApplication(
       console.warn(`Error applying schema ${schema.id}:`, error);
     }
 
-    if (performance.now() - startTime > HARD_BUDGET_MS) {
-      break;
-    }
   }
 
   // Tier 3: no plain schema fired, so give branch schemas a turn.
   if (options.branchSchemasEnabled ?? BRANCH_SCHEMAS_ENABLED) {
-    const budgetMs = Math.max(0, HARD_BUDGET_MS - (performance.now() - startTime));
+    const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - performance.now());
     const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs });
     if (branchApp) {
       const { baseExplanation, baseHighlights } = buildSchemaNarrative(branchApp, state);
-      store.currentTechnique = originalTechnique;
-      return { app: branchApp, baseExplanation, baseHighlights };
+      lastSchemaPass.hit = branchApp.schemaId;
+      return finish({ app: branchApp, baseExplanation, baseHighlights });
     }
   }
 
   // Restore original technique name
-  store.currentTechnique = originalTechnique;
-  return null;
+  return finish(null);
 }
 
 /**
@@ -397,10 +468,7 @@ export async function findBranchSchemaApplication(
         schemaId: schema.id,
         params: { branches: branches.length },
         deductions,
-        // The branch schemas carry no explanation instance yet: rendering the
-        // cases (hypothesis → forced → contradiction) is part of porting
-        // `lineCaseSplit`/`forcingChains` into `schemas/schemas/`.
-        explanation: { schemaId: schema.id, steps: [] },
+        explanation: branchExplanation(schema.id, branches),
       };
     } catch (error) {
       console.warn(`Error branching schema ${schema.id}:`, error);
@@ -410,6 +478,27 @@ export async function findBranchSchemaApplication(
   }
 
   return null;
+}
+
+/**
+ * Explanation for a resolved split: one step per dead case, naming what was
+ * assumed and the contradiction that killed it. A split where every case
+ * survives has nothing to report here; its intersection facts come with the
+ * verifier's proof line, which names the cell it proved.
+ */
+function branchExplanation(schemaId: string, branches: SchemaBranch[]): ExplanationInstance {
+  return {
+    schemaId,
+    steps: branches
+      .filter((branch) => branch.contradiction)
+      .map((branch) => ({
+        kind: 'branchCase' as const,
+        entities: {
+          hypothesis: branch.hypothesis,
+          contradiction: branch.contradiction,
+        },
+      })),
+  };
 }
 
 /**
@@ -440,16 +529,26 @@ function cellMarks(
 }
 
 /**
- * Get all schema applications (for deduction collection)
- * Updates store.currentTechnique with schema IDs during testing
+ * Collect every schema application, for the deduction pool.
+ *
+ * This is the unbounded sibling of {@link findBestSchemaApplication}: it does
+ * not stop at the first application, because the caller verifies several and
+ * merges what survives. It used to await two animation frames per schema (72
+ * macrotasks for a 36-schema pass), which on a loaded machine cost more than
+ * the enumeration itself. The solve signal is still honoured, and the deadline
+ * bounds the pass when the caller supplies one.
  */
-export async function getAllSchemaApplications(state: PuzzleState): Promise<SchemaApplication[]> {
+export async function getAllSchemaApplications(
+  state: PuzzleState,
+  options: { deadline?: number } = {},
+): Promise<SchemaApplication[]> {
   clearPackingCache();
   const boardState = puzzleStateToBoardState(state);
   const ctx: SchemaContext = { state: boardState, puzzleState: state };
   const allSchemas = getAllSchemas();
   const allApplications: SchemaApplication[] = [];
   const signal = store.solveAbortController?.signal ?? null;
+  const deadline = options.deadline ?? Number.POSITIVE_INFINITY;
 
   // Store original technique name to restore later
   const originalTechnique = store.currentTechnique;
@@ -458,24 +557,12 @@ export async function getAllSchemaApplications(state: PuzzleState): Promise<Sche
     if (signal?.aborted) {
       break;
     }
+    if (performance.now() > deadline) break;
     try {
       // Update UI to show current schema being tested
       store.currentTechnique = `Schema: ${schema.id}`;
-      
-      // Yield to allow UI to update
-      await new Promise(resolve => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(resolve);
-        });
-      });
-      if (signal?.aborted) {
-        break;
-      }
 
-      console.log(`[SCHEMA] ${schema.id} starting`);
-      const t0 = performance.now();
       const applications = await schema.apply(ctx);
-      console.log(`[SCHEMA] ${schema.id} completed in ${(performance.now() - t0).toFixed(1)}ms`);
       allApplications.push(...applications);
     } catch (error) {
       console.warn(`Error applying schema ${schema.id}:`, error);

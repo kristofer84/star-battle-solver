@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SIZE } from '../src/types/puzzle';
+import { DEFAULT_SIZE, createEmptyPuzzleState } from '../src/types/puzzle';
 import { techniquesInOrder } from '../src/logic/techniques';
 import { G10Schema } from '../src/logic/schemas/schemas/G10_squeeze';
 import { G11Schema } from '../src/logic/schemas/schemas/G11_setDifferentials';
+import { G14Schema } from '../src/logic/schemas/schemas/G14_compositeShapes';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { makeState } from './integration-helpers';
@@ -13,18 +14,34 @@ const HALF_ROW_REGIONS: number[][] = Array.from({ length: DEFAULT_SIZE }, () =>
 );
 
 describe('Integration Tests: Counting Category', () => {
-  it('identifies composite shapes', async () => {
-    // Just verify the technique is registered and can be called
-    const hasCompositeShapes = techniquesInOrder.some(t => t.id === 'composite-shapes');
-    expect(hasCompositeShapes).toBe(true);
-    
-    const state = makeState();
-    const tech = techniquesInOrder.find(t => t.id === 'composite-shapes');
-    if (tech) {
-      const result = await tech.findResult(state);
-      const hint = result.type === 'hint' ? result.hint : null;
-      expect(hint === null || (hint.technique === 'composite-shapes' && Array.isArray(hint.resultCells))).toBe(true);
-    }
+  it('reaches composite shapes through G14_compositeShapes', async () => {
+    // The rule is a schema since port 14 of specs/schema-engine.md, so it has no
+    // registry row any more. One region per column: row 5 keeps two cells open
+    // inside regions A and C while the row still needs both of its stars.
+    initSchemas();
+    expect(getSchema('G14_compositeShapes')).toBeDefined();
+
+    const regions = Array.from({ length: DEFAULT_SIZE }, () =>
+      Array.from({ length: DEFAULT_SIZE }, (_, col) => col),
+    );
+    const state = createEmptyPuzzleState({ size: DEFAULT_SIZE, starsPerUnit: 2, regions });
+    state.cells[0][0] = 'star';
+    state.cells[2][1] = 'star';
+    state.cells[4][2] = 'star';
+    for (let col = 3; col < DEFAULT_SIZE; col += 1) state.cells[5][col] = 'cross';
+    state.cells[5][1] = 'cross';
+
+    const apps = await G14Schema.apply({
+      state: puzzleStateToBoardState(state),
+      puzzleState: state,
+    });
+    const app = apps.find(
+      (application) =>
+        application.params.areaId === 5
+        && application.params.regionIds?.join(',') === '0,1,2',
+    );
+    expect(app).toBeDefined();
+    expect(app!.params.case).toBe('stars');
   });
 
   it('reaches squeeze through G10_squeeze', async () => {

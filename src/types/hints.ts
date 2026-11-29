@@ -3,8 +3,10 @@ import type { Coords } from './puzzle';
 export type TechniqueId =
   // 1. The basics
   | 'trivial-marks'
+  // `square-counting` is G12_squareCounting now; no technique emits this id.
+  // It stays in the union only because HintPanel.vue's formatBlock still
+  // compares a block deduction's technique against it. Delete both together.
   | 'square-counting'
-  | 'simple-shapes'
   | 'cross-empty-patterns'
   | 'shared-row-column'
   | 'adjacent-exclusion'
@@ -13,11 +15,8 @@ export type TechniqueId =
   | 'line-case-split'
   // 2. Counting
   | 'partial-undercounting'
-  | 'locked-outside-footprint'
   | 'finned-counts'
-  | 'composite-shapes'
   // 3. Uniqueness
-  | 'by-a-thread'
   | 'at-sea'
   | 'by-a-thread-at-sea'
   // 4. Idiosyncrasies

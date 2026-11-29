@@ -3,7 +3,7 @@ import * as fc from 'fast-check';
 import type { PuzzleState, PuzzleDef, Coords, CellState } from '../src/types/puzzle';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
 import { findTrivialMarksHint } from '../src/logic/techniques/trivialMarks';
-import { findSimpleShapesHint } from '../src/logic/techniques/simpleShapes';
+import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
 import { rowCells, colCells, regionCells, emptyCells, countStars, neighbors8 } from '../src/logic/helpers';
 import type { Hint } from '../src/types/hints';
 import type { Technique } from '../src/logic/techniques';
@@ -948,41 +948,65 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
 const STRIP_DEF = defOf(STRIP_BOARD);
 
 interface DrainStep {
-  hint: Hint;
+  marks: Array<{ cell: Coords; type: 'forceStar' | 'forceEmpty' }>;
   before: PuzzleState;
+  after: PuzzleState;
 }
 
-/** Apply simple-shapes repeatedly until it runs out of hints or reaches maxSteps. */
-function drainSimpleShapes(maxSteps = 8): { state: PuzzleState; steps: DrainStep[] } {
+/**
+ * Apply G13_simpleShapes repeatedly and collect what it marks. One call is not
+ * enough to see the strip rule: the shape catalog answers a small shape first,
+ * so the rule is reached by draining.
+ */
+async function drainSimpleShapes(
+  maxSteps = 8,
+): Promise<{ state: PuzzleState; steps: DrainStep[] }> {
   let state = createEmptyPuzzleState(STRIP_DEF);
   const steps: DrainStep[] = [];
+
   for (let step = 0; step < maxSteps; step += 1) {
-    const hint = findSimpleShapesHint(state);
-    if (!hint) break;
-    steps.push({ hint, before: state });
-    state = applyHint(state, hint);
+    const apps = await G13Schema.apply({
+      state: puzzleStateToBoardState(state),
+      puzzleState: state,
+    });
+
+    const marks: DrainStep['marks'] = [];
+    for (const app of apps) {
+      for (const mark of toCanonicalDeductions(app.deductions, state, 'schema-based')) {
+        if (mark.kind !== 'cell') continue;
+        marks.push({ cell: mark.cell, type: mark.type });
+      }
+    }
+    if (marks.length === 0) break;
+
+    const next: PuzzleState = { def: state.def, cells: state.cells.map((row) => [...row]) };
+    for (const mark of marks) {
+      next.cells[mark.cell.row][mark.cell.col] = mark.type === 'forceStar' ? 'star' : 'cross';
+    }
+    steps.push({ marks, before: state, after: next });
+    state = next;
   }
+
   return { state, steps };
 }
 
-/** Every drained hint agrees with the known solution and keeps the board legal. */
+/** Every drained mark agrees with the known solution and keeps the board legal. */
 function expectDrainSound(steps: DrainStep[]): void {
   expect(steps.length).toBeGreaterThan(0);
   const stars = solutionStarSet(STRIP_BOARD);
-  for (const { hint, before } of steps) {
-    const contradictions = hint.resultCells
-      .filter((cell) => (hintValueFor(hint, cell) === 'star') !== stars.has(`${cell.row},${cell.col}`))
+  for (const step of steps) {
+    const contradictions = step.marks
+      .filter((mark) => (mark.type === 'forceStar') !== stars.has(`${mark.cell.row},${mark.cell.col}`))
       .map(
-        (cell) =>
-          `simple-shapes said ${hintValueFor(hint, cell)} at (${cell.row},${cell.col}); the solution has ${
-            stars.has(`${cell.row},${cell.col}`) ? 'a star' : 'a cross'
+        (mark) =>
+          `G13 said ${mark.type} at (${mark.cell.row},${mark.cell.col}); the solution has ${
+            stars.has(`${mark.cell.row},${mark.cell.col}`) ? 'a star' : 'a cross'
           } there`,
       );
-    expect(contradictions, hint.explanation).toEqual([]);
-    expectQuotaRespected(before, hint);
+    expect(contradictions).toEqual([]);
     expect(
-      validateState(applyHint(before, hint)),
-      'state invalid after applying a simple-shapes hint',
+      validateState(step.after),
+      'state invalid after applying the G13 marks',
     ).toEqual([]);
   }
 }
@@ -995,8 +1019,8 @@ describe('Property 10: horizontal 1x4 regions force row crosses', () => {
     expect(new Set(strip.map((cell) => cell.row))).toEqual(new Set([4]));
   });
 
-  it('crosses the rest of the strip row', () => {
-    const { state, steps } = drainSimpleShapes();
+  it('crosses the rest of the strip row', async () => {
+    const { state, steps } = await drainSimpleShapes();
     expectDrainSound(steps);
     // Region 2 lives entirely in row 4, so row 4's two stars are region 2's two
     // stars; every other cell in that row is a cross.
@@ -1019,8 +1043,8 @@ describe('Property 11: vertical 4x1 regions force column crosses', () => {
     expect(new Set(strip.map((cell) => cell.col))).toEqual(new Set([5]));
   });
 
-  it('crosses the rest of the strip column', () => {
-    const { state, steps } = drainSimpleShapes();
+  it('crosses the rest of the strip column', async () => {
+    const { state, steps } = await drainSimpleShapes();
     expectDrainSound(steps);
     for (const row of [0, 1, 2, 3, 4, 9]) {
       expect(state.cells[row][5], `(${row},5) should be a cross`).toBe('cross');
@@ -1034,8 +1058,8 @@ describe('Property 11: vertical 4x1 regions force column crosses', () => {
 // ============================================================================
 
 describe('Property 12: Strip adjacency forces crosses', () => {
-  it('crosses the cells above and below a horizontal 1x4 strip', () => {
-    const { state, steps } = drainSimpleShapes();
+  it('crosses the cells above and below a horizontal 1x4 strip', async () => {
+    const { state, steps } = await drainSimpleShapes();
     expectDrainSound(steps);
     for (const row of [3, 5]) {
       for (let col = 3; col <= 6; col += 1) {
@@ -1044,8 +1068,8 @@ describe('Property 12: Strip adjacency forces crosses', () => {
     }
   });
 
-  it('crosses the cells left and right of a vertical 4x1 strip', () => {
-    const { state, steps } = drainSimpleShapes();
+  it('crosses the cells left and right of a vertical 4x1 strip', async () => {
+    const { state, steps } = await drainSimpleShapes();
     expectDrainSound(steps);
     for (const col of [4, 6]) {
       for (let row = 5; row <= 8; row += 1) {
@@ -1072,7 +1096,6 @@ describe('Property 19: All hints have required fields', () => {
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findSimpleShapesHint,
         ];
         
         for (const technique of techniques) {
@@ -1136,7 +1159,6 @@ describe('Property 20: All hints include highlights', () => {
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findSimpleShapesHint,
         ];
         
         for (const technique of techniques) {
@@ -1238,7 +1260,6 @@ describe('Property 21: Hints are sound', () => {
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findSimpleShapesHint,
         ];
         
         for (const technique of techniques) {
@@ -1299,9 +1320,9 @@ describe('Property 21: Hints are sound', () => {
 // construction (the fixture's solution completes it). A hint that contradicts
 // that solution is therefore unsound, full stop.
 //
-// Budget: 30 generated states x the 5 unflagged, non-search techniques the
-// registry holds today (trivial-marks, simple-shapes, band-block-deficit,
-// cross-empty-patterns, forced-placement). Measured here: 2 s for the body when
+// Budget: 30 generated states x the 4 unflagged, non-search techniques the
+// registry holds today (trivial-marks, band-block-deficit, cross-empty-patterns,
+// forced-placement). Measured here: 2 s for the body when
 // the file runs alone, 4.5 s when it shares the CPU with the rest of the suite.
 // The expensive half of the registry (21 techniques: counting, shape, pattern
 // and search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
@@ -1340,10 +1361,11 @@ function synchronousHint(technique: Technique, state: PuzzleState): Hint | null 
 describe('Property 21 (Extended): Hints are sound on states generated from a solution', () => {
   it('every fixture declares a real solution', () => {
     expect(BOARD_FIXTURES.length).toBeGreaterThanOrEqual(3);
-    // The cheap, non-search registry is five rows since exclusion became
-    // G7_exclusion (the ports also took locked-line, adjacent-row-col,
-    // undercounting, overcounting, pressured-exclusion and cross-pressure).
-    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(5);
+    // The cheap, non-search registry is four rows since exclusion became
+    // G7_exclusion and simple-shapes became G13_simpleShapes (the ports also took
+    // locked-line, adjacent-row-col, undercounting, overcounting,
+    // pressured-exclusion and cross-pressure).
+    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(4);
     for (const fixture of BOARD_FIXTURES) {
       expect(solutionIssues(fixture), fixture.name).toEqual([]);
       expect(validateState(solutionState(fixture)), fixture.name).toEqual([]);

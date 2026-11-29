@@ -31,14 +31,31 @@ const ISOMETRIES: Array<(r: number, c: number) => [number, number]> = [
 ];
 
 function normalize(cells: [number, number][]): { cells: [number, number][]; key: string } {
-  const minR = Math.min(...cells.map((c) => c[0]));
-  const minC = Math.min(...cells.map((c) => c[1]));
-  const shifted = cells.map(([r, c]) => [r - minR, c - minC] as [number, number]);
+  let minR = Number.POSITIVE_INFINITY;
+  let minC = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < cells.length; i += 1) {
+    if (cells[i][0] < minR) minR = cells[i][0];
+    if (cells[i][1] < minC) minC = cells[i][1];
+  }
+  const shifted: [number, number][] = new Array(cells.length);
+  for (let i = 0; i < cells.length; i += 1) {
+    shifted[i] = [cells[i][0] - minR, cells[i][1] - minC];
+  }
   shifted.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return {
-    cells: shifted,
-    key: shifted.map(([r, c]) => `${r},${c}`).join('|'),
-  };
+  let key = '';
+  for (let i = 0; i < shifted.length; i += 1) {
+    key += (i === 0 ? '' : '|') + shifted[i][0] + ',' + shifted[i][1];
+  }
+  return { cells: shifted, key };
+}
+
+/**
+ * Numeric cell id for the small coordinate range a shape ever occupies.
+ * Injective for -8 <= r,c < 56, which covers every shape and every outside
+ * neighbour this file looks at. Used only as a set/map key.
+ */
+function cellKey(r: number, c: number): number {
+  return (r + 8) * 64 + (c + 8);
 }
 
 function enumeratePlacements(cells: [number, number][], count: number): [number, number][][] {
@@ -57,43 +74,94 @@ function enumeratePlacements(cells: [number, number][], count: number): [number,
   return results;
 }
 
+/**
+ * Pattern for one normalized shape.
+ *
+ * Same enumeration and the same three rules as before. The sets are keyed by
+ * {@link cellKey} instead of `"r,c"` strings and the inner loops index instead
+ * of destructuring, because this runs once per catalog entry (299 for
+ * two-star puzzles) and the build is charged to the first hint that reaches the
+ * shape rule. Measured build of the two-star catalog (299 entries): 114 ms with
+ * string keys, 55-66 ms with these, same entries.
+ */
 function computePattern(cells: [number, number][], starsNeeded: number): PatternResult | null {
   const placements = enumeratePlacements(cells, starsNeeded);
   if (placements.length === 0) return null;
 
-  const cellSet = new Set(cells.map(([r, c]) => `${r},${c}`));
+  const cellSet = new Set<number>();
+  for (let i = 0; i < cells.length; i += 1) cellSet.add(cellKey(cells[i][0], cells[i][1]));
 
   // Forced stars: appear in every placement
-  const forcedStars = cells.filter(([r, c]) =>
-    placements.every((pl) => pl.some(([sr, sc]) => sr === r && sc === c)),
-  );
+  const forcedStars: [number, number][] = [];
+  for (let i = 0; i < cells.length; i += 1) {
+    const r = cells[i][0];
+    const c = cells[i][1];
+    let inEvery = true;
+    for (let p = 0; p < placements.length && inEvery; p += 1) {
+      const placement = placements[p];
+      let found = false;
+      for (let k = 0; k < placement.length; k += 1) {
+        if (placement[k][0] === r && placement[k][1] === c) {
+          found = true;
+          break;
+        }
+      }
+      inEvery = found;
+    }
+    if (inEvery) forcedStars.push([r, c]);
+  }
 
   // Forced outside crosses: cells not in shape that are adjacent to a star in every placement
-  const outsideCandidates = new Map<string, [number, number]>();
-  for (const pl of placements) {
-    for (const [sr, sc] of pl) {
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
+  const outsideCandidates = new Map<number, [number, number]>();
+  for (let p = 0; p < placements.length; p += 1) {
+    const placement = placements[p];
+    for (let k = 0; k < placement.length; k += 1) {
+      const sr = placement[k][0];
+      const sc = placement[k][1];
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
           if (dr === 0 && dc === 0) continue;
-          const key = `${sr + dr},${sc + dc}`;
-          if (!cellSet.has(key)) outsideCandidates.set(key, [sr + dr, sc + dc]);
+          const r = sr + dr;
+          const c = sc + dc;
+          const key = cellKey(r, c);
+          if (!cellSet.has(key) && !outsideCandidates.has(key)) outsideCandidates.set(key, [r, c]);
         }
       }
     }
   }
 
   const forcedCrosses: [number, number][] = [];
-  for (const [[r, c]] of [...outsideCandidates].map(([, v]) => [v] as [[number, number]])) {
-    const inAll = placements.every((pl) =>
-      pl.some(([sr, sc]) => Math.abs(sr - r) <= 1 && Math.abs(sc - c) <= 1),
-    );
+  for (const [r, c] of outsideCandidates.values()) {
+    let inAll = true;
+    for (let p = 0; p < placements.length && inAll; p += 1) {
+      const placement = placements[p];
+      let touches = false;
+      for (let k = 0; k < placement.length; k += 1) {
+        if (Math.abs(placement[k][0] - r) <= 1 && Math.abs(placement[k][1] - c) <= 1) {
+          touches = true;
+          break;
+        }
+      }
+      inAll = touches;
+    }
     if (inAll) forcedCrosses.push([r, c]);
   }
 
   // In-shape cells that never appear in any valid placement are also forced crosses
   // (e.g. the bottom-middle of a U-pentomino with 2 stars).
-  for (const [r, c] of cells) {
-    const everPlaced = placements.some((pl) => pl.some(([sr, sc]) => sr === r && sc === c));
+  for (let i = 0; i < cells.length; i += 1) {
+    const r = cells[i][0];
+    const c = cells[i][1];
+    let everPlaced = false;
+    for (let p = 0; p < placements.length && !everPlaced; p += 1) {
+      const placement = placements[p];
+      for (let k = 0; k < placement.length; k += 1) {
+        if (placement[k][0] === r && placement[k][1] === c) {
+          everPlaced = true;
+          break;
+        }
+      }
+    }
     if (!everPlaced) forcedCrosses.push([r, c]);
   }
 
@@ -129,17 +197,22 @@ function enumerateFreePolyominoes(maxSize: number): [number, number][][] {
   for (let size = 2; size <= maxSize; size++) {
     const next = new Map<string, [number, number][]>();
     for (const cells of current.values()) {
-      const cellSet = new Set(cells.map(([r, c]) => `${r},${c}`));
-      const candidates = new Set<string>();
-      for (const [r, c] of cells) {
-        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-          const k = `${r + dr},${c + dc}`;
-          if (!cellSet.has(k)) candidates.add(k);
+      const cellSet = new Set<number>();
+      for (let i = 0; i < cells.length; i += 1) cellSet.add(cellKey(cells[i][0], cells[i][1]));
+      const candidates = new Set<number>();
+      for (let i = 0; i < cells.length; i += 1) {
+        const r = cells[i][0];
+        const c = cells[i][1];
+        const neighbours: Array<[number, number]> = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        for (let n = 0; n < 4; n += 1) {
+          const key = cellKey(neighbours[n][0], neighbours[n][1]);
+          if (!cellSet.has(key)) candidates.add(key);
         }
       }
       for (const cand of candidates) {
-        const [rs, cs] = cand.split(',');
-        const newCells: [number, number][] = [...cells, [Number(rs), Number(cs)]];
+        const candRow = Math.floor(cand / 64) - 8;
+        const candCol = (cand % 64) - 8;
+        const newCells: [number, number][] = [...cells, [candRow, candCol]];
         const canon = canonicalKey(newCells);
         if (!next.has(canon)) next.set(canon, newCells);
       }
@@ -218,6 +291,21 @@ export function lookupPattern(
     forcedStars: entry.forcedStars.map(toAbsolute),
     forcedCrosses: entry.forcedCrosses.map(toAbsolute),
   };
+}
+
+/**
+ * Build the catalog up front instead of on the first lookup.
+ *
+ * The build is one-time and allocation-heavy (55 polyominoes x 8 isometries x a
+ * placement enumeration each): 55-66 ms on an idle machine, but 0.6-1.4 s when
+ * six test forks share the CPU and GC, and it was charged to whichever hint
+ * happened to reach the shape rule first. That hint then blew the plain-pass
+ * budget before any schema had run, so the pass returned nothing and the caller
+ * ran a second full pass. Called from `initSchemas()`, which every entry point
+ * already goes through, so the cost is startup work rather than hint latency.
+ */
+export function prewarmShapeCatalog(starsPerUnit = 2): void {
+  getOrBuildCatalog(starsPerUnit);
 }
 
 /** Exposed for tests / debugging. */

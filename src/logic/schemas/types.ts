@@ -91,7 +91,12 @@ export type ExplanationStepKind =
   | 'twoOfThreeInUnit'
   | 'oneOfTwoInUnit'
   | 'squeezeInUnit'
-  | 'setDifferential';
+  | 'setDifferential'
+  | 'lockedFootprint'
+  | 'branchCase'
+  | 'squareCountingBand'
+  | 'smallShape'
+  | 'compositeShape';
 
 /**
  * Explanation step

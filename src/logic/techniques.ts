@@ -6,19 +6,14 @@ import { analyzeDeductionsWithContext } from './mainSolver';
 import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
 import { findTrivialMarksResult } from './techniques/trivialMarks';
-import { findSquareCountingResult } from './techniques/squareCounting';
 import { findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
 import { findSharedRowColumnResult } from './techniques/sharedRowColumn';
 import { findAdjacentExclusionResult } from './techniques/adjacentExclusion';
 import { findBandBlockDeficitResult } from './techniques/bandBlockDeficit';
 import { findForcedPlacementResult } from './techniques/forcedPlacement';
 import { findLineCaseSplitResult } from './techniques/lineCaseSplit';
-import { findSimpleShapesResult } from './techniques/simpleShapes';
 import { findPartialUndercountingResult } from './techniques/partialUndercounting';
-import { findLockedOutsideFootprintResult } from './techniques/lockedOutsideFootprint';
 import { findFinnedCountsResult } from './techniques/finnedCounts';
-import { findCompositeShapesResult } from './techniques/compositeShapes';
-import { findByAThreadResult } from './techniques/byAThread';
 import { findAtSeaResult } from './techniques/atSea';
 import { findByAThreadAtSeaResult } from './techniques/byAThreadAtSea';
 import { findKissingLsResult } from './techniques/kissingLs';
@@ -57,9 +52,9 @@ export interface Technique {
  * Ordering principles:
  *   1. Basics (trivial, cheap, always applicable) first.
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
- *   3. Counting techniques (locked-outside-footprint→composite-shapes) in middle.
+ *   3. Counting techniques (partial-undercounting→finned-counts) in middle.
  *   4. Shape/pattern idiosyncrasies after counting.
- *   5. Expensive search techniques (entanglement, by-a-thread) last.
+ *   5. Expensive search techniques (entanglement, by-a-thread-at-sea) last.
  *
  * entanglement was previously at position 9, before the exclusion family. That was wrong:
  * the exclusion-family rules are O(n²) and must-fire first; entanglement is O(n³+) and
@@ -67,15 +62,11 @@ export interface Technique {
  */
 export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
+  //    simple-shapes is G13_simpleShapes; see src/logic/schemas/schemas/.
   {
     id: 'trivial-marks',
     name: techniqueNameById['trivial-marks'],
     findResult: findTrivialMarksResult,
-  },
-  {
-    id: 'simple-shapes',
-    name: techniqueNameById['simple-shapes'],
-    findResult: findSimpleShapesResult,
   },
   // ── Exclusion family ────────────────────────────────────────────────────────
   //    exclusion itself is G7_exclusion; see src/logic/schemas/schemas/.
@@ -124,20 +115,9 @@ export const techniquesInOrder: Technique[] = [
     expensive: true,
     findResult: findForcingChainsResult,
   },
-  // ── Counting (ordered by win rate from benchmark; undercounting and
-  //    overcounting are G5/G6 schemas now) ──────────────────────────────────
-  {
-    id: 'locked-outside-footprint',
-    name: techniqueNameById['locked-outside-footprint'],
-    expensive: true,
-    findResult: findLockedOutsideFootprintResult,
-  },
-  {
-    id: 'square-counting',
-    name: techniqueNameById['square-counting'],
-    expensive: true,
-    findResult: findSquareCountingResult,
-  },
+  // ── Counting (ordered by win rate from benchmark; locked-outside-footprint,
+  //    square-counting, undercounting and overcounting are G15/G12/G5/G6
+  //    schemas now) ──────────────────────────────────────────────────────────
   {
     id: 'partial-undercounting',
     name: techniqueNameById['partial-undercounting'],
@@ -151,12 +131,7 @@ export const techniquesInOrder: Technique[] = [
     expensive: true,
     findResult: findFinnedCountsResult,
   },
-  {
-    id: 'composite-shapes',
-    name: techniqueNameById['composite-shapes'],
-    expensive: true,
-    findResult: findCompositeShapesResult,
-  },
+  //    composite-shapes is G14_compositeShapes, a tier-3 schema now.
   // ── Shape / pattern idiosyncrasies ──────────────────────────────────────────
   {
     id: 'at-sea',
@@ -214,12 +189,7 @@ export const techniquesInOrder: Technique[] = [
     findResult: findEntanglementResult,
   },
   // ── Uniqueness (most expensive — backtracking solvers) ──────────────────────
-  {
-    id: 'by-a-thread',
-    name: techniqueNameById['by-a-thread'],
-    expensive: true,
-    findResult: findByAThreadResult,
-  },
+  //    by-a-thread is G16_byAThread, a branch schema now.
   {
     id: 'by-a-thread-at-sea',
     name: techniqueNameById['by-a-thread-at-sea'],

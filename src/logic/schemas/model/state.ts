@@ -2,14 +2,65 @@
  * Board state construction and conversion
  */
 
-import type { PuzzleState } from '../../../types/puzzle';
+import type { PuzzleDef, PuzzleState } from '../../../types/puzzle';
 import type { BoardState, Region, RowGroup, ColumnGroup, Block2x2, CellId } from './types';
 import { CellState, toSchemaCellState, coordToCellId } from './types';
 
 /**
- * Convert from PuzzleState to BoardState
+ * Positions whose BoardState is kept alive, newest last. A hint attempt asks
+ * for the same position two or three times (best application, narrative,
+ * collection pass), and every BoardState-derived cache in `helpers/`
+ * (`rowBandsCache`, `colBandsCache`, `allBandsCache`, `regionBandQuotaCache`,
+ * `regionByCellCache`, ...) is a `WeakMap` keyed on the BoardState object. A
+ * fresh object per call meant those caches were rebuilt per call: the band
+ * lists (200 bands with their cell arrays) and, worse, the region x band quota
+ * results (a backtracking search each, 200 of them on a 10x10).
+ *
+ * Keyed by `PuzzleDef` identity first, then by the cell signature, so a moved
+ * hint or a different puzzle can never read another board's entry. Nothing
+ * mutates a BoardState (schemas read `ctx.state`), which is what makes sharing
+ * one safe.
+ */
+const boardStateCache = new WeakMap<PuzzleDef, Map<string, BoardState>>();
+const MAX_CACHED_POSITIONS = 8;
+
+function cellSignature(cells: PuzzleState['cells']): string {
+  let out = '';
+  for (const row of cells) {
+    for (const cell of row) out += cell === 'star' ? 'S' : cell === 'cross' ? 'X' : '.';
+  }
+  return out;
+}
+
+/**
+ * Convert from PuzzleState to BoardState.
+ *
+ * Returns the cached BoardState for this position when there is one; see
+ * {@link boardStateCache} for why. The same object must therefore be treated as
+ * read-only by every caller.
  */
 export function puzzleStateToBoardState(state: PuzzleState): BoardState {
+  const { def, cells } = state;
+  const signature = cellSignature(cells);
+
+  let perPuzzle = boardStateCache.get(def);
+  if (!perPuzzle) {
+    perPuzzle = new Map<string, BoardState>();
+    boardStateCache.set(def, perPuzzle);
+  }
+  const cached = perPuzzle.get(signature);
+  if (cached) return cached;
+
+  const board = buildBoardState(state);
+  perPuzzle.set(signature, board);
+  if (perPuzzle.size > MAX_CACHED_POSITIONS) {
+    const oldest = perPuzzle.keys().next().value;
+    if (oldest !== undefined) perPuzzle.delete(oldest);
+  }
+  return board;
+}
+
+function buildBoardState(state: PuzzleState): BoardState {
   const { def, cells } = state;
   const size = def.size;
   const starsPerLine = def.starsPerUnit;

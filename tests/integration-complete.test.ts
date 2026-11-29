@@ -63,7 +63,6 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // region constraints), so forced-placement is returned instead.
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
@@ -102,12 +101,14 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // Verify that earlier techniques appear before later ones
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
     ];
     
+    // The counting rules that used to sit here are schemas now (square-counting
+    // is G12, composite-shapes G14), so finned-counts is the last registry row
+    // of that family.
     const countingTechniques: TechniqueId[] = [
       'finned-counts',
-      'composite-shapes',
+      'partial-undercounting',
     ];
     
     // If we see any counting technique, we should have seen basic techniques first
@@ -240,7 +241,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
     // Should use basic techniques
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
     ];
     
     const usedBasicTechniques = techniquesUsed.filter(t => basicTechniques.includes(t));
@@ -284,7 +284,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
       const firstTechnique = techniquesUsed[0];
       const basicTechniques: TechniqueId[] = [
         'trivial-marks',
-        'simple-shapes',
         'adjacent-exclusion',
         'band-block-deficit',
         'shared-row-column',

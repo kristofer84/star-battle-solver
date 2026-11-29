@@ -19,17 +19,18 @@ describe('Technique Ordering', () => {
     // No duplicates, and nothing silently missing from the name table.
     expect(new Set(ids).size).toBe(ids.length);
 
-    // Basics first: the cheapest always-applicable rules lead.
+    // Basics first: the cheapest always-applicable rules lead. `simple-shapes`
+    // is G13_simpleShapes since port 13 of specs/schema-engine.md.
     expect(ids[0]).toBe('trivial-marks');
-    expect(ids[1]).toBe('simple-shapes');
+    expect(ids[1]).toBe('adjacent-exclusion');
 
     // O(n^2) exclusion-family rules come before the counting rules. `exclusion`
     // itself is G7_exclusion since port 7 of specs/schema-engine.md.
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('adjacent-exclusion')).toBeLessThan(index('locked-outside-footprint'));
+    expect(index('adjacent-exclusion')).toBeLessThan(index('partial-undercounting'));
 
     // Search-shaped techniques come last, after the cheap pattern rules.
-    for (const id of ['by-a-thread', 'by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
+    for (const id of ['by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
       expect(index(id)).toBeGreaterThan(index('schema-based'));
     }
 
@@ -71,9 +72,9 @@ describe('Technique Ordering', () => {
 
   it('returns the first hint of any kind, without holding a cross back for a star', async () => {
     // Regression for review P1-5. On this state the first registry row
-    // (trivial-marks) yields five crosses while the next row (simple-shapes)
-    // yields a star at R10C10. The old star hoist returned the star, a kind
-    // preference the documented ordering does not have.
+    // (trivial-marks) yields five crosses while a later row yields a star at
+    // R10C10. The old star hoist returned the star, a kind preference the
+    // documented ordering does not have.
     const def = createEmptyPuzzleDef();
     def.regions = TEST_REGIONS;
     const state = createEmptyPuzzleState(def);
@@ -95,18 +96,19 @@ describe('Technique Ordering', () => {
   });
 
   it('should have all technique IDs mapped to names', () => {
+    // `square-counting` is still in the union (HintPanel.vue's formatBlock
+    // compares against it) but is no longer a registry row: G12_squareCounting
+    // is the rule now.
     const allTechniqueIds: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
+      'square-counting',
       'adjacent-exclusion',
       'band-block-deficit',
       'shared-row-column',
       'cross-empty-patterns',
       'forced-placement',
       'line-case-split',
-      'square-counting',
       'finned-counts',
-      'composite-shapes',
       'at-sea',
       'kissing-ls',
       'the-m',
@@ -116,7 +118,6 @@ describe('Technique Ordering', () => {
       'schema-based',
       'entanglement-patterns',
       'entanglement',
-      'by-a-thread',
       'by-a-thread-at-sea',
     ];
 
@@ -131,11 +132,14 @@ describe('Technique Ordering', () => {
     // 37 registry rows minus saturation, which duplicated trivial-marks, minus
     // locked-line, adjacent-row-col, undercounting, overcounting and
     // partial-overcounting: G3–G6 are schemas now, minus pressured-exclusion and
-    // cross-pressure, which are G8 and G9, minus exclusion, which is G7, and
-    // minus squeeze and set-differentials, which are G10 and G11.
-    expect(techniquesInOrder).toHaveLength(26);
+    // cross-pressure, which are G8 and G9, minus exclusion, which is G7, minus
+    // squeeze and set-differentials, which are G10 and G11, and minus
+    // locked-outside-footprint and by-a-thread, which are G15 and G16, and minus
+    // square-counting, simple-shapes and composite-shapes, which are G12, G13
+    // and G14.
+    expect(techniquesInOrder).toHaveLength(21);
     // finned-counts is the one registered body that still returns null.
-    expect(liveTechniques).toHaveLength(25);
+    expect(liveTechniques).toHaveLength(20);
   });
 
   it('should have unique technique IDs', () => {
@@ -169,7 +173,6 @@ describe('Technique Ordering', () => {
     // outrank an earlier cross (see the hoist regression below).
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',

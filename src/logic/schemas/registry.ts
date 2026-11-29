@@ -7,9 +7,15 @@ import { isBranchSchema } from './types';
 
 /**
  * Schema registry
+ *
+ * The sorted arrays are cached, not rebuilt per call. `register()` is the only
+ * mutation point, so the cache is invalidated there. Before this, every
+ * `getAllSchemas()` copied the array and `getBranchSchemas()` copied plus
+ * filtered it, on every schema pass.
  */
 class SchemaRegistry {
   private schemas: Schema[] = [];
+  private branchSchemas: BranchSchema[] | null = null;
 
   /**
    * Register a schema
@@ -18,21 +24,25 @@ class SchemaRegistry {
     this.schemas.push(schema);
     // Tier first (guide section), then priority (lower number = higher priority).
     this.schemas.sort((a, b) => (a.tier - b.tier) || (a.priority - b.priority));
+    this.branchSchemas = null;
   }
 
   /**
    * Get all schemas in priority order
    */
-  getAllSchemas(): Schema[] {
-    return [...this.schemas];
+  getAllSchemas(): readonly Schema[] {
+    return this.schemas;
   }
 
   /**
    * Get the branch-capable schemas, in the same tier-then-priority order as
    * getAllSchemas().
    */
-  getBranchSchemas(): BranchSchema[] {
-    return this.schemas.filter(isBranchSchema);
+  getBranchSchemas(): readonly BranchSchema[] {
+    if (!this.branchSchemas) {
+      this.branchSchemas = this.schemas.filter(isBranchSchema);
+    }
+    return this.branchSchemas;
   }
 
   /**
@@ -56,14 +66,14 @@ export function registerSchema(schema: Schema): void {
 /**
  * Get all schemas in priority order
  */
-export function getAllSchemas(): Schema[] {
+export function getAllSchemas(): readonly Schema[] {
   return registry.getAllSchemas();
 }
 
 /**
  * Get the branch-capable schemas, in tier-then-priority order.
  */
-export function getBranchSchemas(): BranchSchema[] {
+export function getBranchSchemas(): readonly BranchSchema[] {
   return registry.getBranchSchemas();
 }
 

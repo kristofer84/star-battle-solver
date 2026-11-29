@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { G12Schema } from '../src/logic/schemas/schemas/G12_squareCounting';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { createEmptyPuzzleState } from '../src/types/puzzle';
+import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
+import type { SchemaApplication } from '../src/logic/schemas/types';
+import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
+
+const ctxOf = (state: PuzzleState) => ({ state: puzzleStateToBoardState(state), puzzleState: state });
+
+/** One region per row, so a band's argument is about rows, not regions. */
+function rowRegions(size: number): number[][] {
+  return Array.from({ length: size }, (_, row) => new Array<number>(size).fill(row));
+}
+
+const ROW_DEF: PuzzleDef = { size: 10, starsPerUnit: 2, regions: rowRegions(10) };
+
+/**
+ * Rows 0 and 1 hold one star each and nothing else outside columns 0-2, so the
+ * band needs two more stars. Rows 3-9 of those two rows are crosses, which
+ * leaves the 2×2 windows at positions 0, 1 and 2 as the only places a star can
+ * stand: 0 and 1 overlap, 1 and 2 overlap, so the only packing of two windows is
+ * {0, 2}.
+ */
+function tightBand(extraCross: boolean): PuzzleState {
+  const state = createEmptyPuzzleState(ROW_DEF);
+  state.cells[0][4] = 'star';
+  state.cells[1][7] = 'star';
+
+  for (let col = 3; col < 10; col += 1) {
+    if (col !== 4) state.cells[0][col] = 'cross';
+    if (col !== 7) state.cells[1][col] = 'cross';
+  }
+  // Window 2 keeps two placeable cells (A3, B3) or one (B3 only).
+  if (extraCross) state.cells[0][2] = 'cross';
+
+  return state;
+}
+
+function bandApp(
+  apps: SchemaApplication[],
+  bandCase: 'stars' | 'blocks',
+): SchemaApplication | undefined {
+  return apps.find(
+    (app) =>
+      app.params.case === bandCase
+      && app.params.unitKind === 'row'
+      && app.params.units?.[0] === 0
+      && app.params.units?.[1] === 1,
+  );
+}
+
+describe('G12_squareCounting', () => {
+  it('states the repeated window set as an exclusive set over each window', async () => {
+    const state = tightBand(false);
+    const apps = await G12Schema.apply(ctxOf(state));
+
+    // Two packings survive, and both use windows 0 and 2.
+    const blocks = bandApp(apps, 'blocks');
+    expect(blocks).toBeDefined();
+    expect(blocks!.params.arrangements).toBe(2);
+    expect(blocks!.params.blocks).toEqual([0, 2]);
+    expect(blocks!.deductions).toEqual([
+      { kind: 'exclusive-set', cells: [0, 1, 10, 11], starsRequired: 1 },
+      { kind: 'exclusive-set', cells: [2, 3, 12, 13], starsRequired: 1 },
+    ]);
+
+    // No single cell is in both packings, so nothing is a star.
+    expect(bandApp(apps, 'stars')).toBeUndefined();
+
+    expect(renderExplanation(blocks!.explanation, ctxOf(state))).toEqual([
+      'Rows 1–2 need 2 more stars, and every packing of them uses the same 2 non-overlapping 2×2 windows, at A1 to B2; A3 to B4, so each of those windows holds exactly one star.',
+    ]);
+
+    const narrative = buildSchemaNarrative(blocks!, state);
+    expect(narrative.baseHighlights?.rows).toEqual([0, 1]);
+    expect(narrative.baseHighlights?.cells).toEqual([
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+      { row: 1, col: 0 },
+      { row: 1, col: 1 },
+      { row: 0, col: 2 },
+      { row: 0, col: 3 },
+      { row: 1, col: 2 },
+      { row: 1, col: 3 },
+    ]);
+  });
+
+  it('stars the cells every packing uses', async () => {
+    const state = tightBand(true);
+    const apps = await G12Schema.apply(ctxOf(state));
+
+    // With A3 crossed, window 2 keeps one cell (B3), so exactly one packing
+    // survives: A1 and B3.
+    const stars = bandApp(apps, 'stars');
+    expect(stars).toBeDefined();
+    expect(stars!.params.arrangements).toBe(1);
+    expect(stars!.params.forced).toEqual([0, 12]);
+    expect(stars!.deductions).toEqual([
+      { cell: 0, type: 'forceStar' },
+      { cell: 12, type: 'forceStar' },
+    ]);
+
+    expect(renderExplanation(stars!.explanation, ctxOf(state))).toEqual([
+      'Rows 1–2 need 2 more stars, and every packing of them into non-overlapping 2×2 windows puts a star in A1 and B3, so those cells are stars.',
+    ]);
+  });
+
+  it('does not fire on an empty board', async () => {
+    const state = createEmptyPuzzleState(ROW_DEF);
+    expect(await G12Schema.apply(ctxOf(state))).toEqual([]);
+  });
+
+  it('is registered at tier 2, after G11', () => {
+    initSchemas();
+    const schema = getSchema('G12_squareCounting');
+    expect(schema).toBeDefined();
+    expect(schema!.tier).toBe(2);
+    expect(schema!.priority).toBe(14);
+
+    const ids = getAllSchemas().map((registered) => registered.id);
+    expect(ids.indexOf('G12_squareCounting')).toBeGreaterThan(ids.indexOf('G11_setDifferentials'));
+  });
+});

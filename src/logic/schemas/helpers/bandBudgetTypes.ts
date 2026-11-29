@@ -8,10 +8,17 @@ import type { ColumnBand, Region, RowBand } from '../model/types';
 export const MAX_CANDIDATES_FOR_QUOTA = 16;
 
 /**
- * Maximum time budget (in milliseconds) for schema processing to prevent UI freezing.
- * Used in band budget schemas to limit processing time.
+ * Maximum time budget (in milliseconds) for one band-budget schema application.
+ *
+ * A wall-clock cap makes the schema list it stops producing depend on machine
+ * speed, so it must sit far above the real cost or a loaded machine reads a
+ * different board than a quiet one. Measured on the example board, the four band
+ * budget schemas take 17-47 ms each on an idle machine and 68-190 ms under a
+ * 12-fork test run, so 100 ms was binding and truncating there. 400 ms leaves
+ * that margin while still bounding one schema against the technique's own
+ * deadline (`SCHEMA_ATTEMPT_BUDGET_MS` in `techniques/schemaBased.ts`).
  */
-export const MAX_TIME_MS = 100;
+export const MAX_TIME_MS = 400;
 
 /**
  * Maximum number of expensive quota calls allowed per schema application.

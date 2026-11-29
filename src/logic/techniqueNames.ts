@@ -8,7 +8,6 @@ import type { TechniqueId } from '../types/hints';
  */
 export const techniqueNameById: Record<TechniqueId, string> = {
   'trivial-marks': 'Trivial Marks',
-  'simple-shapes': 'Simple Shapes',
   'adjacent-exclusion': 'Adjacent Exclusion',
   'band-block-deficit': 'Band Block Deficit',
   'shared-row-column': 'Shared Row/Column',
@@ -17,11 +16,9 @@ export const techniqueNameById: Record<TechniqueId, string> = {
   'line-case-split': 'Line Case-Split',
   'region-candidates': 'Region Candidates',
   'forcing-chains': 'Forcing Chains',
-  'locked-outside-footprint': 'Locked Outside Footprint',
   'square-counting': 'Square Counting',
   'partial-undercounting': 'Partial Undercounting',
   'finned-counts': 'Finned Counts',
-  'composite-shapes': 'Composite Shapes',
   'at-sea': 'At Sea',
   'kissing-ls': 'Kissing Ls',
   'the-m': 'The M',
@@ -31,6 +28,5 @@ export const techniqueNameById: Record<TechniqueId, string> = {
   'schema-based': 'Schema-Based Logic',
   'entanglement-patterns': 'Entanglement Patterns',
   'entanglement': 'Entanglement',
-  'by-a-thread': 'By a Thread',
   'by-a-thread-at-sea': 'By a Thread at Sea',
 };

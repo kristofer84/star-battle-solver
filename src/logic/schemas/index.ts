@@ -37,6 +37,11 @@ export * from './schemas/G8_pressuredExclusion';
 export * from './schemas/G9_crossPressure';
 export * from './schemas/G10_squeeze';
 export * from './schemas/G11_setDifferentials';
+export * from './schemas/G12_squareCounting';
+export * from './schemas/G13_simpleShapes';
+export * from './schemas/G14_compositeShapes';
+export * from './schemas/G15_lockedOutsideFootprint';
+export * from './schemas/G16_byAThread';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -71,76 +76,63 @@ import { G8Schema } from './schemas/G8_pressuredExclusion';
 import { G9Schema } from './schemas/G9_crossPressure';
 import { G10Schema } from './schemas/G10_squeeze';
 import { G11Schema } from './schemas/G11_setDifferentials';
+import { G12Schema } from './schemas/G12_squareCounting';
+import { G13Schema } from './schemas/G13_simpleShapes';
+import { G14Schema } from './schemas/G14_compositeShapes';
+import { G15Schema } from './schemas/G15_lockedOutsideFootprint';
+import { G16Schema } from './schemas/G16_byAThread';
+import { prewarmShapeCatalog } from '../techniques/shapePatternCatalog';
 
 
 let initialized = false;
 
 export function initSchemas() {
-    if (initialized) return;
-    initialized = true;
+  if (initialized) return;
+  initialized = true;
 
-    const start = performance.now();
-    // Register all schemas in priority order
-    registerSchema(E1Schema);
-    console.log('[DEBUG] E1Schema registered', performance.now() - start)
-    registerSchema(E2Schema);
-    console.log('[DEBUG] E2Schema registered', performance.now() - start)
-    registerSchema(A1Schema);
-    console.log('[DEBUG] A1Schema registered', performance.now() - start)
-    registerSchema(A2Schema);
-    console.log('[DEBUG] A2Schema registered', performance.now() - start)
-    registerSchema(A3Schema);
-    console.log('[DEBUG] A3Schema registered', performance.now() - start)
-    registerSchema(A4Schema);
-    console.log('[DEBUG] A4Schema registered', performance.now() - start)
-    registerSchema(B1Schema);
-    console.log('[DEBUG] B1Schema registered', performance.now() - start)
-    registerSchema(B2Schema);
-    console.log('[DEBUG] B2Schema registered', performance.now() - start)
-    registerSchema(B3Schema);
-    console.log('[DEBUG] B3Schema registered', performance.now() - start)
-    registerSchema(B4Schema);
-    console.log('[DEBUG] B4Schema registered', performance.now() - start)
-    registerSchema(C1Schema);
-    console.log('[DEBUG] C1Schema registered', performance.now() - start)
-    registerSchema(D3RegionBandSqueezeSchema);
-    console.log('[DEBUG] D3RegionBandSqueezeSchema registered', performance.now() - start)
-    registerSchema(C2Schema);
-    console.log('[DEBUG] C2Schema registered', performance.now() - start)
-    registerSchema(C3Schema);
-    console.log('[DEBUG] C3Schema registered', performance.now() - start)
-    registerSchema(C3RegionLocalCagesSchema);
-    console.log('[DEBUG] C3RegionLocalCagesSchema registered', performance.now() - start)
-    registerSchema(C4Schema);
-    console.log('[DEBUG] C4Schema registered', performance.now() - start)
-    registerSchema(D1Schema);
-    console.log('[DEBUG] D1Schema registered', performance.now() - start)
-    registerSchema(D2Schema);
-    console.log('[DEBUG] D2Schema registered', performance.now() - start)
-    registerSchema(F1Schema);
-    console.log('[DEBUG] F1Schema registered', performance.now() - start)
-    registerSchema(F2Schema);
-    console.log('[DEBUG] F2Schema registered', performance.now() - start)
-    registerSchema(G1Schema);
-    console.log('[DEBUG] G1Schema registered', performance.now() - start)
-    registerSchema(G2Schema);
-    console.log('[DEBUG] G2Schema registered', performance.now() - start)
-    registerSchema(G3Schema);
-    console.log('[DEBUG] G3Schema registered', performance.now() - start)
-    registerSchema(G4Schema);
-    console.log('[DEBUG] G4Schema registered', performance.now() - start)
-    registerSchema(G5Schema);
-    console.log('[DEBUG] G5Schema registered', performance.now() - start)
-    registerSchema(G6Schema);
-    console.log('[DEBUG] G6Schema registered', performance.now() - start)
-    registerSchema(G7Schema);
-    console.log('[DEBUG] G7Schema registered', performance.now() - start)
-    registerSchema(G8Schema);
-    console.log('[DEBUG] G8Schema registered', performance.now() - start)
-    registerSchema(G9Schema);
-    console.log('[DEBUG] G9Schema registered', performance.now() - start)
-    registerSchema(G10Schema);
-    console.log('[DEBUG] G10Schema registered', performance.now() - start)
-    registerSchema(G11Schema);
-    console.log('[DEBUG] G11Schema registered', performance.now() - start)
+  // Registration order does not matter: the registry sorts by (tier, priority).
+  for (const schema of [
+    E1Schema,
+    E2Schema,
+    A1Schema,
+    A2Schema,
+    A3Schema,
+    A4Schema,
+    B1Schema,
+    B2Schema,
+    B3Schema,
+    B4Schema,
+    C1Schema,
+    D3RegionBandSqueezeSchema,
+    C2Schema,
+    C3Schema,
+    C3RegionLocalCagesSchema,
+    C4Schema,
+    D1Schema,
+    D2Schema,
+    F1Schema,
+    F2Schema,
+    G1Schema,
+    G2Schema,
+    G3Schema,
+    G4Schema,
+    G5Schema,
+    G6Schema,
+    G7Schema,
+    G8Schema,
+    G9Schema,
+    G10Schema,
+    G11Schema,
+    G12Schema,
+    G13Schema,
+    G14Schema,
+    G15Schema,
+    G16Schema,
+  ]) {
+    registerSchema(schema);
+  }
+
+  // One-time shape-pattern catalog, moved off the first hint that reaches the
+  // shape rule. See `prewarmShapeCatalog`.
+  prewarmShapeCatalog();
 }

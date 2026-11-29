@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import { findLShapes } from '../../src/logic/helpers';
-import { findSimpleShapesHint } from '../../src/logic/techniques/simpleShapes';
+import { G13Schema } from '../../src/logic/schemas/schemas/G13_simpleShapes';
+import { puzzleStateToBoardState } from '../../src/logic/schemas/model/state';
+import { toCanonicalDeductions } from '../../src/logic/schemas/deductionBridge';
 import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
@@ -10,9 +12,11 @@ import { expectQuotaRespected } from '../helpers/techniqueAssertions';
  * and the solver must star (6,5), never the cells that sit next to the corner.
  * The corner (4,5) is adjacent to (5,5), so those two cannot both hold stars;
  * with one star per arm, (4,6) and (6,5) are forced.
- * Bug history: three throwaway scripts (debugLShapeLogic, debugRegion7LShape
- * and findLShapeStars, all removed in the test-cleanup pass) explored why the
- * L-shape stars in region 7 were "missed" by simple-shapes.
+ *
+ * The rule lives in `G13_simpleShapes` since port 13 of specs/schema-engine.md:
+ * (6,5) is a cell of every placement of the region's two non-adjacent stars, so
+ * the enumeration names it without a dedicated L-shape branch. The old
+ * `techniques/simpleShapes.ts` had one, and needed it.
  */
 
 const EXAMPLE_REGIONS = [
@@ -28,9 +32,11 @@ const EXAMPLE_REGIONS = [
   [6, 6, 6, 5, 5, 5, 5, 8, 9, 9],
 ];
 
+const EXAMPLE_DEF = { size: 10, starsPerUnit: 2, regions: EXAMPLE_REGIONS };
+
 describe('region 7 L-shape of the example board', () => {
   it('is detected as an L with corner (4,5) and one horizontal arm cell', () => {
-    const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions: EXAMPLE_REGIONS });
+    const state = createEmptyPuzzleState(EXAMPLE_DEF);
     const lShapes = findLShapes(state);
     const region7 = lShapes.find((shape) => shape.regionId === 7);
 
@@ -41,19 +47,32 @@ describe('region 7 L-shape of the example board', () => {
     expect(region7.arms.vertical).toEqual([{ row: 5, col: 5 }, { row: 6, col: 5 }]);
   });
 
-  it('stars the far vertical cell (6,5) and not the corner pair', () => {
-    const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions: EXAMPLE_REGIONS });
-    const hint = findSimpleShapesHint(state);
+  it('stars the far vertical cell (6,5) and not the corner pair', async () => {
+    const state = createEmptyPuzzleState(EXAMPLE_DEF);
+    const apps = await G13Schema.apply({
+      state: puzzleStateToBoardState(state),
+      puzzleState: state,
+    });
 
-    expect(hint).not.toBeNull();
-    if (!hint) return;
-    expect(hint.kind).toBe('place-star');
-    expectQuotaRespected(state, hint);
+    const app = apps.find((application) => application.params.regionId === 7);
+    expect(app).toBeDefined();
+    if (!app) return;
 
-    const cells = hint.resultCells.map((cell) => `${cell.row},${cell.col}`);
-    // (6,5) is forced once (4,5) and (5,5) are seen as an adjacent pair.
-    expect(cells).toContain('6,5');
-    expect(cells).not.toContain('5,5');
-    expect(cells).not.toContain('4,5');
+    const marks = toCanonicalDeductions(app.deductions, state, 'schema-based');
+    const stars = marks.flatMap((mark) =>
+      mark.kind === 'cell' && mark.type === 'forceStar' ? [`${mark.cell.row},${mark.cell.col}`] : [],
+    );
+    expect(stars).toContain('6,5');
+    expect(stars).not.toContain('5,5');
+    expect(stars).not.toContain('4,5');
+
+    // The application keeps every region inside its quota.
+    expectQuotaRespected(state, {
+      kind: 'place-star',
+      resultCells: stars.map((key) => {
+        const [row, col] = key.split(',').map(Number);
+        return { row, col };
+      }),
+    });
   });
 });

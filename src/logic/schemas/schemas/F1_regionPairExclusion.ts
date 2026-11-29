@@ -8,9 +8,9 @@
  */
 
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
-import type { Region, RowBand, ColumnBand } from '../model/types';
-import { enumerateBands } from '../helpers/bandHelpers';
-import { getCellsOfRegionInBand, getRegionBandQuota } from '../helpers/bandHelpers';
+import type { CellId, Region, RowBand, ColumnBand } from '../model/types';
+import { CellState } from '../model/types';
+import { computeRemainingStarsInBand, enumerateBands, getRegionBandQuota } from '../helpers/bandHelpers';
 import { isStarCandidate } from '../helpers/cellHelpers';
 
 /**
@@ -59,6 +59,53 @@ export const F1Schema: Schema = {
     const { state } = ctx;
 
     const regions = state.regions;
+    const zones = enumerateBands(state);
+
+    // Per (zone, region) bookkeeping, computed once instead of once per
+    // (pair, zone). The pair loop is 45 pairs x 110 zones, so the old shape
+    // rebuilt the same candidate lists 9900 times (each with a fresh
+    // `new Set(rows)`) and walked every region's cells for the bounds below.
+    // The lists, the zone order and the pair order are unchanged, so the
+    // applications come out in the same order.
+    interface ZoneRegionInfo {
+      /** Unknown cells of the region inside the zone. */
+      cells: CellId[];
+      /** Stars of the region already placed inside the zone. */
+      starsIn: number;
+      /** Unknown cells of the region outside the zone. */
+      unknownOutside: number;
+      /** Stars the region still has to place. */
+      remaining: number;
+    }
+
+    const infoByZone: Array<Map<number, ZoneRegionInfo>> = zones.map((zone) => {
+      const rowSet = zone.type === 'rowBand' ? new Set(zone.rows) : null;
+      const colSet = zone.type === 'colBand' ? new Set(zone.cols) : null;
+      const inside = (cellId: CellId): boolean =>
+        rowSet ? rowSet.has(Math.floor(cellId / state.size)) : colSet!.has(cellId % state.size);
+
+      const byRegion = new Map<number, ZoneRegionInfo>();
+      for (const region of regions) {
+        const info: ZoneRegionInfo = { cells: [], starsIn: 0, unknownOutside: 0, remaining: 0 };
+        for (const cellId of region.cells) {
+          const cellState = state.cellStates[cellId];
+          const inZone = inside(cellId);
+          if (cellState === CellState.Star) {
+            if (inZone) info.starsIn += 1;
+            info.remaining -= 1;
+          } else if (cellState === CellState.Unknown) {
+            if (inZone) info.cells.push(cellId);
+            else info.unknownOutside += 1;
+          }
+        }
+        info.remaining += region.starsRequired;
+        byRegion.set(region.id, info);
+      }
+      return byRegion;
+    });
+
+    // Stars the zone can still take, needed by the upper bound below.
+    const remainingByZone = zones.map(zone => computeRemainingStarsInBand(zone, state));
 
     // For each pair of regions
     for (let i = 0; i < regions.length; i++) {
@@ -66,21 +113,41 @@ export const F1Schema: Schema = {
         const A = regions[i];
         const B = regions[j];
 
-        // Evaluate exclusion zones (bands)
-        const zones = enumerateBands(state);
+        for (let z = 0; z < zones.length; z++) {
+          const zone = zones[z];
+          const infoA = infoByZone[z].get(A.id)!;
+          const infoB = infoByZone[z].get(B.id)!;
+          const XA = infoA.cells;
+          const XB = infoB.cells;
 
-        for (const zone of zones) {
-          const XA = getCellsOfRegionInBand(A, zone, state);
-          const XB = getCellsOfRegionInBand(B, zone, state);
+          // Cheap rejections before the quota search. The rule needs a candidate
+          // of A in the zone (otherwise `candA.length === qA` with `qA > 0` is
+          // false) and a candidate of B to cross out (otherwise it would emit an
+          // application with no deductions).
+          if (XA.length === 0 || XB.length === 0) continue;
+          if (infoA.remaining <= 0) continue;
+
+          // `qA` lies in [lower, upper], where
+          //   lower = starsIn + max(0, remaining - unknownOutside)
+          //   upper = starsIn + min(remaining, stars the zone can still take)
+          // and the rule wants `qA === candA.length`, with `candA` a subset of
+          // XA. A candidate count outside that window can never match, so the
+          // quota search is skipped. The bounds are exact and O(region), so no
+          // application is dropped. Same reasoning as D2's pre-check.
+          const lowerA = infoA.starsIn + Math.max(0, infoA.remaining - infoA.unknownOutside);
+          const upperA = infoA.starsIn + Math.min(infoA.remaining, remainingByZone[z]);
+          if (XA.length < lowerA || XA.length > upperA) continue;
 
           const qA = await getRegionBandQuota(A, zone, state);
-          const qB = await getRegionBandQuota(B, zone, state);
+          if (qA <= 0) continue;
+
+          const candB = XB.filter(c => isStarCandidate(state, c));
+          if (candB.length === 0) continue;
 
           const candA = XA.filter(c => isStarCandidate(state, c));
-          const candB = XB.filter(c => isStarCandidate(state, c));
 
           // If A fills its quota here (candidates === quota), B is excluded
-          if (candA.length === qA && qA > 0) {
+          if (candA.length === qA) {
             const deductions = candB.map(c => ({ cell: c, type: 'forceEmpty' as const }));
 
             if (deductions.length > 0) {

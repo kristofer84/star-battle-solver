@@ -30,10 +30,12 @@ export function coordsToCellId(row: number, col: number, size: number): CellId {
 
 function blockTopLeftToCoords(cell: CellId, size: number): { row: number; col: number } {
   // A block is addressed by its top-left cell id, but the canonical block
-  // deduction uses block indices (0..size/2-1) for all kinds except
-  // square-counting, which reuses the field for cell coordinates. Schemas do not
-  // implement square-counting yet, so convert to block indices here and let
-  // mainSolver's compensation stay as it is.
+  // deduction addresses aligned windows by index (0..size/2-1). Every schema
+  // that states a block fact (G1) means an aligned window, so the halving is
+  // exact. A rule whose window can start at any position states an
+  // `exclusive-set` over the four cells instead of a block: G12_squareCounting
+  // does exactly that, because flooring an odd top-left would move the window
+  // by a row or a column.
   const { row, col } = cellIdToCoords(cell, size);
   return { row: Math.floor(row / 2), col: Math.floor(col / 2) };
 }

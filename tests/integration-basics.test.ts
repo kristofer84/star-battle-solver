@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
 import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { G9Schema } from '../src/logic/schemas/schemas/G9_crossPressure';
+import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { createEmptyPuzzleState } from '../src/types/puzzle';
 import { makeState, applyHint } from './integration-helpers';
 
 describe('Integration Tests: Basics Category', () => {
@@ -21,7 +23,6 @@ describe('Integration Tests: Basics Category', () => {
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
       'trivial-marks', 'saturation',
-      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
@@ -148,25 +149,30 @@ describe('Integration Tests: Basics Category', () => {
     expect(app!.deductions).toEqual([{ cell: 1, type: 'forceEmpty' }]);
   }, 10000); // Increase timeout to 10 seconds
 
-  it('identifies simple shapes (1×4 strips)', async () => {
-    // Simple shapes requires specific region configurations
-    // Just verify the technique is registered in the system and can be called
-    const hasSimpleShapes = techniquesInOrder.some(t => t.id === 'simple-shapes');
-    expect(hasSimpleShapes).toBe(true);
-    
-    // Verify it can be called directly (doesn't require it to fire automatically)
-    const state = makeState();
-    const simpleShapesTech = techniquesInOrder.find(t => t.id === 'simple-shapes');
-    expect(simpleShapesTech).toBeDefined();
-    
-    if (simpleShapesTech) {
-      // Call the technique directly to verify it works
-      const result = await simpleShapesTech.findResult(state);
-      const hint = result.type === 'hint' ? result.hint : null;
-      // Result can be null if no simple shapes are found - that's OK
-      // We're just verifying the technique can be called without errors
-      expect(hint === null || (hint.technique === 'simple-shapes' && Array.isArray(hint.resultCells))).toBe(true);
-    }
+  it('reaches simple shapes through G13_simpleShapes', async () => {
+    // The rule is a schema since port 13 of specs/schema-engine.md, so it has no
+    // registry row any more. A 1×4 strip region still crosses the rest of its
+    // row: region 1 is row 4's columns 3-6 on the integration board.
+    initSchemas();
+    expect(getSchema('G13_simpleShapes')).toBeDefined();
+
+    const regions = Array.from({ length: 10 }, () => new Array<number>(10).fill(2));
+    for (let col = 3; col <= 6; col += 1) regions[4][col] = 1;
+    const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
+
+    const apps = await G13Schema.apply({
+      state: puzzleStateToBoardState(state),
+      puzzleState: state,
+    });
+    const app = apps.find((application) => application.params.regionId === 1);
+    expect(app).toBeDefined();
+    expect(app!.params.unit).toEqual({ kind: 'row', index: 4 });
+
+    const crosses = app!.deductions.flatMap((deduction) =>
+      !('kind' in deduction) && deduction.type === 'forceEmpty' ? [deduction.cell] : [],
+    );
+    // Cells of row 4 outside the strip.
+    expect(crosses).toEqual(expect.arrayContaining([40, 41, 42, 47, 48, 49]));
   });
 });
 

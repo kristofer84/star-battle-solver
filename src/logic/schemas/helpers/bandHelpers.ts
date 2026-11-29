@@ -7,7 +7,6 @@ import type { BoardState, RowBand, ColumnBand, Region, CellId } from '../model/t
 import { CellState, coordToCellId } from '../model/types';
 import { regionFullyInsideRows, regionFullyInsideCols } from './groupHelpers';
 import { createPlacementValidator, buildPlacementContext } from './placementHelpers';
-import { yieldToBrowser } from '../../yieldUtils';
 
 const rowBandsCache = new WeakMap<BoardState, RowBand[]>();
 const colBandsCache = new WeakMap<BoardState, ColumnBand[]>();
@@ -17,7 +16,21 @@ const regionBandQuotaCache = new WeakMap<BoardState, Map<string, number>>();
 // Re-export for convenience
 export { regionFullyInsideRows, regionFullyInsideCols };
 
-async function computeMaxStarsInCells(cells: CellId[], state: BoardState, limit?: number): Promise<number> {
+/**
+ * Maximum number of stars that can be placed in `cells`, respecting adjacency,
+ * row/column and region quotas for the marks already on the board.
+ *
+ * Synchronous on purpose. It used to be an `async function backtrack` that
+ * awaited itself twice per node and awaited a double-frame yield every 1000
+ * nodes; measured on the example board, that shape spent most of its time in
+ * timers rather than in the search (each `yieldToBrowser()` is two
+ * `requestAnimationFrame` turns, i.e. two macrotasks, and a macrotask costs
+ * milliseconds when a test run has one fork per CPU). The search order, the
+ * node cap and every value it returns are unchanged: only the yield points and
+ * the promise machinery are gone. Cancellation is still honoured, through the
+ * solve signal, which is read synchronously.
+ */
+function computeMaxStarsInCells(cells: CellId[], state: BoardState, limit?: number): number {
   const signal = getSolveSignal();
 
   const MAX_NODES = 200_000;
@@ -31,16 +44,9 @@ async function computeMaxStarsInCells(cells: CellId[], state: BoardState, limit?
   const candidates = cells.filter(cellId => state.cellStates[cellId] === CellState.Unknown);
   let best = 0;
 
-  let i = 0;
-
-  async function backtrack(index: number, placed: number): Promise<void> {
-    if (++i % 1000 === 0) {
-      await yieldToBrowser();
-      if (signal?.aborted) return;
-    }
-
+  function backtrack(index: number, placed: number): void {
     nodes++;
-    if (nodes > MAX_NODES) return;
+    if (nodes > MAX_NODES || signal?.aborted) return;
 
     if (limit !== undefined && best >= limit) {
       return;
@@ -56,18 +62,18 @@ async function computeMaxStarsInCells(cells: CellId[], state: BoardState, limit?
       return;
     }
 
-    await backtrack(index + 1, placed);
-    if (signal?.aborted) return;
+    backtrack(index + 1, placed);
+    if (signal?.aborted || (limit !== undefined && best >= limit)) return;
 
     const cellId = candidates[index];
     if (validator.canPlace(cellId)) {
       validator.place(cellId);
-      await backtrack(index + 1, placed + 1);
+      backtrack(index + 1, placed + 1);
       validator.remove(cellId);
     }
   }
 
-  await backtrack(0, 0);
+  backtrack(0, 0);
   return best;
 }
 
@@ -357,14 +363,20 @@ export function getCellsOfRegionInBand(
   return getCandidatesInRegionAndCols(region, band.cols, state);
 }
 
+/**
+ * How many stars this region must place inside this band, given the marks on
+ * the board.
+ *
+ * `async` only for its callers: the computation is synchronous (both searches
+ * are plain backtracking), and the `recursionDepth` argument is part of the
+ * cache key, not a real recursion.
+ */
 export async function getRegionBandQuota(
   region: Region,
   band: RowBand | ColumnBand,
   state: BoardState,
   recursionDepth: number = 0
 ): Promise<number> {
-  const startTime = performance.now();
-  //console.log('getRegionBandQuota startTime', startTime);
   // ---- cache (per BoardState object) ----
   let cache = regionBandQuotaCache.get(state);
   if (!cache) {
@@ -382,7 +394,6 @@ export async function getRegionBandQuota(
 
   const cached = cache.get(key);
   if (cached !== undefined) {
-    //console.log('getRegionBandQuota exit (cached)', performance.now() - startTime);
     return cached;
   }
   // --------------------------------------
@@ -394,21 +405,18 @@ export async function getRegionBandQuota(
 
   if (recursionDepth > 1) {
     cache.set(key, starsInBand);
-    //console.log('getRegionBandQuota exit (recursionDepth > 1)', performance.now() - startTime);
     return starsInBand;
   }
 
   const candidatesInBand = getCellsOfRegionInBand(region, band, state);
   if (candidatesInBand.length === 0) {
     cache.set(key, starsInBand);
-    //console.log('getRegionBandQuota exit (no candidates)', performance.now() - startTime);
     return starsInBand;
   }
 
   const remainingInRegion = region.starsRequired - getStarCountInRegion(region, state);
   if (remainingInRegion <= 0) {
     cache.set(key, starsInBand);
-    //console.log('getRegionBandQuota exit (remainingInRegion <= 0)', performance.now() - startTime);
     return starsInBand;
   }
 
@@ -423,7 +431,7 @@ export async function getRegionBandQuota(
 
   const maxWithoutRegion =
     otherUnknown <= 20
-      ? await computeMaxStarsInCells(otherCellsInBand, state, remainingInBand)
+      ? computeMaxStarsInCells(otherCellsInBand, state, remainingInBand)
       : upperBoundMaxStarsInCells(otherCellsInBand, state, remainingInBand);
 
 
@@ -440,7 +448,6 @@ export async function getRegionBandQuota(
   const MAX_CANDIDATES_FOR_QUOTA = 16;
   if (allCandidates.length > MAX_CANDIDATES_FOR_QUOTA) {
     cache.set(key, starsInBand);
-    //console.log('getRegionBandQuota exit (allCandidates.length > MAX_CANDIDATES_FOR_QUOTA)', performance.now() - startTime);
     return starsInBand;
   }
 
@@ -495,7 +502,6 @@ export async function getRegionBandQuota(
 
   if (aborted || minBand === Number.POSITIVE_INFINITY) {
     cache.set(key, starsInBand);
-    //console.log('getRegionBandQuota exit (aborted or minBand === Number.POSITIVE_INFINITY)', performance.now() - startTime);
     return starsInBand;
   }
 
@@ -503,7 +509,6 @@ export async function getRegionBandQuota(
   const result = starsInBand + lowerBound;
 
   cache.set(key, result);
-  //console.log('getRegionBandQuota exit (success)', performance.now() - startTime);
   return result;
 }
 

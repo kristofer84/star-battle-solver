@@ -128,7 +128,6 @@ describe('Edge Cases', () => {
       // forced-placement takes priority if one is found during the scan.
       const cheapTechniques: string[] = [
         'trivial-marks', 'saturation',
-        'simple-shapes',
         'adjacent-exclusion', 'band-block-deficit',
         'shared-row-column', 'cross-empty-patterns',
         'forced-placement',

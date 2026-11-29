@@ -557,6 +557,167 @@ export function renderExplanation(
         break;
       }
 
+      case 'lockedFootprint': {
+        // G15: a saturated band, and the outside cells a region must spend its
+        // stars on. Two conclusions: the set is exactly the quota (all stars),
+        // or the set is locked (cells touching all of it are crosses).
+        const band = step.entities.band as {
+          kind: 'rowBand' | 'colBand';
+          rows?: number[];
+          cols?: number[];
+        };
+        const bandStars = (step.entities.bandStars ?? 0) as number;
+        const outside = ((step.entities.outside ?? []) as Array<{
+          regionId: number;
+          required: number;
+          candidates: number[];
+        }>).filter((entry) => entry.required > 0);
+        const starRegions = ((step.entities.starRegions ?? []) as number[]).map((regionId) => ({
+          regionId,
+        }));
+        const lockedRegions = ((step.entities.lockedRegions ?? []) as number[]).map((regionId) => ({
+          regionId,
+        }));
+        const forcedStars = (step.entities.forcedStars ?? []) as number[];
+        const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
+
+        const bandLabel = formatBand(
+          band.kind === 'rowBand' ? (band.rows ?? []) : (band.cols ?? []),
+          band.kind === 'rowBand' ? 'row' : 'column',
+        );
+        lines.push(
+          `${bandLabel} must contain exactly ${bandStars} star${bandStars !== 1 ? 's' : ''}, and the regions reaching into it have no way to spend fewer there.`,
+        );
+
+        const outsideNotes = outside.map(
+          (entry) =>
+            `${formatGroup('region', `region_${entry.regionId}`)} must place exactly ${entry.required} star${entry.required !== 1 ? 's' : ''} outside the band, in ${formatCellList(entry.candidates, size)}`,
+        );
+        if (outsideNotes.length > 0) lines.push(`${outsideNotes.join('; ')}.`);
+
+        if (forcedStars.length > 0) {
+          const verbs = starRegions.length === 1 ? 'has' : 'have';
+          lines.push(
+            `${formatRegionList(starRegions.map((region) => region.regionId))} ${verbs} exactly as many outside candidates as stars to spend there, so ${formatCellList(forcedStars, size)} must be ${forcedStars.length === 1 ? 'a star' : 'stars'}.`,
+          );
+          break;
+        }
+
+        if (forcedEmpty.length > 0) {
+          lines.push(
+            `Any star outside those cells would touch enough of them to leave ${formatRegionList(lockedRegions.map((region) => region.regionId))} short, so ${formatCellList(forcedEmpty, size)} must be ${forcedEmpty.length === 1 ? 'a cross' : 'crosses'}.`,
+          );
+        }
+        break;
+      }
+
+      case 'squareCountingBand': {
+        // G12: two units, their remaining stars packed into 2×2 windows
+        const unitKind = step.entities.unitKind as 'row' | 'column';
+        const units = (step.entities.units ?? []) as number[];
+        const remaining = (step.entities.remaining ?? 0) as number;
+        const bandText = formatBand(units, unitKind);
+        const bandStart = bandText.charAt(0).toUpperCase() + bandText.slice(1);
+        const starsText = `${remaining} more star${remaining !== 1 ? 's' : ''}`;
+
+        if (step.entities.case === 'blocks') {
+          const blocks = (step.entities.blocks ?? []) as number[];
+          const windows = blocks
+            .map((topLeft) => `${formatCell(topLeft, size)} to ${formatCell(topLeft + size + 1, size)}`)
+            .join('; ');
+          lines.push(
+            `${bandStart} need ${starsText}, and every packing of them uses the same ${blocks.length} non-overlapping 2×2 window${blocks.length !== 1 ? 's' : ''}, at ${windows}, so each of those windows holds exactly one star.`
+          );
+          break;
+        }
+
+        const forced = (step.entities.forced ?? []) as number[];
+        lines.push(
+          `${bandStart} need ${starsText}, and every packing of them into non-overlapping 2×2 windows puts a star in ${formatCellList(forced, size)}, so ${forced.length !== 1 ? 'those cells are stars' : 'it is a star'}.`
+        );
+        break;
+      }
+
+      case 'smallShape': {
+        // G13: a region whose live shape is small enough to enumerate
+        const region = step.entities.region as { regionId: number };
+        const regionName = groupLabel('region', `region_${region.regionId}`);
+        const need = (step.entities.need ?? 0) as number;
+        const emptyCount = (step.entities.emptyCells ?? 0) as number;
+        const needsText = `${need} more star${need !== 1 ? 's' : ''} in its ${emptyCount} remaining cell${emptyCount !== 1 ? 's' : ''}`;
+        const stars = (step.entities.stars ?? []) as number[];
+        const crosses = (step.entities.crosses ?? []) as number[];
+        const lineCrosses = (step.entities.lineCrosses ?? []) as number[];
+        const unit = step.entities.unit as { kind: 'row' | 'column'; index: number } | undefined;
+
+        if (unit) {
+          const lineName = formatGroup(
+            unit.kind === 'row' ? 'row' : 'column',
+            `${unit.kind === 'row' ? 'row' : 'col'}_${unit.index}`,
+          );
+          lines.push(
+            `${regionName} is a four-cell strip and must place both of its stars in ${lineName}, so the rest of that ${unit.kind} is empty: ${formatCellList(lineCrosses, size)} must be ${lineCrosses.length !== 1 ? 'crosses' : 'a cross'}.`
+          );
+          break;
+        }
+
+        if (stars.length > 0) {
+          lines.push(
+            `${regionName} needs ${needsText}, and ${formatCellList(stars, size)} appear${stars.length !== 1 ? '' : 's'} in every valid arrangement of them, so ${stars.length !== 1 ? 'those cells are stars' : 'it is a star'}.`
+          );
+        }
+        if (crosses.length > 0) {
+          lines.push(
+            `${regionName} needs ${needsText}, and every valid arrangement of them either puts a star next to ${formatCellList(crosses, size)} or fills a row or column they sit in, so ${crosses.length !== 1 ? 'those cells are crosses' : 'it is a cross'}.`
+          );
+        }
+        break;
+      }
+
+      case 'compositeShape': {
+        // G14: a row meeting the union of three regions
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const regionIds = (step.entities.regionIds ?? []) as number[];
+        const empties = (step.entities.empties ?? []) as number[];
+        const rowRemaining = (step.entities.rowRemaining ?? 0) as number;
+        const totalRemaining = (step.entities.totalRemaining ?? 0) as number;
+        const forced = (step.entities.forced ?? []) as number[];
+        const quotaText = `${unitName} needs ${rowRemaining} more star${rowRemaining !== 1 ? 's' : ''} and ${formatRegionList(regionIds)} together need ${totalRemaining}`;
+
+        if (step.entities.case === 'stars') {
+          lines.push(
+            `${quotaText}, while ${unitName.toLowerCase()} meets them in ${empties.length} empty cell${empties.length !== 1 ? 's' : ''} that all fit a star: ${formatCellList(forced, size)} must be ${forced.length !== 1 ? 'stars' : 'a star'}.`
+          );
+          break;
+        }
+
+        lines.push(
+          `${quotaText}, but the cell${empties.length !== 1 ? 's' : ''} where ${unitName.toLowerCase()} meets them ${empties.length !== 1 ? 'hold' : 'holds'} none of them under the 2×2 rule: ${formatCellList(forced, size)} must be ${forced.length !== 1 ? 'crosses' : 'a cross'}.`
+        );
+        break;
+      }
+
+      case 'branchCase': {
+        // G16: one case of a cell split, and the contradiction that kills it
+        const hypothesis = (step.entities.hypothesis ?? []) as Array<{
+          cell?: number;
+          type?: 'forceStar' | 'forceEmpty';
+        }>;
+        const contradiction = (step.entities.contradiction ?? '') as string;
+        const cells = hypothesis
+          .map((entry) => entry.cell)
+          .filter((cell): cell is number => cell !== undefined);
+        const assumedStar = hypothesis.every((entry) => entry.type === 'forceStar');
+        const assumed = assumedStar ? 'a star' : 'a cross';
+        const opposite = assumedStar ? 'a cross' : 'a star';
+        const subject = cells.length === 1 ? formatCell(cells[0], size) : formatCellList(cells, size);
+        lines.push(
+          `Assuming ${subject} is ${assumed} is impossible: ${contradiction}. So ${subject} must be ${opposite}.`,
+        );
+        break;
+      }
+
       case 'eliminateOtherRegionCells': {
         if (step.entities.note) {
           const note: string = step.entities.note;

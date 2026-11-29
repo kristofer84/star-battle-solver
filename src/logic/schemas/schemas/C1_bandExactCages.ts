@@ -12,7 +12,6 @@ import { enumerateBands } from '../helpers/bandHelpers';
 import { computeRemainingStarsInBand } from '../helpers/bandHelpers';
 import { getValidBlocksInBand } from '../helpers/blockHelpers';
 import { findCagePackings, type CageBlock } from '../helpers/blockPacking';
-import { yieldToBrowser } from '../../yieldUtils';
 
 /**
  * C1 Schema implementation
@@ -25,19 +24,23 @@ export const C1Schema: Schema = {
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;
-    const MAX_TIME_MS = 100;
+    // Same reasoning as `MAX_TIME_MS` in helpers/bandBudgetTypes.ts: this pass
+    // takes 26-36 ms on an idle machine, so a 100 ms cap was binding (and
+    // silently dropping bands) under load.
+    const MAX_TIME_MS = 400;
     const startTime = performance.now();
 
     // Enumerate all bands (row and column)
     const bands = enumerateBands(state);
-    let bandIndex = 0;
 
     for (const band of bands) {
       if (performance.now() - startTime > MAX_TIME_MS) break;
-      // Occasionally yield to the browser to keep the UI responsive
-      // if ((bandIndex++ & 0x3) === 0) {
-        await yieldToBrowser();
-      // }
+      // No yield here: this loop is 20 bands of pure enumeration, and a frame
+      // per band is 40 macrotasks (two rAF turns each) inside one schema. The
+      // caller (`findNextHint`) already paints between techniques; the time
+      // budget above bounds the work. Measured applying this schema once to
+      // the example board: 116-137 ms with the per-band yield, 26-36 ms
+      // without, same applications.
 
       const remaining = computeRemainingStarsInBand(band, state);
       if (remaining <= 0) continue;
@@ -53,6 +56,15 @@ export const C1Schema: Schema = {
       // let startTime = performance.now();
       
       // Use exact-cover packing to find all ways to pack exactly 'remaining' blocks
+      //
+      // One packing is enough for this rule: it fires when a packing exists and
+      // reports the first one as its representative. Enumerating up to 1000 of
+      // them per band was the single most expensive call in the schema pass:
+      // with the per-band yield gone, this schema spent 1.5-2.8 s of real work
+      // on the example board (the old 100 ms cap only checked between bands, so
+      // one band could run the full enumeration). With `maxSolutions: 1` it is
+      // 26-36 ms: the depth-first order is unchanged, so the representative
+      // block set is the same one the full enumeration put first.
       const packing = findCagePackings(cageBlocks, {
         band: {
           type: band.type === 'rowBand' ? 'rowBand' : 'colBand',
@@ -61,6 +73,7 @@ export const C1Schema: Schema = {
           cells: band.cells ?? [],
         },
         targetBlockCount: remaining,
+        maxSolutions: 1,
       });
 
       // if (performance.now() - startTime > 1) {

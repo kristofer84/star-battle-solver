@@ -16,19 +16,43 @@ import { getSolveSignal } from '../../store/puzzleStore';
 // Ensure schemas are registered when this technique is loaded
 import { initSchemas } from '../schemas/index';
 initSchemas();
+
+/**
+ * Wall-clock ceiling for one whole schema-hint attempt: plain pass, first
+ * application verification, collection pass and the deduction verification
+ * after it.
+ *
+ * The three passes used to carry three unrelated budgets, and the collection
+ * pass (`getAllSchemaApplications`) carried none, so a failing first application
+ * could cost a plain pass (up to 500 ms) plus a full re-enumeration plus ten
+ * deduction proofs, with nothing bounding the sum. One shared deadline bounds
+ * the sum instead. It binds on a pathological position, never on a normal one:
+ * the slowest attempt measured on the example board is 634 ms, in a
+ * `tests/regressions` run with one fork per CPU. An earlier 1500 ms sat too
+ * close to that and started dropping hints on a loaded machine (the walk then
+ * stopped one hint short), so this number is several times the measured worst
+ * case.
+ *
+ * Truncation costs hints, not soundness: every deduction that is still emitted
+ * is proof-checked by `verifyAndBuildSchemaHint` or `verifyForcedCell` before a
+ * hint is shown, so a truncated pass can find nothing where a full one would
+ * have found something, but cannot emit a mark that is not forced.
+ */
+const SCHEMA_ATTEMPT_BUDGET_MS = 5000;
+
 /**
  * Find hint using schema-based system
  */
-export async function findSchemaBasedHint(state: PuzzleState): Promise<Hint | null> {
-  console.log('[DEBUG] findSchemaBasedHint called')
+export async function findSchemaBasedHint(
+  state: PuzzleState,
+  deadline: number = performance.now() + SCHEMA_ATTEMPT_BUDGET_MS,
+): Promise<Hint | null> {
   const startTime = performance.now();
-  const best = await findBestSchemaApplication(state);
-  const totalTime = performance.now() - startTime;
+  const best = await findBestSchemaApplication(state, { deadline });
 
-  // Log debug info if it takes significant time
-  if (totalTime > 50) {
-    console.log(`[SCHEMA-BASED DEBUG] Total time: ${totalTime.toFixed(2)}ms`);
-    console.log(`[SCHEMA-BASED DEBUG] Best application found: ${best ? 'YES' : 'NO'}`);
+  if (process.env?.SCHEMA_DEBUG === '1') {
+    console.debug(`[SCHEMA-BASED DEBUG] Total time: ${(performance.now() - startTime).toFixed(2)}ms`);
+    console.debug(`[SCHEMA-BASED DEBUG] Best application found: ${best ? 'YES' : 'NO'}`);
   }
 
   if (!best) return null;
@@ -76,7 +100,8 @@ export async function findSchemaBasedHint(state: PuzzleState): Promise<Hint | nu
 async function verifySchemaDeductions(
   state: PuzzleState,
   applications: SchemaApplication[],
-  maxDeductions: number = 10
+  maxDeductions: number = 10,
+  deadline: number = Number.POSITIVE_INFINITY,
 ): Promise<Deduction[]> {
   const verifiedDeductions: Deduction[] = [];
   const signal = getSolveSignal() ?? undefined;
@@ -84,6 +109,7 @@ async function verifySchemaDeductions(
   for (const app of applications) {
     if (verifiedDeductions.length >= maxDeductions) break;
     if (signal?.aborted) break;
+    if (performance.now() > deadline) break;
 
     // Build explanation once per app — all deductions share the same narrative.
     const { baseExplanation } = buildSchemaNarrative(app, state);
@@ -92,6 +118,7 @@ async function verifySchemaDeductions(
     for (const ded of app.deductions) {
       if (verifiedDeductions.length >= maxDeductions) break;
       if (signal?.aborted) break;
+      if (performance.now() > deadline) break;
       // Only cell deductions become marks here; wider facts travel through the
       // deduction bridge once the resolver consumes them.
       if ('kind' in ded) continue;
@@ -135,8 +162,10 @@ async function verifySchemaDeductions(
  * Find result with deductions support
  */
 export async function findSchemaBasedResult(state: PuzzleState): Promise<TechniqueResult> {
+  const deadline = performance.now() + SCHEMA_ATTEMPT_BUDGET_MS;
+
   // Try to find a verified hint first (this only returns verified deductions)
-  const hint = await findSchemaBasedHint(state);
+  const hint = await findSchemaBasedHint(state, deadline);
   if (hint) {
     // Only return verified hints - don't pass unverified deductions to main solver
     return { type: 'hint', hint };
@@ -144,13 +173,13 @@ export async function findSchemaBasedResult(state: PuzzleState): Promise<Techniq
 
   // If no single verified hint, try to verify a limited number of deductions
   // This allows the main solver to combine verified deductions from multiple schemas
-  const applications = await getAllSchemaApplications(state);
+  const applications = await getAllSchemaApplications(state, { deadline });
   if (applications.length === 0) {
     return { type: 'none' };
   }
 
   // Verify up to 10 deductions (main solver has a limit of 10 cells per hint)
-  const verifiedDeductions = await verifySchemaDeductions(state, applications, 10);
+  const verifiedDeductions = await verifySchemaDeductions(state, applications, 10, deadline);
   
   if (verifiedDeductions.length > 0) {
     return { type: 'deductions', deductions: verifiedDeductions };
