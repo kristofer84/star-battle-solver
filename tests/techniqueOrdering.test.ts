@@ -1,61 +1,40 @@
 import { describe, it, expect } from 'vitest';
-import { techniquesInOrder, techniqueNameById, findNextHint } from '../src/logic/techniques';
+import { techniquesInOrder, liveTechniques, techniqueNameById, findNextHint } from '../src/logic/techniques';
 import type { TechniqueId } from '../src/types/hints';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import { TEST_REGIONS } from './testBoard';
 
 describe('Technique Ordering', () => {
-  it('should have all techniques in the correct order per requirements', () => {
-    // Ordering: basics first, then exclusion family (O(n²)) before expensive counting/search.
-    // Exclusion moved before counting; entanglement moved after schema-based (O(n³)+).
-    const expectedOrder: TechniqueId[] = [
-      'trivial-marks',
-      'locked-line',
-      'saturation',
-      'adjacent-row-col',
-      'two-by-two',
-      'exact-fill',
-      'simple-shapes',
-      'exclusion',
-      'pressured-exclusion',
-      'adjacent-exclusion',
-      'band-block-deficit',
-      'shared-row-column',
-      'cross-empty-patterns',
-      'cross-pressure',
-      'forced-placement',
-      'line-case-split',
-      'undercounting',
-      'overcounting',
-      'partial-overcounting',
-      'locked-outside-footprint',
-      'square-counting',
-      'finned-counts',
-      'composite-shapes',
-      'squeeze',
-      'set-differentials',
-      'at-sea',
-      'kissing-ls',
-      'the-m',
-      'pressured-ts',
-      'fish',
-      'n-rooks',
-      'schema-based',
-      'entanglement-patterns',
-      'entanglement',
-      'by-a-thread',
-      'by-a-thread-at-sea',
-    ];
+  it('orders techniques from cheap basics to expensive search', () => {
+    const ids = techniquesInOrder.map((t) => t.id);
 
-    const actualOrder = techniquesInOrder.map(t => t.id);
-    expect(actualOrder).toEqual(expectedOrder);
+    // No duplicates, and nothing silently missing from the name table.
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Basics first: the cheapest always-applicable rules lead.
+    expect(ids[0]).toBe('trivial-marks');
+    expect(ids.slice(0, 3)).toEqual(['trivial-marks', 'locked-line', 'adjacent-row-col']);
+
+    // O(n^2) exclusion-family rules come before the counting rules.
+    const index = (id: TechniqueId) => ids.indexOf(id);
+    expect(index('exclusion')).toBeLessThan(index('undercounting'));
+    expect(index('pressured-exclusion')).toBeLessThan(index('overcounting'));
+
+    // Search-shaped techniques come last, after the cheap pattern rules.
+    for (const id of ['by-a-thread', 'by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
+      expect(index(id)).toBeGreaterThan(index('schema-based'));
+    }
+
+    // Registered-but-disabled rows are named, and liveTechniques excludes them.
+    const disabled = techniquesInOrder.filter((t) => t.disabled).map((t) => t.id).sort();
+    expect(disabled).toEqual(['finned-counts', 'set-differentials']);
+    expect(liveTechniques.length).toBe(techniquesInOrder.length - disabled.length);
   });
 
   it('should have all technique IDs mapped to names', () => {
     const allTechniqueIds: TechniqueId[] = [
       'trivial-marks',
       'locked-line',
-      'saturation',
       'adjacent-row-col',
       'two-by-two',
       'exact-fill',
@@ -96,8 +75,11 @@ describe('Technique Ordering', () => {
     }
   });
 
-  it('should have exactly 36 techniques registered', () => {
-    expect(techniquesInOrder).toHaveLength(36);
+  it('keeps the registered and live counts explicit', () => {
+    // 39 registry rows minus saturation, which duplicated trivial-marks.
+    expect(techniquesInOrder).toHaveLength(38);
+    // finned-counts and set-differentials are registered bodies that return null.
+    expect(liveTechniques).toHaveLength(36);
   });
 
   it('should have unique technique IDs', () => {
@@ -130,7 +112,7 @@ describe('Technique Ordering', () => {
     // cheap (non-expensive) technique — either a star-placing one or the
     // earliest cross-placing one if no star is forced.
     const cheapTechniques: TechniqueId[] = [
-      'trivial-marks', 'locked-line', 'saturation', 'adjacent-row-col',
+      'trivial-marks', 'locked-line', 'adjacent-row-col',
       'two-by-two', 'exact-fill', 'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',

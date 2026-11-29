@@ -9,7 +9,6 @@ import type { TechniqueId } from '../types/hints';
 export const techniqueNameById: Record<TechniqueId, string> = {
   'trivial-marks': 'Trivial Marks',
   'locked-line': 'Locked Row/Column',
-  'saturation': 'Saturation',
   'adjacent-row-col': 'Adjacent Row/Column',
   'two-by-two': '2×2 Blocks',
   'exact-fill': 'Exact Fill',

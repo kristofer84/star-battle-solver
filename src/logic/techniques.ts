@@ -7,7 +7,6 @@ import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
 import { findTrivialMarksHint, findTrivialMarksResult } from './techniques/trivialMarks';
 import { findLockedLineHint, findLockedLineResult } from './techniques/lockedLine';
-import { findSaturationHint, findSaturationResult } from './techniques/saturation';
 import { findAdjacentRowColHint, findAdjacentRowColResult } from './techniques/adjacentRowCol';
 import { findTwoByTwoHint, findTwoByTwoResult } from './techniques/twoByTwo';
 import { findSquareCountingHint, findSquareCountingResult } from './techniques/squareCounting';
@@ -48,6 +47,12 @@ export interface Technique {
   name: string;
   /** When true, a single RAF yield is inserted before running so the UI can paint. */
   expensive?: boolean;
+  /**
+   * Registered but not run: the body returns null pending a rewrite. Kept in the
+   * list so the guide, the technique manager and the ordering stay honest about
+   * what exists. `liveTechniques` filters them out.
+   */
+  disabled?: boolean;
   findHint(state: PuzzleState): Hint | null | Promise<Hint | null>;
   findResult?(state: PuzzleState): TechniqueResult | Promise<TechniqueResult>;
 }
@@ -79,12 +84,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['locked-line'],
     findHint: findLockedLineHint,
     findResult: findLockedLineResult,
-  },
-  {
-    id: 'saturation',
-    name: techniqueNameById['saturation'],
-    findHint: findSaturationHint,
-    findResult: findSaturationResult,
   },
   {
     id: 'adjacent-row-col',
@@ -229,6 +228,7 @@ export const techniquesInOrder: Technique[] = [
   {
     id: 'finned-counts',
     name: techniqueNameById['finned-counts'],
+    disabled: true,
     expensive: true,
     findHint: findFinnedCountsHint,
     findResult: findFinnedCountsResult,
@@ -250,6 +250,7 @@ export const techniquesInOrder: Technique[] = [
   {
     id: 'set-differentials',
     name: techniqueNameById['set-differentials'],
+    disabled: true,
     expensive: true,
     findHint: findSetDifferentialsHint,
     findResult: findSetDifferentialsResult,
@@ -391,7 +392,7 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
   }
 
   try {
-    for (const tech of techniquesInOrder) {
+    for (const tech of liveTechniques) {
       if (signal?.aborted) return null;
 
       const elapsedTotal = performance.now() - startTime;
@@ -505,5 +506,8 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
     store.currentTechnique = null;
   }
 }
+
+/** Techniques that actually run. `techniquesInOrder` also carries disabled rows. */
+export const liveTechniques: Technique[] = techniquesInOrder.filter((t) => !t.disabled);
 
 export { techniqueNameById } from './techniqueNames';
