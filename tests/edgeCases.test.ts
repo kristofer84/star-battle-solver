@@ -128,8 +128,7 @@ describe('Edge Cases', () => {
       // forced-placement takes priority if one is found during the scan.
       const cheapTechniques: string[] = [
         'trivial-marks', 'saturation',
-        'adjacent-exclusion', 'band-block-deficit',
-        'shared-row-column', 'cross-empty-patterns',
+        'cross-empty-patterns',
         'forced-placement',
       ];
       expect(cheapTechniques).toContain(hint?.technique);

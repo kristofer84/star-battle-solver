@@ -28,9 +28,10 @@
  *
  * What is not ported: nothing in either body counts solutions; both already ran
  * on capacity and confinement alone. The cross set is the cross side of the
- * rule. Its star side (a region whose in-band candidates exactly equal its
- * minimum) stays in `techniques/partialUndercounting.ts` for now, so this port
- * does not silently extend the rule's vocabulary.
+ * rule; its star side is G20_partialUndercount, the same arithmetic read the
+ * other way (a region whose in-band candidates exactly equal its minimum must
+ * place all of them). They are two schemas because they emit different marks
+ * from the same enumeration, not two implementations of one rule.
  *
  * Tier 2, priority 8: the counting family, after G5.
  */

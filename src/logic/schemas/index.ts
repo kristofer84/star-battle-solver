@@ -42,6 +42,16 @@ export * from './schemas/G13_simpleShapes';
 export * from './schemas/G14_compositeShapes';
 export * from './schemas/G15_lockedOutsideFootprint';
 export * from './schemas/G16_byAThread';
+export * from './schemas/G22_kissingLs';
+export * from './schemas/G23_theM';
+export * from './schemas/G24_pressuredTs';
+export * from './schemas/G25_fish';
+export * from './schemas/G26_nRooks';
+export * from './schemas/G17_adjacentExclusion';
+export * from './schemas/G18_sharedRowColumn';
+export * from './schemas/G19_regionCandidates';
+export * from './schemas/G20_partialUndercount';
+export * from './schemas/G21_bandBlockDeficit';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -81,6 +91,16 @@ import { G13Schema } from './schemas/G13_simpleShapes';
 import { G14Schema } from './schemas/G14_compositeShapes';
 import { G15Schema } from './schemas/G15_lockedOutsideFootprint';
 import { G16Schema } from './schemas/G16_byAThread';
+import { G22Schema } from './schemas/G22_kissingLs';
+import { G23Schema } from './schemas/G23_theM';
+import { G24Schema } from './schemas/G24_pressuredTs';
+import { G25Schema } from './schemas/G25_fish';
+import { G26Schema } from './schemas/G26_nRooks';
+import { G17Schema } from './schemas/G17_adjacentExclusion';
+import { G18Schema } from './schemas/G18_sharedRowColumn';
+import { G19Schema } from './schemas/G19_regionCandidates';
+import { G20Schema } from './schemas/G20_partialUndercount';
+import { G21Schema } from './schemas/G21_bandBlockDeficit';
 import { prewarmShapeCatalog } from '../techniques/shapePatternCatalog';
 
 
@@ -128,6 +148,16 @@ export function initSchemas() {
     G14Schema,
     G15Schema,
     G16Schema,
+    G22Schema,
+    G23Schema,
+    G24Schema,
+    G25Schema,
+    G26Schema,
+    G17Schema,
+    G18Schema,
+    G19Schema,
+    G20Schema,
+    G21Schema,
   ]) {
     registerSchema(schema);
   }

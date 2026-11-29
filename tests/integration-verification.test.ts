@@ -6,27 +6,19 @@ describe('Integration Tests: Technique Verification', () => {
   it('verifies all techniques are registered', () => {
     const expectedTechniques: TechniqueId[] = [
       'trivial-marks',
-      'adjacent-exclusion',
-      'band-block-deficit',
-      'shared-row-column',
       'cross-empty-patterns',
       'forced-placement',
       'line-case-split',
       'finned-counts',
       'at-sea',
-      'kissing-ls',
-      'the-m',
-      'pressured-ts',
-      'fish',
-      'n-rooks',
       'schema-based',
       'entanglement-patterns',
       'entanglement',
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(21);
-    expect(liveTechniques.length).toBe(20);
+    expect(techniquesInOrder.length).toBe(11);
+    expect(liveTechniques.length).toBe(10);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 
@@ -40,9 +32,11 @@ describe('Integration Tests: Technique Verification', () => {
     const index = (id: TechniqueId) => ids.indexOf(id);
 
     expect(ids[0]).toBe('trivial-marks');
-    // The exclusion family still runs before the counting rules; `exclusion`
-    // itself is G7_exclusion since port 7 of specs/schema-engine.md.
-    expect(index('adjacent-exclusion')).toBeLessThan(index('partial-undercounting'));
+    // The exclusion family is gone from the registry: exclusion, pressured
+    // exclusion, adjacent exclusion, band block deficit and shared row/column are
+    // G7, G8, G17, G21 and G18 (see specs/schema-engine.md §3), so the first
+    // rows are the basics and the counting row they used to precede.
+    expect(index('cross-empty-patterns')).toBeLessThan(index('finned-counts'));
     expect(index('schema-based')).toBeLessThan(index('by-a-thread-at-sea'));
     // Every id is unique and named.
     expect(new Set(ids).size).toBe(ids.length);

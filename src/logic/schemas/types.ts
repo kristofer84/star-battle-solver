@@ -96,7 +96,15 @@ export type ExplanationStepKind =
   | 'branchCase'
   | 'squareCountingBand'
   | 'smallShape'
-  | 'compositeShape';
+  | 'compositeShape'
+  | 'shapePressure'
+  | 'adjacentExclusion'
+  | 'sharedUnitConfined'
+  | 'regionPlacements'
+  | 'bandBlockDeficit'
+  | 'fishPattern'
+  | 'blockLattice';
+
 
 /**
  * Explanation step

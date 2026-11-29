@@ -1320,9 +1320,8 @@ describe('Property 21: Hints are sound', () => {
 // construction (the fixture's solution completes it). A hint that contradicts
 // that solution is therefore unsound, full stop.
 //
-// Budget: 30 generated states x the 4 unflagged, non-search techniques the
-// registry holds today (trivial-marks, band-block-deficit, cross-empty-patterns,
-// forced-placement). Measured here: 2 s for the body when
+// Budget: 30 generated states x the 3 unflagged, non-search techniques the
+// registry holds today (trivial-marks, cross-empty-patterns, forced-placement). Measured here: 2 s for the body when
 // the file runs alone, 4.5 s when it shares the CPU with the rest of the suite.
 // The expensive half of the registry (21 techniques: counting, shape, pattern
 // and search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
@@ -1361,11 +1360,13 @@ function synchronousHint(technique: Technique, state: PuzzleState): Hint | null 
 describe('Property 21 (Extended): Hints are sound on states generated from a solution', () => {
   it('every fixture declares a real solution', () => {
     expect(BOARD_FIXTURES.length).toBeGreaterThanOrEqual(3);
-    // The cheap, non-search registry is four rows since exclusion became
-    // G7_exclusion and simple-shapes became G13_simpleShapes (the ports also took
-    // locked-line, adjacent-row-col, undercounting, overcounting,
-    // pressured-exclusion and cross-pressure).
-    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(4);
+    // The cheap, non-search registry is three rows since the exclusion family
+    // became schemas: trivial-marks, cross-empty-patterns and forced-placement.
+    expect(SOUNDNESS_TECHNIQUES.map((technique) => technique.id)).toEqual([
+      'trivial-marks',
+      'cross-empty-patterns',
+      'forced-placement',
+    ]);
     for (const fixture of BOARD_FIXTURES) {
       expect(solutionIssues(fixture), fixture.name).toEqual([]);
       expect(validateState(solutionState(fixture)), fixture.name).toEqual([]);

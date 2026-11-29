@@ -3,6 +3,7 @@ import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
 import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { G9Schema } from '../src/logic/schemas/schemas/G9_crossPressure';
 import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
+import { G18Schema } from '../src/logic/schemas/schemas/G18_sharedRowColumn';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -23,8 +24,7 @@ describe('Integration Tests: Basics Category', () => {
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
       'trivial-marks', 'saturation',
-      'adjacent-exclusion', 'band-block-deficit',
-      'shared-row-column', 'cross-empty-patterns',
+      'cross-empty-patterns',
       'forced-placement',
     ];
     expect(cheapTechniques).toContain(hint?.technique);
@@ -102,32 +102,28 @@ describe('Integration Tests: Basics Category', () => {
     }
   });
 
-  it('identifies shared-row-column technique', async () => {
-    // Shared-row-column is available in the system
-    const hasSharedRowColumn = techniquesInOrder.some(t => t.id === 'shared-row-column');
-    expect(hasSharedRowColumn).toBe(true);
-    
-    // Verify it can be called
-    const state = makeState();
-    
-    // Create a scenario where shared-row-column might apply:
-    // Two regions that both need stars and all possible placements are in the same row
-    // Mark all cells as cross first
-    for (let r = 0; r < 10; r++) {
-      for (let c = 0; c < 10; c++) {
-        state.cells[r][c] = 'cross';
-      }
+  it('reaches shared-row-column through G18_sharedRowColumn', async () => {
+    // The rule is a schema since port 18 of specs/schema-engine.md; its registry
+    // row is gone, so the check moves to the schema registry and to the rule
+    // itself: two regions that can only place their stars in row 0 fill it.
+    initSchemas();
+    expect(getSchema('G18_sharedRowColumn')).toBeDefined();
+    expect((techniquesInOrder.map((t) => t.id) as string[]).includes('shared-row-column')).toBe(false);
+
+    const regions = Array.from({ length: 10 }, () => new Array(10).fill(9));
+    for (let col = 0; col < 10; col += 1) {
+      regions[0][col] = col < 3 ? 0 : col < 6 ? 1 : 2;
     }
-    
-    // Region 1: only leave empty cells in row 0
-    // Region 2: only leave empty cells in row 0
-    // This should trigger shared-row-column
-    // (Note: This is a simplified test - actual detection depends on region layout)
-    
-    const hint = await findNextHint(state);
-    
-    // Shared-row-column should be available
-    expect(hasSharedRowColumn).toBe(true);
+    const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
+    for (let r = 0; r < 10; r += 1) {
+      for (let c = 0; c < 10; c += 1) state.cells[r][c] = 'cross';
+    }
+    for (const col of [0, 2, 3, 5, 6, 7, 8, 9]) state.cells[0][col] = 'empty';
+
+    const apps = await G18Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+    const app = apps.find((entry) => entry.params.unitKind === 'row' && entry.params.areaId === 0);
+    expect(app).toBeDefined();
+    expect(app!.params.forcedEmpty).toEqual([6, 7, 8, 9]);
   });
 
   it('reaches exclusion through G7_exclusion', async () => {

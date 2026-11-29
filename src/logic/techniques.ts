@@ -7,24 +7,14 @@ import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
 import { findTrivialMarksResult } from './techniques/trivialMarks';
 import { findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
-import { findSharedRowColumnResult } from './techniques/sharedRowColumn';
-import { findAdjacentExclusionResult } from './techniques/adjacentExclusion';
-import { findBandBlockDeficitResult } from './techniques/bandBlockDeficit';
 import { findForcedPlacementResult } from './techniques/forcedPlacement';
 import { findLineCaseSplitResult } from './techniques/lineCaseSplit';
-import { findPartialUndercountingResult } from './techniques/partialUndercounting';
 import { findFinnedCountsResult } from './techniques/finnedCounts';
 import { findAtSeaResult } from './techniques/atSea';
 import { findByAThreadAtSeaResult } from './techniques/byAThreadAtSea';
-import { findKissingLsResult } from './techniques/kissingLs';
-import { findTheMResult } from './techniques/theM';
-import { findPressuredTsResult } from './techniques/pressuredTs';
-import { findFishResult } from './techniques/fish';
-import { findNRooksResult } from './techniques/nRooks';
 import { findEntanglementResult } from './techniques/entanglement';
 import { findEntanglementPatternResult } from './techniques/entanglementPatterns';
 import { findSchemaBasedResult } from './techniques/schemaBased';
-import { findRegionCandidatesResult } from './techniques/regionCandidates';
 import { findForcingChainsResult } from './techniques/forcingChains';
 import { techniqueNameById } from './techniqueNames';
 
@@ -52,7 +42,7 @@ export interface Technique {
  * Ordering principles:
  *   1. Basics (trivial, cheap, always applicable) first.
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
- *   3. Counting techniques (partial-undercounting→finned-counts) in middle.
+ *   3. Counting techniques (finned-counts) in the middle.
  *   4. Shape/pattern idiosyncrasies after counting.
  *   5. Expensive search techniques (entanglement, by-a-thread-at-sea) last.
  *
@@ -70,23 +60,9 @@ export const techniquesInOrder: Technique[] = [
   },
   // ── Exclusion family ────────────────────────────────────────────────────────
   //    exclusion itself is G7_exclusion; see src/logic/schemas/schemas/.
-  {
-    id: 'adjacent-exclusion',
-    name: techniqueNameById['adjacent-exclusion'],
-    expensive: true,
-    findResult: findAdjacentExclusionResult,
-  },
-  {
-    id: 'band-block-deficit',
-    name: techniqueNameById['band-block-deficit'],
-    findResult: findBandBlockDeficitResult,
-  },
-  {
-    id: 'shared-row-column',
-    name: techniqueNameById['shared-row-column'],
-    expensive: true,
-    findResult: findSharedRowColumnResult,
-  },
+  //    adjacent-exclusion is G17_adjacentExclusion; see src/logic/schemas/schemas/.
+  //    band-block-deficit is G21_bandBlockDeficit; see src/logic/schemas/schemas/.
+  //    shared-row-column is G18_sharedRowColumn; see src/logic/schemas/schemas/.
   {
     id: 'cross-empty-patterns',
     name: techniqueNameById['cross-empty-patterns'],
@@ -103,12 +79,7 @@ export const techniquesInOrder: Technique[] = [
     expensive: true,
     findResult: findLineCaseSplitResult,
   },
-  {
-    id: 'region-candidates',
-    name: techniqueNameById['region-candidates'],
-    expensive: true,
-    findResult: findRegionCandidatesResult,
-  },
+  //    region-candidates is G19_regionCandidates; see src/logic/schemas/schemas/.
   {
     id: 'forcing-chains',
     name: techniqueNameById['forcing-chains'],
@@ -118,12 +89,7 @@ export const techniquesInOrder: Technique[] = [
   // ── Counting (ordered by win rate from benchmark; locked-outside-footprint,
   //    square-counting, undercounting and overcounting are G15/G12/G5/G6
   //    schemas now) ──────────────────────────────────────────────────────────
-  {
-    id: 'partial-undercounting',
-    name: techniqueNameById['partial-undercounting'],
-    expensive: true,
-    findResult: findPartialUndercountingResult,
-  },
+  //    partial-undercounting is G20_partialUndercount; see src/logic/schemas/schemas/.
   {
     id: 'finned-counts',
     name: techniqueNameById['finned-counts'],
@@ -138,36 +104,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['at-sea'],
     expensive: true,
     findResult: findAtSeaResult,
-  },
-  {
-    id: 'kissing-ls',
-    name: techniqueNameById['kissing-ls'],
-    expensive: true,
-    findResult: findKissingLsResult,
-  },
-  {
-    id: 'the-m',
-    name: techniqueNameById['the-m'],
-    expensive: true,
-    findResult: findTheMResult,
-  },
-  {
-    id: 'pressured-ts',
-    name: techniqueNameById['pressured-ts'],
-    expensive: true,
-    findResult: findPressuredTsResult,
-  },
-  {
-    id: 'fish',
-    name: techniqueNameById['fish'],
-    expensive: true,
-    findResult: findFishResult,
-  },
-  {
-    id: 'n-rooks',
-    name: techniqueNameById['n-rooks'],
-    expensive: true,
-    findResult: findNRooksResult,
   },
   {
     id: 'schema-based',

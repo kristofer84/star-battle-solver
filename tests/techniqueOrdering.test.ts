@@ -22,12 +22,14 @@ describe('Technique Ordering', () => {
     // Basics first: the cheapest always-applicable rules lead. `simple-shapes`
     // is G13_simpleShapes since port 13 of specs/schema-engine.md.
     expect(ids[0]).toBe('trivial-marks');
-    expect(ids[1]).toBe('adjacent-exclusion');
+    // The whole exclusion family is schemas now (exclusion G7, pressured
+    // exclusion G8, adjacent exclusion G17, shared row/column G18, band block
+    // deficit G21), so the basics are followed by the pattern rows.
+    expect(ids[1]).toBe('cross-empty-patterns');
 
-    // O(n^2) exclusion-family rules come before the counting rules. `exclusion`
-    // itself is G7_exclusion since port 7 of specs/schema-engine.md.
+    // Cheap rules come before the counting rules.
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('adjacent-exclusion')).toBeLessThan(index('partial-undercounting'));
+    expect(index('cross-empty-patterns')).toBeLessThan(index('finned-counts'));
 
     // Search-shaped techniques come last, after the cheap pattern rules.
     for (const id of ['by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
@@ -102,19 +104,11 @@ describe('Technique Ordering', () => {
     const allTechniqueIds: TechniqueId[] = [
       'trivial-marks',
       'square-counting',
-      'adjacent-exclusion',
-      'band-block-deficit',
-      'shared-row-column',
       'cross-empty-patterns',
       'forced-placement',
       'line-case-split',
       'finned-counts',
       'at-sea',
-      'kissing-ls',
-      'the-m',
-      'pressured-ts',
-      'fish',
-      'n-rooks',
       'schema-based',
       'entanglement-patterns',
       'entanglement',
@@ -136,10 +130,13 @@ describe('Technique Ordering', () => {
     // squeeze and set-differentials, which are G10 and G11, and minus
     // locked-outside-footprint and by-a-thread, which are G15 and G16, and minus
     // square-counting, simple-shapes and composite-shapes, which are G12, G13
-    // and G14.
-    expect(techniquesInOrder).toHaveLength(21);
+    // and G14, minus adjacent-exclusion and shared-row-column, which are G17 and
+    // G18, and minus kissing-ls, the-m, pressured-ts, fish and n-rooks, which
+    // are G22-G26, and minus region-candidates, partial-undercounting and
+    // band-block-deficit, which are G19-G21.
+    expect(techniquesInOrder).toHaveLength(11);
     // finned-counts is the one registered body that still returns null.
-    expect(liveTechniques).toHaveLength(20);
+    expect(liveTechniques).toHaveLength(10);
   });
 
   it('should have unique technique IDs', () => {
@@ -173,8 +170,7 @@ describe('Technique Ordering', () => {
     // outrank an earlier cross (see the hoist regression below).
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
-      'adjacent-exclusion', 'band-block-deficit',
-      'shared-row-column', 'cross-empty-patterns',
+      'cross-empty-patterns',
       'forced-placement',
     ];
     expect(cheapTechniques).toContain(hint?.technique);

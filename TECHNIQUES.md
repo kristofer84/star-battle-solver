@@ -12,16 +12,16 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 21 | `techniquesInOrder` |
-| Live rows | 20 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Registry rows | 11 | `techniquesInOrder` |
+| Live rows | 10 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
-| Technique modules | 23 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 36 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 16 | `G1`-`G16` below |
+| Technique modules | 12 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 46 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 26 rows, 27 rules | `G1`-`G26` below |
 
 ### Ported into the schema engine
 
-These sixteen rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
+These rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
 
 | Guide technique | Schema | File |
 |---|---|---|
@@ -39,6 +39,18 @@ These sixteen rules no longer have a technique file or a registry row; the port 
 | Square Counting | `G12` Square Counting | `src/logic/schemas/schemas/G12_squareCounting.ts` |
 | Simple Shapes | `G13` Simple Shapes | `src/logic/schemas/schemas/G13_simpleShapes.ts` |
 | Composite Shapes | `G14` Composite Shapes | `src/logic/schemas/schemas/G14_compositeShapes.ts` |
+| Locked Outside Footprint | `G15` Locked Outside Footprint | `src/logic/schemas/schemas/G15_lockedOutsideFootprint.ts` |
+| By a Thread | `G16` By a Thread (branch) | `src/logic/schemas/schemas/G16_byAThread.ts` |
+| Adjacent Exclusion | `G17` Adjacent Exclusion | `src/logic/schemas/schemas/G17_adjacentExclusion.ts` |
+| Shared Row/Column | `G18` Shared Row/Column | `src/logic/schemas/schemas/G18_sharedRowColumn.ts` |
+| Region Candidates | `G19` Region Candidates | `src/logic/schemas/schemas/G19_regionCandidates.ts` |
+| Partial Undercounting | `G20` Partial Undercount | `src/logic/schemas/schemas/G20_partialUndercount.ts` |
+| Band Block Deficit | `G21` Band Block Deficit | `src/logic/schemas/schemas/G21_bandBlockDeficit.ts` |
+| Kissing Ls | `G22` Kissing Ls | `src/logic/schemas/schemas/G22_kissingLs.ts` |
+| The M | `G23` The M | `src/logic/schemas/schemas/G23_theM.ts` |
+| Pressured Ts | `G24` Pressured Ts | `src/logic/schemas/schemas/G24_pressuredTs.ts` |
+| Fish | `G25` Fish | `src/logic/schemas/schemas/G25_fish.ts` |
+| N Rooks | `G26` N Rooks | `src/logic/schemas/schemas/G26_nRooks.ts` |
 
 Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses.
 `tests/propertyTests.test.ts` reaches G7 through `G7Schema.apply`, so the property
@@ -136,19 +148,23 @@ Same idea as Exclusion but with a deeper check: after placing the hypothetical s
 - **Output**: direct `hint (place-cross)`
 - **Cost**: expensive (iterates over all empty cells with propagation)
 
-#### Adjacent Exclusion
-For each empty cell, checks whether all valid placements for a unit's remaining stars are 8-adjacent to that cell. If so, that cell cannot be a star (it would block all options for that unit).
-- **Output**: direct `hint (place-cross)`
-- **Cost**: expensive
+#### Adjacent Exclusion (`G17_adjacentExclusion` schema, tier 2)
+For each empty cell, asks whether some unit that still needs stars can place them anywhere but next to that cell. Assuming a star there rules out the cell's eight neighbours, so when the unit's remaining stars no longer fit outside that shadow, the cell is a cross. Regions are checked first, then rows and columns, as the deleted body did; the unit the cell belongs to is not checked, because there the hypothesis hands the unit a star of its own (that reading is G8's).
+- **Output**: direct `hint (place-cross)` through the schema verifier; `CellDeduction forceEmpty` in the pool
+- **Cost**: nine shadow cells and their units per empty cell, ~4 ms per full pass on a 10×10
+- **Status**: a tier-2 schema since the port; `techniques/adjacentExclusion.ts` is gone.
 
-#### Band Block Deficit
-Within a horizontal or vertical band of N rows/columns, 2×2 blocks can absorb at most one star each. If the total band star capacity (blocked by existing crosses and 2×2 constraints) is tight, cells that would exceed the block budget must be crosses.
-- **Output**: direct `hint (place-cross)`
+#### Band Block Deficit (`G21_bandBlockDeficit` schema, tier 2)
+Within a strip of two rows or columns, 2×2 blocks can absorb at most one star each. If `k` disjoint star-free blocks cover every strip empty cell that does not touch a candidate cell C, then at most `k` of the strip's remaining stars can go there and the rest must touch C — so C is a cross. The rule is the `N = 1` case of adjacent exclusion widened to a two-wide strip.
+- **Output**: direct `hint (place-cross)` through the schema verifier; `CellDeduction forceEmpty` in the pool
+- **Cost**: an exact cover search over at most `size − 1` blocks per strip, ~1 ms per strip
+- **Status**: a tier-2 schema since the port; `techniques/bandBlockDeficit.ts` is gone.
 
-#### Shared Row/Column
-When multiple regions have all their valid placements confined to the same rows or columns (like Locked Row/Column but for multiple regions simultaneously), cells in those rows/columns belonging to other regions must be crosses.
-- **Output**: direct `hint (place-cross)`
-- **Cost**: expensive (scans all pairs/triples of regions)
+#### Shared Row/Column (`G18_sharedRowColumn` schema, tier 2)
+When several regions cannot spend their remaining stars outside one row or column, they fill that unit's quota between them, and the unit's other cells are crosses. The schema takes the first `remaining(unit)` confined regions: each contributes at least one star, so together they account for the whole quota. The deleted body's two branches (one confined region when the unit already holds a star, two when it does not) are the `remaining = 1` and `remaining = 2` cases of that one statement.
+- **Output**: direct `hint (place-cross)` through the schema verifier; `CellDeduction forceEmpty` in the pool
+- **Cost**: one packing test per unit and region, ~40 per pass on a 10×10
+- **Status**: a tier-2 schema since the port; `techniques/sharedRowColumn.ts` is gone.
 
 #### Cross-Empty Patterns
 Detects specific configurations where crosses and empty cells in a row/column force structural constraints. Example: a row with exactly 5 crosses and 5 adjacent empties in a known pattern forces the 2nd and 4th empties to be crosses (they cannot both be stars given adjacency).
@@ -172,10 +188,11 @@ For rows or columns with few remaining empty cells (≤4) and few remaining star
 - **Cost**: expensive (propagation per branch)
 - **Benchmark**: ~332 wins per 1000 puzzles
 
-#### Region Candidates
-For each region, enumerates all valid subsets of `starsPerUnit` empty cells that satisfy: mutual non-adjacency, no adjacency to existing stars, and row/col quotas. Cells appearing in zero valid subsets must be crosses; cells in all valid subsets must be stars.
-- **Output**: `CellDeduction forceEmpty/forceStar`
+#### Region Candidates (`G19_regionCandidates` schema, tier 2)
+For each region, enumerates all valid subsets of `starsPerUnit` empty cells that satisfy: mutual non-adjacency, no adjacency to existing stars, and row/col quotas. Cells appearing in zero valid subsets must be crosses; cells in all valid subsets must be stars. Up to 22 candidates, as in the deleted body; where G13_simpleShapes also enumerates a region it runs first (tier 1) and this schema adds the larger regions and the quota test.
+- **Output**: `CellDeduction forceEmpty/forceStar` in the pool, through the schema verifier
 - **Benchmark**: ~30 wins per 200 puzzles; complements Line Case-Split with a region-centered view
+- **Status**: a tier-2 schema since the port; `techniques/regionCandidates.ts` is gone.
 
 #### Forcing Chains (Depth-1)
 For each empty cell in a constrained unit (≤4 empty cells in its row, column, or region), tests two hypotheses:
@@ -218,10 +235,11 @@ Computes a lower bound on how many stars must fall within a composite shape (uni
 - **Cost**: expensive
 - **Status**: a tier-2 schema since the port; `techniques/undercounting.ts` is gone. The old per-cell `countSolutions` confirmation moved to the schema verifier, which every schema hint already goes through.
 
-#### Partial Undercounting (24 wins/1000, ~0.1%)
-Variant of Undercounting for partial overlaps. Very slow (avg 16622ms wasted before winning) and rarely decisive — runs after all higher-win-rate counting techniques.
-- **Output**: `AreaDeduction minStars`
-- **Cost**: very expensive
+#### Partial Undercounting (`G20_partialUndercount` schema, tier 2)
+The star side of the band-saturation rule that G6 states as crosses. For a band of one to four rows or columns, a region's mandatory contribution is `remaining − (what fits outside)`, those minimums cannot exceed the band's quota, and when they are equal a region whose in-band candidates are exactly its minimum must place all of them. It is not G5: G5 intersects one unit with a region group, this ranges over bands and sums per-region minima, which is what makes the minimum exact.
+- **Output**: `ExclusiveSetDeduction` per tight region, beside the forced-star cell marks
+- **Cost**: the same 385-band loop as G6, ~40 ms per full pass
+- **Status**: a tier-2 schema since the port; `techniques/partialUndercounting.ts` is gone. Its `countSolutions`-free arithmetic is kept whole — the old body never counted solutions, so nothing moved to the verifier.
 
 #### Finned Counts (0 wins)
 Case analysis on "fin" cells — cells that are the sole exception in a counting argument. Rarely produces deductions in practice. Kept as a deduction contributor.

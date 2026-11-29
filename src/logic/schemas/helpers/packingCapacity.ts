@@ -174,6 +174,42 @@ export function canPackTogether(view: PackingView, cells: CellId[]): boolean {
   return true;
 }
 
+/**
+ * True when `k` of `cells` can hold stars at the same time: mutually
+ * non-adjacent and inside every quota.
+ *
+ * This is the feasibility half of {@link maxPackableStars}, and it exists
+ * separately because the rules that ask it ask about cell sets far larger than
+ * eight (a whole region minus a cell's neighbourhood), where the fixed-size loop
+ * of `maxPackableStars` gives up and returns its limit. A depth-first search
+ * that stops at the first `k`-packing is cheap for the `k` these rules use: with
+ * two stars per unit it visits at most one pair per candidate pair.
+ *
+ * Like `maxPackableStars` it is combinatorics over the current board, not a
+ * search for solutions: it never looks past the state it is given.
+ */
+export function packsAtLeast(view: PackingView, cells: CellId[], k: number): boolean {
+  if (k <= 0) return true;
+  if (cells.length < k) return false;
+
+  const chosen: CellId[] = [];
+
+  function visit(start: number): boolean {
+    if (chosen.length >= k) return true;
+    if (chosen.length + (cells.length - start) < k) return false;
+    for (let index = start; index < cells.length; index += 1) {
+      chosen.push(cells[index]);
+      const fits = canPackTogether(view, chosen);
+      const found = fits && visit(index + 1);
+      chosen.pop();
+      if (found) return true;
+    }
+    return false;
+  }
+
+  return visit(0);
+}
+
 function combinations<T>(items: T[], k: number): T[][] {
   if (k === 0) return [[]];
   if (k > items.length) return [];

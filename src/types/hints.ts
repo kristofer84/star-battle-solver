@@ -8,29 +8,19 @@ export type TechniqueId =
   // compares a block deduction's technique against it. Delete both together.
   | 'square-counting'
   | 'cross-empty-patterns'
-  | 'shared-row-column'
-  | 'adjacent-exclusion'
-  | 'band-block-deficit'
   | 'forced-placement'
   | 'line-case-split'
   // 2. Counting
-  | 'partial-undercounting'
   | 'finned-counts'
   // 3. Uniqueness
   | 'at-sea'
   | 'by-a-thread-at-sea'
   // 4. Idiosyncrasies
-  | 'kissing-ls'
-  | 'the-m'
-  | 'pressured-ts'
-  | 'fish'
-  | 'n-rooks'
   | 'entanglement'
   | 'entanglement-patterns'
   // 5. Schema-based (new)
   | 'schema-based'
   // 6. New techniques
-  | 'region-candidates'
   | 'forcing-chains';
 
 export type HintKind = 'place-star' | 'place-cross';
