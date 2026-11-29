@@ -143,3 +143,35 @@ export interface Schema {
   apply(ctx: SchemaContext): Promise<SchemaApplication[]>;
 }
 
+/**
+ * One case of a case split: what is assumed, what follows, and whether it dies.
+ */
+export interface SchemaBranch {
+  /** The case being assumed, expressed in the schema deduction vocabulary. */
+  hypothesis: SchemaDeduction[];
+  /** Deductions that hold in this case. Empty when the case dies at once. */
+  forced: SchemaDeduction[];
+  /** Why this case is impossible, when it is. */
+  contradiction?: string;
+}
+
+/**
+ * A schema that reasons by cases instead of by counting: it enumerates the
+ * placements of a unit and reports what every one of them forces.
+ *
+ * Two consumers read the result (`branchResolver.ts`): cross-case intersection
+ * (a deduction in every surviving case becomes a plain deduction) and dead-case
+ * elimination (a hypothesis that only appears in dead cases yields its
+ * negation).
+ */
+export interface BranchSchema extends Schema {
+  branch(ctx: SchemaContext): Promise<SchemaBranch[]>;
+}
+
+/**
+ * Narrow a schema to the branch-capable shape.
+ */
+export function isBranchSchema(schema: Schema): schema is BranchSchema {
+  return typeof (schema as Partial<BranchSchema>).branch === 'function';
+}
+

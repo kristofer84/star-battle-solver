@@ -2,7 +2,8 @@
  * Schema registry and application system
  */
 
-import type { Schema, SchemaContext, SchemaApplication } from './types';
+import type { BranchSchema, Schema, SchemaContext, SchemaApplication } from './types';
+import { isBranchSchema } from './types';
 
 /**
  * Schema registry
@@ -24,6 +25,14 @@ class SchemaRegistry {
    */
   getAllSchemas(): Schema[] {
     return [...this.schemas];
+  }
+
+  /**
+   * Get the branch-capable schemas, in the same tier-then-priority order as
+   * getAllSchemas().
+   */
+  getBranchSchemas(): BranchSchema[] {
+    return this.schemas.filter(isBranchSchema);
   }
 
   /**
@@ -49,6 +58,13 @@ export function registerSchema(schema: Schema): void {
  */
 export function getAllSchemas(): Schema[] {
   return registry.getAllSchemas();
+}
+
+/**
+ * Get the branch-capable schemas, in tier-then-priority order.
+ */
+export function getBranchSchemas(): BranchSchema[] {
+  return registry.getBranchSchemas();
 }
 
 /**
