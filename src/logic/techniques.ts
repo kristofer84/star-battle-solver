@@ -319,11 +319,6 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
   // via getPuzzleCache(state) without needing to thread a param.
   setActivePuzzleCache(state, buildPuzzleCache(state));
 
-  // When a place-cross hint is found first, we store it and keep scanning for a
-  // place-star hint. Star placements always take precedence because they are more
-  // informative (the cross is often just a consequence of a nearby forced star).
-  let firstCrossHint: { hint: Hint; techName: string; techTimeMs: number; deductions: Deduction[] } | null = null;
-
   function logAndReturn(hint: Hint, techName: string, techTimeMs: number, deductionList: Deduction[]): Hint {
     store.filteredDeductions = deductionList;
     updateDeductionStats(allGeneratedDeductions, deductionList);
@@ -344,100 +339,94 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
   }
 
   try {
-    for (const tech of liveTechniques) {
-      if (signal?.aborted) return null;
-
-      const elapsedTotal = performance.now() - startTime;
-      if (elapsedTotal > MAX_TOTAL_TIME_MS) {
-        console.error(`[TIMEOUT] findNextHint exceeded ${MAX_TOTAL_TIME_MS}ms`);
-        break;
-      }
-
-      if (store.disabledTechniques.includes(tech.id)) continue;
-
-      // If we already have a cross hint and are about to run an expensive
-      // technique, stop — we've scanned all cheap techniques for a star and
-      // found none. Return the cross rather than spending seconds on costly
-      // techniques that are unlikely to produce a simpler star deduction.
-      if (firstCrossHint !== null && tech.expensive) break;
-
-      store.currentTechnique = tech.name;
-
-      // Yield one animation frame before expensive techniques so the UI can
-      // paint the technique name and stay responsive. Fast techniques (the
-      // basics) skip this to avoid ~32 ms of unnecessary frame-wait per step.
-      if (tech.expensive) {
-        await yieldFrame();
+    // Two tiers, run in order: every live cheap technique, then — only if the
+    // cheap tier found nothing — every expensive one. `cheapTier` and
+    // `expensiveTier` carry that split; their concatenation is
+    // `hintSelectionOrder`, which is what the ordering tests assert on. The
+    // outer loop is the escalation, spelled out rather than flattened so the
+    // two passes stay visible.
+    //
+    // What the user sees when the total budget runs out: `break tiers` and a
+    // null return, whether or not the cheap tier was already exhausted. The
+    // caller (App.vue) then asks `probeSolvability`, and `solvabilityFromProbe`
+    // turns "no hint found" into the `stuck` verdict, whose message is
+    // "No technique in the list applies to this position...". So a budget
+    // timeout and a genuinely stuck board look the same to the user; the
+    // `[TIMEOUT]` log line is the only thing that tells them apart.
+    tiers: for (const tier of [cheapTier, expensiveTier]) {
+      for (const tech of tier) {
         if (signal?.aborted) return null;
-      }
 
-      const techStartTime = performance.now();
-      let result: TechniqueResult;
-
-      try {
-        if (tech.findResult) {
-          const r = tech.findResult(state);
-          result = r instanceof Promise ? await r : r;
-        } else {
-          const h = tech.findHint(state);
-          result = wrapOldTechniqueResult(h instanceof Promise ? await h : h);
+        const elapsedTotal = performance.now() - startTime;
+        if (elapsedTotal > MAX_TOTAL_TIME_MS) {
+          console.error(`[TIMEOUT] findNextHint exceeded ${MAX_TOTAL_TIME_MS}ms`);
+          break tiers;
         }
 
-        if (signal?.aborted) return null;
+        if (store.disabledTechniques.includes(tech.id)) continue;
 
-        const duration = performance.now() - techStartTime;
-        if (duration > MAX_TECHNIQUE_TIME_MS) {
-          console.error(`[TIMEOUT] ${tech.name} took ${duration.toFixed(0)}ms`);
+        store.currentTechnique = tech.name;
+
+        // Yield one animation frame before expensive techniques so the UI can
+        // paint the technique name and stay responsive. Fast techniques (the
+        // basics) skip this to avoid ~32 ms of unnecessary frame-wait per step.
+        if (tech.expensive) {
+          await yieldFrame();
+          if (signal?.aborted) return null;
+        }
+
+        const techStartTime = performance.now();
+        let result: TechniqueResult;
+
+        try {
+          if (tech.findResult) {
+            const r = tech.findResult(state);
+            result = r instanceof Promise ? await r : r;
+          } else {
+            const h = tech.findHint(state);
+            result = wrapOldTechniqueResult(h instanceof Promise ? await h : h);
+          }
+
+          if (signal?.aborted) return null;
+
+          const duration = performance.now() - techStartTime;
+          if (duration > MAX_TECHNIQUE_TIME_MS) {
+            console.error(`[TIMEOUT] ${tech.name} took ${duration.toFixed(0)}ms`);
+            result = { type: 'none' };
+          }
+        } catch (err) {
+          console.error(`[ERROR] ${tech.name} failed:`, err);
           result = { type: 'none' };
         }
-      } catch (err) {
-        console.error(`[ERROR] ${tech.name} failed:`, err);
-        result = { type: 'none' };
-      }
 
-      const techTimeMs = performance.now() - techStartTime;
-      testedTechniques.push({ technique: tech.name, timeMs: techTimeMs });
+        const techTimeMs = performance.now() - techStartTime;
+        testedTechniques.push({ technique: tech.name, timeMs: techTimeMs });
 
-      if (techTimeMs > 200) {
-        console.warn(`[PERF] ${tech.name} took ${techTimeMs.toFixed(0)}ms`);
-      }
+        if (techTimeMs > 200) {
+          console.warn(`[PERF] ${tech.name} took ${techTimeMs.toFixed(0)}ms`);
+        }
 
-      if (result.type === 'hint') {
-        const deductionList = result.deductions ?? [];
-        allGeneratedDeductions.push(...deductionList);
-        if (result.hint.kind === 'place-star') {
-          // Star placements take priority — return immediately.
+        // First hint of any kind wins. There is no star-over-cross hoist: a star
+        // held back the cross the user could have had in 5 ms (review P1-5), and
+        // "a star is more informative" is not a rule the ordering can express.
+        if (result.type === 'hint') {
+          const deductionList = result.deductions ?? [];
+          allGeneratedDeductions.push(...deductionList);
           return logAndReturn(result.hint, tech.name, techTimeMs, deductionList);
         }
-        // place-cross: save it if it's the first, then keep scanning for a star.
-        if (firstCrossHint === null) {
-          firstCrossHint = { hint: result.hint, techName: tech.name, techTimeMs, deductions: deductionList };
-        }
-        continue;
-      }
 
-      if (result.type === 'deductions') {
-        allGeneratedDeductions.push(...result.deductions);
-        accumulatedDeductions = mergeDeductions(accumulatedDeductions, result.deductions);
+        if (result.type === 'deductions') {
+          allGeneratedDeductions.push(...result.deductions);
+          accumulatedDeductions = mergeDeductions(accumulatedDeductions, result.deductions);
 
-        const analysis = analyzeDeductionsWithContext(accumulatedDeductions, state);
-        store.filteredDeductions = analysis.hint ? analysis.supportingDeductions : analysis.validDeductions;
+          const analysis = analyzeDeductionsWithContext(accumulatedDeductions, state);
+          store.filteredDeductions = analysis.hint ? analysis.supportingDeductions : analysis.validDeductions;
 
-        if (analysis.hint) {
-          const deductionList = analysis.supportingDeductions;
-          if (analysis.hint.kind === 'place-star') {
-            return logAndReturn(analysis.hint, tech.name, techTimeMs, deductionList);
-          }
-          if (firstCrossHint === null) {
-            firstCrossHint = { hint: analysis.hint, techName: tech.name, techTimeMs, deductions: deductionList };
+          if (analysis.hint) {
+            return logAndReturn(analysis.hint, tech.name, techTimeMs, analysis.supportingDeductions);
           }
         }
       }
-    }
-
-    // No star hint found — return the earliest cross hint if one was collected.
-    if (firstCrossHint !== null) {
-      return logAndReturn(firstCrossHint.hint, firstCrossHint.techName, firstCrossHint.techTimeMs, firstCrossHint.deductions);
     }
 
     const totalTimeMs = performance.now() - startTime;
@@ -461,5 +450,29 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
 
 /** Techniques that actually run. `techniquesInOrder` also carries disabled rows. */
 export const liveTechniques: Technique[] = techniquesInOrder.filter((t) => !t.disabled);
+
+/**
+ * The cheap tier: every live technique without `expensive`, in registry order.
+ * This is the pass that must stay under a frame budget; it holds the whole
+ * basics/exclusion/counting core.
+ */
+export const cheapTier: Technique[] = liveTechniques.filter((t) => !t.expensive);
+
+/**
+ * The escalation tier: the rest, in registry order. Runs only when the cheap
+ * tier produced no hint at all, so its cost is paid once per step at worst.
+ */
+export const expensiveTier: Technique[] = liveTechniques.filter((t) => t.expensive);
+
+/**
+ * Selection order for one hint: `[...cheapTier, ...expensiveTier]`.
+ *
+ * The key is (tier, registry index), not kind and not cost: a cheaper tier
+ * always wins over an earlier expensive row, and inside a tier the earlier
+ * registry row wins. If two techniques in the same tier both fire, the first
+ * one in this array returns and the later one is never asked, so the order is
+ * deterministic and does not depend on Map/Set iteration.
+ */
+export const hintSelectionOrder: Technique[] = [...cheapTier, ...expensiveTier];
 
 export { techniqueNameById } from './techniqueNames';

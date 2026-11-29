@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { techniquesInOrder, liveTechniques, techniqueNameById, findNextHint } from '../src/logic/techniques';
+import {
+  techniquesInOrder,
+  liveTechniques,
+  cheapTier,
+  expensiveTier,
+  hintSelectionOrder,
+  techniqueNameById,
+  findNextHint,
+} from '../src/logic/techniques';
 import type { TechniqueId } from '../src/types/hints';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import { TEST_REGIONS } from './testBoard';
@@ -29,6 +37,61 @@ describe('Technique Ordering', () => {
     const disabled = techniquesInOrder.filter((t) => t.disabled).map((t) => t.id).sort();
     expect(disabled).toEqual(['finned-counts', 'set-differentials']);
     expect(liveTechniques.length).toBe(techniquesInOrder.length - disabled.length);
+  });
+
+  it('selects by tier first, then registry row — never by hint kind', () => {
+    const selection = hintSelectionOrder.map((t) => t.id);
+
+    // The selection order is exactly the cheap tier followed by the expensive
+    // tier, and together they cover every live technique once.
+    expect(selection).toEqual([...cheapTier.map((t) => t.id), ...expensiveTier.map((t) => t.id)]);
+    expect([...selection].sort()).toEqual(liveTechniques.map((t) => t.id).sort());
+    expect(new Set(selection).size).toBe(selection.length);
+
+    // Cheap tier first, and nothing expensive sneaks in before it is exhausted.
+    const firstExpensive = selection.findIndex((id) => expensiveTier.some((t) => t.id === id));
+    expect(firstExpensive).toBe(cheapTier.length);
+    for (let i = 0; i < cheapTier.length; i += 1) {
+      expect(expensiveTier.some((t) => t.id === selection[i])).toBe(false);
+    }
+
+    // Within a tier the registry row decides, so two techniques that both fire
+    // in the same tier resolve to the earlier row, deterministically.
+    const registryIndex = (id: TechniqueId) => techniquesInOrder.findIndex((t) => t.id === id);
+    for (const tier of [cheapTier, expensiveTier]) {
+      const rows = tier.map((t) => registryIndex(t.id));
+      expect(rows).toEqual([...rows].sort((a, b) => a - b));
+    }
+
+    // The first row is the baseline rule and the last is the uniqueness search:
+    // no hoist, no reordering by expected hint quality.
+    expect(selection[0]).toBe('trivial-marks');
+    expect(selection[selection.length - 1]).toBe('by-a-thread-at-sea');
+  });
+
+  it('returns the first hint of any kind, without holding a cross back for a star', async () => {
+    // Regression for review P1-5. On this state the first registry row
+    // (trivial-marks) yields five crosses while the next row (simple-shapes)
+    // yields a star at R10C10. The old star hoist returned the star, a kind
+    // preference the documented ordering does not have.
+    const def = createEmptyPuzzleDef();
+    def.regions = TEST_REGIONS;
+    const state = createEmptyPuzzleState(def);
+
+    const marks: Array<[number, number, 'star' | 'cross']> = [
+      [2, 4, 'star'],
+      [1, 5, 'cross'], [2, 3, 'cross'], [2, 7, 'cross'], [3, 4, 'cross'], [3, 9, 'cross'],
+      [4, 2, 'cross'], [4, 5, 'cross'], [7, 7, 'cross'], [8, 6, 'cross'], [8, 9, 'cross'], [9, 4, 'cross'],
+    ];
+    for (const [row, col, value] of marks) state.cells[row][col] = value;
+
+    const hint = await findNextHint(state);
+    expect(hint).not.toBeNull();
+    expect(hint?.technique).toBe('trivial-marks');
+    expect(hint?.kind).toBe('place-cross');
+    expect(
+      hint!.resultCells.map((c) => `${c.row},${c.col}`).sort(),
+    ).toEqual(['1,3', '1,4', '2,5', '3,3', '3,5']);
   });
 
   it('should have all technique IDs mapped to names', () => {
@@ -104,9 +167,9 @@ describe('Technique Ordering', () => {
 
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    // Star placements take priority over crosses. The hint should come from a
-    // cheap (non-expensive) technique — either a star-placing one or the
-    // earliest cross-placing one if no star is forced.
+    // Selection is monotone: the first row that yields a hint of any kind wins,
+    // and that row is in the cheap tier. A star from a later row does not
+    // outrank an earlier cross (see the hoist regression below).
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes', 'exclusion',
