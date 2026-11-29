@@ -10,6 +10,12 @@ const originalConsole = {
 };
 
 /**
+ * True while the console is captured. Guards against stacking wrappers (which
+ * would record every line twice) and makes start/stop idempotent.
+ */
+let captureActive = false;
+
+/**
  * Format console arguments into a string representation
  */
 function formatConsoleArgs(args: unknown[]): string {
@@ -28,65 +34,57 @@ function formatConsoleArgs(args: unknown[]): string {
   }).join(' ');
 }
 
+function capture(level: 'log' | 'debug' | 'info' | 'warn' | 'error', args: unknown[]) {
+  addConsoleLogEntry({
+    timestamp: Date.now(),
+    level,
+    args,
+    formatted: formatConsoleArgs(args),
+  });
+}
+
 /**
- * Intercept console methods and store logs
+ * Start capturing console output into the store.
+ *
+ * Capturing runs only while the developer panel is open, so the buffer does not
+ * grow during normal play. Calling this twice is a no-op.
  */
-export function setupConsoleInterceptor() {
+export function startConsoleCapture(): void {
+  if (captureActive) return;
+  captureActive = true;
+
   console.log = (...args: unknown[]) => {
     originalConsole.log(...args);
-    addConsoleLogEntry({
-      timestamp: Date.now(),
-      level: 'log',
-      args,
-      formatted: formatConsoleArgs(args),
-    });
+    capture('log', args);
   };
 
   console.debug = (...args: unknown[]) => {
     originalConsole.debug(...args);
-    addConsoleLogEntry({
-      timestamp: Date.now(),
-      level: 'debug',
-      args,
-      formatted: formatConsoleArgs(args),
-    });
+    capture('debug', args);
   };
 
   console.info = (...args: unknown[]) => {
     originalConsole.info(...args);
-    addConsoleLogEntry({
-      timestamp: Date.now(),
-      level: 'info',
-      args,
-      formatted: formatConsoleArgs(args),
-    });
+    capture('info', args);
   };
 
   console.warn = (...args: unknown[]) => {
     originalConsole.warn(...args);
-    addConsoleLogEntry({
-      timestamp: Date.now(),
-      level: 'warn',
-      args,
-      formatted: formatConsoleArgs(args),
-    });
+    capture('warn', args);
   };
 
   console.error = (...args: unknown[]) => {
     originalConsole.error(...args);
-    addConsoleLogEntry({
-      timestamp: Date.now(),
-      level: 'error',
-      args,
-      formatted: formatConsoleArgs(args),
-    });
+    capture('error', args);
   };
 }
 
 /**
- * Restore original console methods (useful for cleanup)
+ * Stop capturing and restore the original console methods.
  */
-export function restoreConsole() {
+export function stopConsoleCapture(): void {
+  if (!captureActive) return;
+  captureActive = false;
   console.log = originalConsole.log;
   console.debug = originalConsole.debug;
   console.info = originalConsole.info;
@@ -94,3 +92,21 @@ export function restoreConsole() {
   console.error = originalConsole.error;
 }
 
+/** Whether console capture is currently active (used by tests and the panel). */
+export function isConsoleCaptureActive(): boolean {
+  return captureActive;
+}
+
+/**
+ * @deprecated Use startConsoleCapture(). Kept so existing imports keep working.
+ */
+export function setupConsoleInterceptor(): void {
+  startConsoleCapture();
+}
+
+/**
+ * @deprecated Use stopConsoleCapture(). Kept so existing imports keep working.
+ */
+export function restoreConsole(): void {
+  stopConsoleCapture();
+}

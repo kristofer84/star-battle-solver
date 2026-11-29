@@ -7,6 +7,7 @@ import { samplePuzzles } from '../specs/samplePuzzles';
 import type { Hint } from '../types/hints';
 import { clearVerificationCache } from '../logic/schemas/verification/verificationCache';
 import { neighbors8 } from '../logic/helpers';
+import { isDebugEnabled } from '../utils/debugFlag';
 
 export type Mode = 'editor' | 'play';
 export type SelectionMode = 'region' | 'star' | 'cross' | 'erase';
@@ -170,15 +171,18 @@ function saveUIState(state: StoredUIState) {
 }
 
 function currentUIState(): StoredUIState {
+  // The three developer disclosures are gated by the debug flag. Writing the
+  // in-memory value while the flag is off would erase a developer's stored
+  // preference on any ordinary visit, so carry the loaded values forward then.
   return {
     mode: store.mode,
     showRowColNumbers: store.showRowColNumbers,
     showAreaLabels: store.showAreaLabels,
-    showLog: store.showLog,
+    showLog: debugEnabled ? store.showLog : uiState.showLog,
     regionTheme: store.regionTheme,
     disabledTechniques: store.disabledTechniques,
-    showDebugLog: store.showDebugLog,
-    showDeductionStats: store.showDeductionStats,
+    showDebugLog: debugEnabled ? store.showDebugLog : uiState.showDebugLog,
+    showDeductionStats: debugEnabled ? store.showDeductionStats : uiState.showDeductionStats,
     autoMarkNeighbors: store.autoMarkNeighbors,
   };
 }
@@ -202,6 +206,8 @@ function deepClonePuzzleState(state: PuzzleState): PuzzleState {
 const initialPuzzle = loadInitialPuzzle();
 const uiState = loadUIState();
 const firstVisit = isFirstVisit();
+/** Developer surface (log, debug log, deduction stats, entanglement viewer) is opt-in. */
+const debugEnabled = isDebugEnabled();
 
 export const store = reactive<StoreState>({
   mode: uiState.mode || (firstVisit ? 'play' : 'editor'),
@@ -216,9 +222,11 @@ export const store = reactive<StoreState>({
   historyIndex: 0,
   logEntries: [],
   preservedLogEntries: [],
-  showLog: uiState.showLog ?? false,
+  // Developer disclosures stay closed unless the debug flag is on, so a stale
+  // "open" from a previous debug session cannot leak onto a normal visit.
+  showLog: debugEnabled && (uiState.showLog ?? false),
   consoleLogEntries: [],
-  showDebugLog: uiState.showDebugLog ?? false,
+  showDebugLog: debugEnabled && (uiState.showDebugLog ?? false),
   regionTheme: uiState.regionTheme || 'default',
   isThinking: false,
   currentTechnique: null,
@@ -229,7 +237,7 @@ export const store = reactive<StoreState>({
     generated: { total: 0, byKind: {}, byTechnique: {} },
     used: { total: 0, byKind: {}, byTechnique: {} },
   },
-  showDeductionStats: uiState.showDeductionStats ?? false,
+  showDeductionStats: debugEnabled && (uiState.showDeductionStats ?? false),
   solveAbortController: null,
   isAutoSolving: false,
   autoMarkNeighbors: uiState.autoMarkNeighbors ?? false,
@@ -276,6 +284,9 @@ if (typeof document !== 'undefined') {
 }
 
 export function addLogEntry(entry: LogEntry) {
+  // The log panel is part of the gated developer surface, so with the flag off
+  // nothing consumes these entries; skipping them keeps state flat during play.
+  if (!debugEnabled) return;
   store.logEntries.push(entry);
 }
 
@@ -318,6 +329,9 @@ export function updateDeductionStats(generated: Deduction[], used: Deduction[]) 
 }
 
 export function addConsoleLogEntry(entry: ConsoleLogEntry) {
+  // Only the interceptor calls this, and it only runs while the developer panel
+  // is open; the guard is belt-and-braces so a stray call cannot grow the buffer.
+  if (!debugEnabled) return;
   store.consoleLogEntries.push(entry);
   // Limit console log entries to prevent memory issues (keep last 1000 entries)
   const MAX_CONSOLE_LOGS = 1000;

@@ -43,7 +43,8 @@ import {
   toggleAutoMarkNeighbors,
   type RegionTheme,
 } from './store/puzzleStore';
-import { setupConsoleInterceptor } from './utils/consoleInterceptor';
+import { startConsoleCapture, stopConsoleCapture } from './utils/consoleInterceptor';
+import { isDebugEnabled, clearDebugStoredPreference } from './utils/debugFlag';
 import type { Coords, CellState } from './types/puzzle';
 import type { TechniqueId } from './types/hints';
 import { validateState, validateRegions, getRuleViolations, isPuzzleComplete } from './logic/validation';
@@ -58,6 +59,32 @@ const selectedPuzzle = ref<string>('');
 const showEntanglementViewer = ref(false);
 const selectedPatternId = ref<string | null>(null);
 const showTechniqueManager = ref(false);
+
+// Developer surface (log, debug log, deduction stats, entanglement viewer,
+// console capture). Off unless the URL or localStorage opts in; see
+// src/utils/debugFlag.ts.
+const debugEnabled = isDebugEnabled();
+const developerOpen = ref(false);
+const debugPreferenceCleared = ref(false);
+
+/** Capture console output only while the developer panel is open. */
+function syncConsoleCapture() {
+  if (debugEnabled && developerOpen.value) {
+    startConsoleCapture();
+  } else {
+    stopConsoleCapture();
+  }
+}
+
+function toggleDeveloperPanel() {
+  developerOpen.value = !developerOpen.value;
+  syncConsoleCapture();
+}
+
+function forgetDebugPreference() {
+  clearDebugStoredPreference();
+  debugPreferenceCleared.value = true;
+}
 
 const showThinkingIndicator = computed(() => store.isThinking || store.isAutoSolving);
 const expandedLogEntries = ref(new Set<string>());
@@ -419,7 +446,6 @@ function updateUrlFromPuzzle() {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
-  setupConsoleInterceptor();
 
   const params = new URLSearchParams(window.location.search);
   const encoded = params.get('p');
@@ -440,6 +466,7 @@ watch(
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
+  stopConsoleCapture();
 });
 
 function parsePuzzleString(raw: string): { regions: number[][]; cells: CellState[][]; error: string | null } {
@@ -700,204 +727,228 @@ watch(
       />
 
       <div class="toggle-stack" style="margin-top: 1rem">
-        <div class="toggle-block">
-          <button type="button" class="btn secondary toggle-button"
-            @click="showEntanglementViewer = !showEntanglementViewer">
-            <span class="material-symbols-outlined btn__icon" aria-hidden="true">auto_awesome_motion</span>
-            <span class="btn__label">{{ showEntanglementViewer ? 'Hide' : 'Show' }} entanglement patterns</span>
-          </button>
-          <div v-if="showEntanglementViewer" class="panel-after-toggle panel-after-toggle--entanglement">
-            <div class="embedded-card">
-              <EntanglementViewer :selected-pattern-id="selectedPatternId"
-                @pattern-selected="selectedPatternId = $event" />
-            </div>
-          </div>
-        </div>
-
-        <template v-if="store.mode === 'play'">
-          <div class="toggle-block">
-            <button type="button" class="btn secondary toggle-button" @click="setShowLog(!store.showLog)">
-              <span class="material-symbols-outlined btn__icon" aria-hidden="true">list_alt</span>
-              <span class="btn__label">{{ store.showLog ? 'Hide' : 'Show' }} log</span>
+        <!-- Developer surface: hidden unless ?debug=1 or sbs:debug=1. -->
+        <template v-if="debugEnabled">
+          <div class="toggle-block toggle-block--developer">
+            <button type="button" class="btn secondary toggle-button" @click="toggleDeveloperPanel()">
+              <span class="material-symbols-outlined btn__icon" aria-hidden="true">construction</span>
+              <span class="btn__label">{{ developerOpen ? 'Hide' : 'Show' }} developer tools</span>
             </button>
-            <div v-if="store.showLog" class="panel-after-toggle">
-              <div class="panel-with-icon">
-                <button v-if="store.logEntries.length > 0 || store.preservedLogEntries.length > 0" type="button"
-                  class="panel-clear-icon" aria-label="Clear log" @click="clearLog()">
-                  <span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>
-                </button>
-                <div ref="logPanelRef" class="log-panel">
-                  <div v-if="store.preservedLogEntries.length > 0" class="log-section">
-                    <div class="log-section-header">Preserved log</div>
-                    <div class="log-entries">
-                      <div v-for="(entry, index) in store.preservedLogEntries" :key="`preserved-${index}`"
-                        class="log-entry">
-                        <div class="log-header">
-                          <span class="log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
-                          <button
-                            v-if="entry.testedTechniques && entry.testedTechniques.length > 0"
-                            class="log-technique log-technique--expandable"
-                            :aria-expanded="expandedLogEntries.has(`preserved-${index}`)"
-                            @click="toggleLogEntry(`preserved-${index}`)">
-                            {{ entry.technique }}
-                          </button>
-                          <span v-else class="log-technique">{{ entry.technique }}</span>
-                          <span class="log-time">
-                            ({{ entry.timeMs.toFixed(2) }}ms
-                            <span v-if="entry.testedTechniques && entry.testedTechniques.length > 0">
-                              / {{entry.testedTechniques.reduce((sum, t) => sum + t.timeMs, 0).toFixed(2)}}ms total
-                            </span>)
-                          </span>
-                        </div>
-                        <div class="log-message">{{ entry.message }}</div>
-                        <div v-if="entry.contributingTechniques && entry.contributingTechniques.length > 0" class="log-contributors">
-                          via: {{ entry.contributingTechniques.join(', ') }}
-                        </div>
-                        <div v-if="expandedLogEntries.has(`preserved-${index}`) && entry.testedTechniques && entry.testedTechniques.length > 0"
-                          class="log-tested-techniques">
-                          <div v-for="t in entry.testedTechniques" :key="t.technique" class="log-tested-row">
-                            <span class="log-tested-name">{{ t.technique }}</span>
-                            <span class="log-tested-time">{{ t.timeMs.toFixed(1) }}ms</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-if="store.preservedLogEntries.length > 0 && store.logEntries.length > 0" class="log-splitter">
-                
-                  </div>
-
-                  <div v-if="store.logEntries.length > 0" class="log-section">
-                    <div class="log-section-header">Current log</div>
-                    <div class="log-entries">
-                      <div v-for="(entry, index) in store.logEntries" :key="`current-${index}`" class="log-entry">
-                        <div class="log-header">
-                          <span class="log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
-                          <button
-                            v-if="entry.testedTechniques && entry.testedTechniques.length > 0"
-                            class="log-technique log-technique--expandable"
-                            :aria-expanded="expandedLogEntries.has(`current-${index}`)"
-                            @click="toggleLogEntry(`current-${index}`)">
-                            {{ entry.technique }}
-                          </button>
-                          <span v-else class="log-technique">{{ entry.technique }}</span>
-                          <span class="log-time">
-                            ({{ entry.timeMs.toFixed(2) }}ms
-                            <span v-if="entry.testedTechniques && entry.testedTechniques.length > 0">
-                              / {{entry.testedTechniques.reduce((sum, t) => sum + t.timeMs, 0).toFixed(2)}}ms total
-                            </span>)
-                          </span>
-                        </div>
-                        <div class="log-message">{{ entry.message }}</div>
-                        <div v-if="entry.contributingTechniques && entry.contributingTechniques.length > 0" class="log-contributors">
-                          via: {{ entry.contributingTechniques.join(', ') }}
-                        </div>
-                        <div v-if="expandedLogEntries.has(`current-${index}`) && entry.testedTechniques && entry.testedTechniques.length > 0"
-                          class="log-tested-techniques">
-                          <div v-for="t in entry.testedTechniques" :key="t.technique" class="log-tested-row">
-                            <span class="log-tested-name">{{ t.technique }}</span>
-                            <span class="log-tested-time">{{ t.timeMs.toFixed(1) }}ms</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-if="store.logEntries.length === 0 && store.preservedLogEntries.length === 0" class="log-empty">
-                    No log entries yet. Request a hint to see solver progress.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="toggle-block">
-            <button type="button" class="btn secondary toggle-button" @click="setShowDebugLog(!store.showDebugLog)">
-              <span class="material-symbols-outlined btn__icon" aria-hidden="true">bug_report</span>
-              <span class="btn__label">{{ store.showDebugLog ? 'Hide' : 'Show' }} debug log</span>
-            </button>
-            <div v-if="store.showDebugLog" class="panel-after-toggle">
-              <div class="panel-with-icon">
-                <button v-if="store.consoleLogEntries.length > 0" type="button" class="panel-clear-icon"
-                  aria-label="Clear debug log" @click="clearConsoleLog()">
-                  <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-                </button>
-                <div ref="debugLogPanelRef" class="debug-log-panel">
-                  <div class="debug-log-header">
-                    <div class="log-section-header">Console Debug Log</div>
-                    <div class="debug-log-count">{{ store.consoleLogEntries.length }} entries</div>
-                  </div>
-                  <div v-if="store.consoleLogEntries.length > 0" class="debug-log-entries">
-                    <div v-for="(entry, index) in store.consoleLogEntries" :key="index"
-                      :class="['debug-log-entry', `debug-log-entry--${entry.level}`]">
-                      <div class="debug-log-header-line">
-                        <span class="debug-log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
-                        <span :class="['debug-log-level', `debug-log-level--${entry.level}`]">
-                          {{ entry.level.toUpperCase() }}
-                        </span>
-                      </div>
-                      <div class="debug-log-content">{{ entry.formatted }}</div>
-                    </div>
-                  </div>
-                  <div v-else class="log-empty">
-                    No console logs yet. Console output will appear here.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="toggle-block">
-            <button type="button" class="btn secondary toggle-button" @click="setShowDeductionStats(!store.showDeductionStats)">
-              <span class="material-symbols-outlined btn__icon" aria-hidden="true">analytics</span>
-              <span class="btn__label">{{ store.showDeductionStats ? 'Hide' : 'Show' }} deduction stats</span>
-            </button>
-            <div v-if="store.showDeductionStats" class="panel-after-toggle">
-              <div class="deduction-stats-panel">
-                <div v-if="store.deductionStats.lastUpdated === null" class="log-empty">
-                  No stats yet. Request a hint to see deduction stats.
-                </div>
+            <div v-if="developerOpen" class="panel-after-toggle developer-panel">
+              <div class="developer-panel__note">
+                Console capture runs only while this panel is open.
+                <template v-if="debugPreferenceCleared">Stored preference cleared.</template>
                 <template v-else>
-                  <div class="deduction-stats-section">
-                    <div class="deduction-stats-heading">
-                      Generated
-                      <span class="deduction-stats-total">{{ store.deductionStats.generated.total }}</span>
-                    </div>
-                    <div v-if="store.deductionStats.generated.total > 0" class="deduction-stats-rows">
-                      <div v-for="[kind, count] in Object.entries(store.deductionStats.generated.byKind)" :key="kind" class="deduction-stats-row">
-                        <span class="deduction-stats-label">{{ kind }}</span>
-                        <span class="deduction-stats-count">{{ count }}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="deduction-stats-section">
-                    <div class="deduction-stats-heading">
-                      Used
-                      <span class="deduction-stats-total">{{ store.deductionStats.used.total }}</span>
-                    </div>
-                    <div v-if="store.deductionStats.used.total > 0" class="deduction-stats-rows">
-                      <div v-for="[kind, count] in Object.entries(store.deductionStats.used.byKind)" :key="kind" class="deduction-stats-row">
-                        <span class="deduction-stats-label">{{ kind }}</span>
-                        <span class="deduction-stats-count">{{ count }}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="deduction-stats-section">
-                    <div class="deduction-stats-heading">By technique (used)</div>
-                    <div v-if="store.deductionStats.used.total > 0" class="deduction-stats-rows">
-                      <div v-for="[techId, count] in Object.entries(store.deductionStats.used.byTechnique)" :key="techId" class="deduction-stats-row">
-                        <span class="deduction-stats-label">{{ techniqueNameById[techId as keyof typeof techniqueNameById] ?? techId }}</span>
-                        <span class="deduction-stats-count">{{ count }}</span>
-                      </div>
-                    </div>
-                    <div v-else class="log-empty">None</div>
-                  </div>
+                  Enabled by <code>?debug=1</code> or <code>sbs:debug=1</code> in localStorage.
+                  <button type="button" class="developer-panel__link" @click="forgetDebugPreference()">
+                    Forget stored preference
+                  </button>
                 </template>
               </div>
+
+              <div class="toggle-block">
+                <button type="button" class="btn secondary toggle-button"
+                  @click="showEntanglementViewer = !showEntanglementViewer">
+                  <span class="material-symbols-outlined btn__icon" aria-hidden="true">auto_awesome_motion</span>
+                  <span class="btn__label">{{ showEntanglementViewer ? 'Hide' : 'Show' }} entanglement patterns</span>
+                </button>
+                <div v-if="showEntanglementViewer" class="panel-after-toggle panel-after-toggle--entanglement">
+                  <div class="embedded-card">
+                    <EntanglementViewer :selected-pattern-id="selectedPatternId"
+                      @pattern-selected="selectedPatternId = $event" />
+                  </div>
+                </div>
+              </div>
+
+              <template v-if="store.mode === 'play'">
+                <div class="toggle-block">
+                  <button type="button" class="btn secondary toggle-button" @click="setShowLog(!store.showLog)">
+                    <span class="material-symbols-outlined btn__icon" aria-hidden="true">list_alt</span>
+                    <span class="btn__label">{{ store.showLog ? 'Hide' : 'Show' }} log</span>
+                  </button>
+                  <div v-if="store.showLog" class="panel-after-toggle">
+                    <div class="panel-with-icon">
+                      <button v-if="store.logEntries.length > 0 || store.preservedLogEntries.length > 0" type="button"
+                        class="panel-clear-icon" aria-label="Clear log" @click="clearLog()">
+                        <span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>
+                      </button>
+                      <div ref="logPanelRef" class="log-panel">
+                        <div v-if="store.preservedLogEntries.length > 0" class="log-section">
+                          <div class="log-section-header">Preserved log</div>
+                          <div class="log-entries">
+                            <div v-for="(entry, index) in store.preservedLogEntries" :key="`preserved-${index}`"
+                              class="log-entry">
+                              <div class="log-header">
+                                <span class="log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
+                                <button
+                                  v-if="entry.testedTechniques && entry.testedTechniques.length > 0"
+                                  class="log-technique log-technique--expandable"
+                                  :aria-expanded="expandedLogEntries.has(`preserved-${index}`)"
+                                  @click="toggleLogEntry(`preserved-${index}`)">
+                                  {{ entry.technique }}
+                                </button>
+                                <span v-else class="log-technique">{{ entry.technique }}</span>
+                                <span class="log-time">
+                                  ({{ entry.timeMs.toFixed(2) }}ms
+                                  <span v-if="entry.testedTechniques && entry.testedTechniques.length > 0">
+                                    / {{entry.testedTechniques.reduce((sum, t) => sum + t.timeMs, 0).toFixed(2)}}ms total
+                                  </span>)
+                                </span>
+                              </div>
+                              <div class="log-message">{{ entry.message }}</div>
+                              <div v-if="entry.contributingTechniques && entry.contributingTechniques.length > 0" class="log-contributors">
+                                via: {{ entry.contributingTechniques.join(', ') }}
+                              </div>
+                              <div v-if="expandedLogEntries.has(`preserved-${index}`) && entry.testedTechniques && entry.testedTechniques.length > 0"
+                                class="log-tested-techniques">
+                                <div v-for="t in entry.testedTechniques" :key="t.technique" class="log-tested-row">
+                                  <span class="log-tested-name">{{ t.technique }}</span>
+                                  <span class="log-tested-time">{{ t.timeMs.toFixed(1) }}ms</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div v-if="store.preservedLogEntries.length > 0 && store.logEntries.length > 0" class="log-splitter">
+                      
+                        </div>
+
+                        <div v-if="store.logEntries.length > 0" class="log-section">
+                          <div class="log-section-header">Current log</div>
+                          <div class="log-entries">
+                            <div v-for="(entry, index) in store.logEntries" :key="`current-${index}`" class="log-entry">
+                              <div class="log-header">
+                                <span class="log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
+                                <button
+                                  v-if="entry.testedTechniques && entry.testedTechniques.length > 0"
+                                  class="log-technique log-technique--expandable"
+                                  :aria-expanded="expandedLogEntries.has(`current-${index}`)"
+                                  @click="toggleLogEntry(`current-${index}`)">
+                                  {{ entry.technique }}
+                                </button>
+                                <span v-else class="log-technique">{{ entry.technique }}</span>
+                                <span class="log-time">
+                                  ({{ entry.timeMs.toFixed(2) }}ms
+                                  <span v-if="entry.testedTechniques && entry.testedTechniques.length > 0">
+                                    / {{entry.testedTechniques.reduce((sum, t) => sum + t.timeMs, 0).toFixed(2)}}ms total
+                                  </span>)
+                                </span>
+                              </div>
+                              <div class="log-message">{{ entry.message }}</div>
+                              <div v-if="entry.contributingTechniques && entry.contributingTechniques.length > 0" class="log-contributors">
+                                via: {{ entry.contributingTechniques.join(', ') }}
+                              </div>
+                              <div v-if="expandedLogEntries.has(`current-${index}`) && entry.testedTechniques && entry.testedTechniques.length > 0"
+                                class="log-tested-techniques">
+                                <div v-for="t in entry.testedTechniques" :key="t.technique" class="log-tested-row">
+                                  <span class="log-tested-name">{{ t.technique }}</span>
+                                  <span class="log-tested-time">{{ t.timeMs.toFixed(1) }}ms</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div v-if="store.logEntries.length === 0 && store.preservedLogEntries.length === 0" class="log-empty">
+                          No log entries yet. Request a hint to see solver progress.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="toggle-block">
+                  <button type="button" class="btn secondary toggle-button" @click="setShowDebugLog(!store.showDebugLog)">
+                    <span class="material-symbols-outlined btn__icon" aria-hidden="true">bug_report</span>
+                    <span class="btn__label">{{ store.showDebugLog ? 'Hide' : 'Show' }} debug log</span>
+                  </button>
+                  <div v-if="store.showDebugLog" class="panel-after-toggle">
+                    <div class="panel-with-icon">
+                      <button v-if="store.consoleLogEntries.length > 0" type="button" class="panel-clear-icon"
+                        aria-label="Clear debug log" @click="clearConsoleLog()">
+                        <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                      </button>
+                      <div ref="debugLogPanelRef" class="debug-log-panel">
+                        <div class="debug-log-header">
+                          <div class="log-section-header">Console Debug Log</div>
+                          <div class="debug-log-count">{{ store.consoleLogEntries.length }} entries</div>
+                        </div>
+                        <div v-if="store.consoleLogEntries.length > 0" class="debug-log-entries">
+                          <div v-for="(entry, index) in store.consoleLogEntries" :key="index"
+                            :class="['debug-log-entry', `debug-log-entry--${entry.level}`]">
+                            <div class="debug-log-header-line">
+                              <span class="debug-log-timestamp">{{ formatLogTimestamp(entry.timestamp) }}</span>
+                              <span :class="['debug-log-level', `debug-log-level--${entry.level}`]">
+                                {{ entry.level.toUpperCase() }}
+                              </span>
+                            </div>
+                            <div class="debug-log-content">{{ entry.formatted }}</div>
+                          </div>
+                        </div>
+                        <div v-else class="log-empty">
+                          No console logs yet. Console output will appear here.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="toggle-block">
+                  <button type="button" class="btn secondary toggle-button" @click="setShowDeductionStats(!store.showDeductionStats)">
+                    <span class="material-symbols-outlined btn__icon" aria-hidden="true">analytics</span>
+                    <span class="btn__label">{{ store.showDeductionStats ? 'Hide' : 'Show' }} deduction stats</span>
+                  </button>
+                  <div v-if="store.showDeductionStats" class="panel-after-toggle">
+                    <div class="deduction-stats-panel">
+                      <div v-if="store.deductionStats.lastUpdated === null" class="log-empty">
+                        No stats yet. Request a hint to see deduction stats.
+                      </div>
+                      <template v-else>
+                        <div class="deduction-stats-section">
+                          <div class="deduction-stats-heading">
+                            Generated
+                            <span class="deduction-stats-total">{{ store.deductionStats.generated.total }}</span>
+                          </div>
+                          <div v-if="store.deductionStats.generated.total > 0" class="deduction-stats-rows">
+                            <div v-for="[kind, count] in Object.entries(store.deductionStats.generated.byKind)" :key="kind" class="deduction-stats-row">
+                              <span class="deduction-stats-label">{{ kind }}</span>
+                              <span class="deduction-stats-count">{{ count }}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="deduction-stats-section">
+                          <div class="deduction-stats-heading">
+                            Used
+                            <span class="deduction-stats-total">{{ store.deductionStats.used.total }}</span>
+                          </div>
+                          <div v-if="store.deductionStats.used.total > 0" class="deduction-stats-rows">
+                            <div v-for="[kind, count] in Object.entries(store.deductionStats.used.byKind)" :key="kind" class="deduction-stats-row">
+                              <span class="deduction-stats-label">{{ kind }}</span>
+                              <span class="deduction-stats-count">{{ count }}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="deduction-stats-section">
+                          <div class="deduction-stats-heading">By technique (used)</div>
+                          <div v-if="store.deductionStats.used.total > 0" class="deduction-stats-rows">
+                            <div v-for="[techId, count] in Object.entries(store.deductionStats.used.byTechnique)" :key="techId" class="deduction-stats-row">
+                              <span class="deduction-stats-label">{{ techniqueNameById[techId as keyof typeof techniqueNameById] ?? techId }}</span>
+                              <span class="deduction-stats-count">{{ count }}</span>
+                            </div>
+                          </div>
+                          <div v-else class="log-empty">None</div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
+        </template>
 
+        <template v-if="store.mode === 'play'">
           <div class="toggle-block">
             <button type="button" class="btn secondary toggle-button"
               @click="showTechniqueManager = !showTechniqueManager">
