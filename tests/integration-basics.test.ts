@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
+import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { G9Schema } from '../src/logic/schemas/schemas/G9_crossPressure';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
@@ -20,7 +21,7 @@ describe('Integration Tests: Basics Category', () => {
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
       'trivial-marks', 'saturation',
-      'simple-shapes', 'exclusion',
+      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
@@ -128,51 +129,23 @@ describe('Integration Tests: Basics Category', () => {
     expect(hasSharedRowColumn).toBe(true);
   });
 
-  it('identifies basic exclusion', async () => {
+  it('reaches exclusion through G7_exclusion', async () => {
+    // The rule is a schema since port 7 of specs/schema-engine.md. Its registry
+    // row is gone, so the check moves to the schema registry and to the rule
+    // itself: row 0 holds its two stars, so the rest of the row is crosses.
+    initSchemas();
+    expect(getSchema('G7_exclusion')).toBeDefined();
+
     const state = makeState();
-    
-    // Create a scenario where placing a star would violate constraints
-    // Place stars to create pressure
     state.cells[0][0] = 'star';
     state.cells[0][5] = 'star';
     state.cells[1][2] = 'star';
     state.cells[1][7] = 'star';
-    
-    // Apply hints until we see exclusion or run out
-    // Add progress tracking to avoid infinite loops
-    let previousStateHash = '';
-    let noProgressCount = 0;
-    const maxIterations = 30; // Reduced from 50
-    const maxNoProgress = 5;
-    
-    for (let i = 0; i < maxIterations; i++) {
-      const hint = await findNextHint(state);
-      if (!hint) break;
-      
-      // Check if we're making progress
-      const stateHash = JSON.stringify(state.cells);
-      if (stateHash === previousStateHash) {
-        noProgressCount++;
-        if (noProgressCount >= maxNoProgress) {
-          break; // Stuck, break out
-        }
-      } else {
-        noProgressCount = 0;
-        previousStateHash = stateHash;
-      }
-      
-      if (hint.technique === 'exclusion') {
-        expect(hint.kind).toBe('place-cross');
-        return;
-      }
-      
-      const applied = await applyHint(state);
-      if (!applied) break;
-    }
-    
-    // Exclusion is available in the system
-    const hasExclusion = techniquesInOrder.some(t => t.id === 'exclusion');
-    expect(hasExclusion).toBe(true);
+
+    const apps = await G7Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+    const app = apps.find((entry) => entry.params.row === 0 && entry.params.col === 1);
+    expect(app).toBeDefined();
+    expect(app!.deductions).toEqual([{ cell: 1, type: 'forceEmpty' }]);
   }, 10000); // Increase timeout to 10 seconds
 
   it('identifies simple shapes (1×4 strips)', async () => {

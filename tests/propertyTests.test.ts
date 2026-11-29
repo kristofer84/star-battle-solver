@@ -3,7 +3,6 @@ import * as fc from 'fast-check';
 import type { PuzzleState, PuzzleDef, Coords, CellState } from '../src/types/puzzle';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
 import { findTrivialMarksHint } from '../src/logic/techniques/trivialMarks';
-import { findExclusionHint } from '../src/logic/techniques/exclusion';
 import { findSimpleShapesHint } from '../src/logic/techniques/simpleShapes';
 import { rowCells, colCells, regionCells, emptyCells, countStars, neighbors8 } from '../src/logic/helpers';
 import type { Hint } from '../src/types/hints';
@@ -13,7 +12,33 @@ import { validateState } from '../src/logic/validation';
 import { TEST_REGIONS } from './testBoard';
 import { applyHint, expectQuotaRespected, hintValueFor } from './helpers/techniqueAssertions';
 import { G2Schema } from '../src/logic/schemas/schemas/G2_unitExactFill';
+import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { toCanonicalDeductions } from '../src/logic/schemas/deductionBridge';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import type { Deduction as CanonicalDeduction } from '../src/types/deductions';
+import type { SchemaApplication } from '../src/logic/schemas/types';
+
+// ============================================================================
+// G7 EXCLUSION: the schema that replaced techniques/exclusion.ts
+// ============================================================================
+
+/**
+ * G7_exclusion's applications and their deductions in the canonical union.
+ *
+ * The rule was a technique until port 7 of specs/schema-engine.md; the schema's
+ * answer is a list of `cell forceEmpty` deductions, one per cross the deleted
+ * `findExclusionHint` returned. `apply` is async, so the properties below that
+ * use it run as `fc.asyncProperty`.
+ */
+async function g7Marks(
+  state: PuzzleState,
+): Promise<{ apps: SchemaApplication[]; marks: CanonicalDeduction[] }> {
+  const apps = await G7Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+  const marks = apps.flatMap((app) => toCanonicalDeductions(app.deductions, state, 'schema-based'));
+  return { apps, marks };
+}
 
 // ============================================================================
 // GENERATORS FOR VALID PUZZLE STATES
@@ -585,9 +610,9 @@ describe('Property 5: 1×N bands force stars', () => {
 // ============================================================================
 
 describe('Property 6: Exclusion prevents quota violations', () => {
-  it('should identify cells as crosses if placing a star would exceed row quota', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would exceed row quota', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // For any empty cell, check if placing a star would violate row quota
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           for (let c = 0; c < DEFAULT_SIZE; c++) {
@@ -598,13 +623,16 @@ describe('Property 6: Exclusion prevents quota violations', () => {
             
             // If row already has 2 stars, placing another would violate quota
             if (starCount === DEFAULT_STARS_PER_UNIT) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              // Exclusion should find at least one forced cross
-              // (might not be this specific cell if there are multiple empties)
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return; // Found a test case
             }
@@ -615,9 +643,9 @@ describe('Property 6: Exclusion prevents quota violations', () => {
     );
   });
 
-  it('should identify cells as crosses if placing a star would exceed column quota', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would exceed column quota', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // For any empty cell, check if placing a star would violate column quota
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           for (let c = 0; c < DEFAULT_SIZE; c++) {
@@ -628,11 +656,16 @@ describe('Property 6: Exclusion prevents quota violations', () => {
             
             // If column already has 2 stars, placing another would violate quota
             if (starCount === DEFAULT_STARS_PER_UNIT) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return; // Found a test case
             }
@@ -643,9 +676,9 @@ describe('Property 6: Exclusion prevents quota violations', () => {
     );
   });
 
-  it('should identify cells as crosses if placing a star would exceed region quota', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would exceed region quota', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // For any empty cell, check if placing a star would violate region quota
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           for (let c = 0; c < DEFAULT_SIZE; c++) {
@@ -657,11 +690,16 @@ describe('Property 6: Exclusion prevents quota violations', () => {
             
             // If region already has 2 stars, placing another would violate quota
             if (starCount === DEFAULT_STARS_PER_UNIT) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return; // Found a test case
             }
@@ -679,9 +717,9 @@ describe('Property 6: Exclusion prevents quota violations', () => {
 // ============================================================================
 
 describe('Property 7: Exclusion prevents insufficient empties', () => {
-  it('should identify cells as crosses if placing a star would leave insufficient empties in a row', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would leave insufficient empties in a row', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // Find a row where placing a star in an empty cell would leave
         // fewer empties than remaining stars needed
         for (let r = 0; r < DEFAULT_SIZE; r++) {
@@ -725,11 +763,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             // After placing star: need colRemaining-1 more stars in colEmpties-1 slots
             if (colRemaining > 0 && colRemaining > colEmpties.length) {
               // This would leave insufficient empties in the column
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return; // Found a test case
             }
@@ -741,11 +784,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             const regionRemaining = DEFAULT_STARS_PER_UNIT - regionStarCount;
             
             if (regionRemaining > 0 && regionRemaining > regionEmpties.length) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return; // Found a test case
             }
@@ -756,9 +804,9 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
     );
   });
   
-  it('should identify cells as crosses if placing a star would leave insufficient empties in a column', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would leave insufficient empties in a column', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         for (let c = 0; c < DEFAULT_SIZE; c++) {
           const col = colCells(state, c);
           const starCount = countStars(state, col);
@@ -773,11 +821,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             const rowRemaining = DEFAULT_STARS_PER_UNIT - rowStarCount;
             
             if (rowRemaining > 0 && rowRemaining > rowEmpties.length) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return;
             }
@@ -789,11 +842,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             const regionRemaining = DEFAULT_STARS_PER_UNIT - regionStarCount;
             
             if (regionRemaining > 0 && regionRemaining > regionEmpties.length) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return;
             }
@@ -804,9 +862,9 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
     );
   });
   
-  it('should identify cells as crosses if placing a star would leave insufficient empties in a region', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify cells as crosses if placing a star would leave insufficient empties in a region', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         for (let regionId = 1; regionId <= 10; regionId++) {
           const region = regionCells(state, regionId);
           if (region.length === 0) continue;
@@ -822,11 +880,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             const rowRemaining = DEFAULT_STARS_PER_UNIT - rowStarCount;
             
             if (rowRemaining > 0 && rowRemaining > rowEmpties.length) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return;
             }
@@ -837,11 +900,16 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
             const colRemaining = DEFAULT_STARS_PER_UNIT - colStarCount;
             
             if (colRemaining > 0 && colRemaining > colEmpties.length) {
-              const hint = findExclusionHint(state);
+              const { apps, marks } = await g7Marks(state);
               
-              if (hint && hint.technique === 'exclusion') {
-                expect(hint.kind).toBe('place-cross');
-                expect(hint.resultCells.length).toBeGreaterThan(0);
+              // What the deleted technique's hint asserted, one layer down: a cross,
+              // with a cell to put it on.
+              if (apps.length > 0) {
+                expect(marks.length).toBeGreaterThan(0);
+                for (const mark of marks) {
+                  expect(mark.kind).toBe('cell');
+                  if (mark.kind === 'cell') expect(mark.type).toBe('forceEmpty');
+                }
               }
               return;
             }
@@ -999,12 +1067,11 @@ describe('Property 12: Strip adjacency forces crosses', () => {
 // ============================================================================
 
 describe('Property 19: All hints have required fields', () => {
-  it('should ensure all hints have required fields', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should ensure all hints have required fields', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExclusionHint,
           findSimpleShapesHint,
         ];
         
@@ -1024,6 +1091,34 @@ describe('Property 19: All hints have required fields', () => {
             expect(typeof hint.explanation).toBe('string');
           }
         }
+
+        // G7_exclusion is a schema since port 7: the same fields, one layer
+        // down. Every application names its schema, carries at least one
+        // deduction, and renders a non-empty sentence about a cell.
+        const { apps } = await g7Marks(state);
+        for (const app of apps) {
+          expect(app.schemaId).toBe('G7_exclusion');
+          expect(Array.isArray(app.deductions)).toBe(true);
+          expect(app.deductions.length).toBeGreaterThan(0);
+          expect(Array.isArray(app.explanation.steps)).toBe(true);
+          expect(app.explanation.steps.length).toBeGreaterThan(0);
+
+          const text = renderExplanation(app.explanation, {
+            state: puzzleStateToBoardState(state),
+            puzzleState: state,
+          }).join(' ');
+          expect(text.length).toBeGreaterThan(0);
+
+          for (const mark of toCanonicalDeductions(app.deductions, state, 'schema-based')) {
+            expect(mark.kind).toBe('cell');
+            if (mark.kind !== 'cell') continue;
+            expect(['forceStar', 'forceEmpty']).toContain(mark.type);
+            expect(mark.cell.row).toBeGreaterThanOrEqual(0);
+            expect(mark.cell.row).toBeLessThan(DEFAULT_SIZE);
+            expect(mark.cell.col).toBeGreaterThanOrEqual(0);
+            expect(mark.cell.col).toBeLessThan(DEFAULT_SIZE);
+          }
+        }
       }),
       { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
     );
@@ -1036,12 +1131,11 @@ describe('Property 19: All hints have required fields', () => {
 // ============================================================================
 
 describe('Property 20: All hints include highlights', () => {
-  it('should ensure all hints include at least one type of highlight', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should ensure all hints include at least one type of highlight', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExclusionHint,
           findSimpleShapesHint,
         ];
         
@@ -1059,11 +1153,79 @@ describe('Property 20: All hints include highlights', () => {
             expect(hasHighlight).toBe(true);
           }
         }
+
+        // G7_exclusion's panel highlight comes from its explanation entities:
+        // the units whose quota a hypothetical star would break. Every
+        // application must carry at least one of them.
+        const { apps } = await g7Marks(state);
+        for (const app of apps) {
+          const { baseHighlights } = buildSchemaNarrative(app, state);
+          expect(baseHighlights).toBeDefined();
+          const h = baseHighlights!;
+          const hasHighlight =
+            (h.cells && h.cells.length > 0) ||
+            (h.rows && h.rows.length > 0) ||
+            (h.cols && h.cols.length > 0) ||
+            (h.regions && h.regions.length > 0);
+          expect(hasHighlight).toBe(true);
+        }
       }),
       { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
     );
   });
 });
+
+/**
+ * The three rules a mark must never break: no unit over quota, no two stars
+ * touching, no 2×2 holding two stars. Property 21 applies it to the board each
+ * hint leaves and to the board G7_exclusion's crosses leave.
+ */
+function expectSoundBoard(testState: PuzzleState): void {
+  // Verify no unit exceeds 2 stars
+  for (let r = 0; r < DEFAULT_SIZE; r++) {
+    const row = rowCells(testState, r);
+    const stars = countStars(testState, row);
+    expect(stars).toBeLessThanOrEqual(DEFAULT_STARS_PER_UNIT);
+  }
+
+  for (let c = 0; c < DEFAULT_SIZE; c++) {
+    const col = colCells(testState, c);
+    const stars = countStars(testState, col);
+    expect(stars).toBeLessThanOrEqual(DEFAULT_STARS_PER_UNIT);
+  }
+
+  // Verify no adjacent stars
+  for (let r = 0; r < DEFAULT_SIZE; r++) {
+    for (let c = 0; c < DEFAULT_SIZE; c++) {
+      if (testState.cells[r][c] === 'star') {
+        const nbs = neighbors8({ row: r, col: c }, DEFAULT_SIZE);
+        for (const nb of nbs) {
+          expect(testState.cells[nb.row][nb.col]).not.toBe('star');
+        }
+      }
+    }
+  }
+
+  // Verify no 2x2 with multiple stars
+  for (let r = 0; r < DEFAULT_SIZE - 1; r++) {
+    for (let c = 0; c < DEFAULT_SIZE - 1; c++) {
+      const block = [
+        { row: r, col: c },
+        { row: r, col: c + 1 },
+        { row: r + 1, col: c },
+        { row: r + 1, col: c + 1 },
+      ];
+
+      let stars = 0;
+      for (const cell of block) {
+        if (testState.cells[cell.row][cell.col] === 'star') {
+          stars++;
+        }
+      }
+      expect(stars).toBeLessThanOrEqual(1);
+    }
+  }
+}
 
 // ============================================================================
 // PROPERTY 21: Hints are sound
@@ -1071,12 +1233,11 @@ describe('Property 20: All hints include highlights', () => {
 // ============================================================================
 
 describe('Property 21: Hints are sound', () => {
-  it('should ensure applying hints never creates invalid states', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should ensure applying hints never creates invalid states', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findExclusionHint,
           findSimpleShapesHint,
         ];
         
@@ -1095,52 +1256,23 @@ describe('Property 21: Hints are sound', () => {
               testState.cells[cell.row][cell.col] = newValue;
             }
             
-            // Verify no unit exceeds 2 stars
-            for (let r = 0; r < DEFAULT_SIZE; r++) {
-              const row = rowCells(testState, r);
-              const stars = countStars(testState, row);
-              expect(stars).toBeLessThanOrEqual(DEFAULT_STARS_PER_UNIT);
-            }
-            
-            for (let c = 0; c < DEFAULT_SIZE; c++) {
-              const col = colCells(testState, c);
-              const stars = countStars(testState, col);
-              expect(stars).toBeLessThanOrEqual(DEFAULT_STARS_PER_UNIT);
-            }
-            
-            // Verify no adjacent stars
-            for (let r = 0; r < DEFAULT_SIZE; r++) {
-              for (let c = 0; c < DEFAULT_SIZE; c++) {
-                if (testState.cells[r][c] === 'star') {
-                  const nbs = neighbors8({ row: r, col: c }, DEFAULT_SIZE);
-                  for (const nb of nbs) {
-                    expect(testState.cells[nb.row][nb.col]).not.toBe('star');
-                  }
-                }
-              }
-            }
-            
-            // Verify no 2x2 with multiple stars
-            for (let r = 0; r < DEFAULT_SIZE - 1; r++) {
-              for (let c = 0; c < DEFAULT_SIZE - 1; c++) {
-                const block = [
-                  { row: r, col: c },
-                  { row: r, col: c + 1 },
-                  { row: r + 1, col: c },
-                  { row: r + 1, col: c + 1 },
-                ];
-                
-                let stars = 0;
-                for (const cell of block) {
-                  if (testState.cells[cell.row][cell.col] === 'star') {
-                    stars++;
-                  }
-                }
-                expect(stars).toBeLessThanOrEqual(1);
-              }
-            }
+            expectSoundBoard(testState);
           }
         }
+
+        // G7_exclusion is a schema since port 7. Its deductions are crosses, so
+        // they go onto a copy the same way and face the same three checks.
+        const { marks } = await g7Marks(state);
+        const testState: PuzzleState = {
+          def: state.def,
+          cells: state.cells.map(row => [...row]),
+        };
+        for (const mark of marks) {
+          if (mark.kind !== 'cell') continue;
+          if (mark.type !== 'forceEmpty') continue;
+          testState.cells[mark.cell.row][mark.cell.col] = 'cross';
+        }
+        expectSoundBoard(testState);
       }),
       { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
     );
@@ -1167,13 +1299,12 @@ describe('Property 21: Hints are sound', () => {
 // construction (the fixture's solution completes it). A hint that contradicts
 // that solution is therefore unsound, full stop.
 //
-// Budget: 30 generated states x the 9 unflagged, non-search techniques the
-// registry holds today (trivial-marks, locked-line, adjacent-row-col,
-// simple-shapes, exclusion, band-block-deficit, cross-empty-patterns,
-// cross-pressure, forced-placement). Measured here: 2 s for the body when the
-// file runs alone, 4.5 s when it shares the CPU with the rest of the suite. The
-// expensive half of the registry (25 techniques: counting, shape, pattern and
-// search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
+// Budget: 30 generated states x the 5 unflagged, non-search techniques the
+// registry holds today (trivial-marks, simple-shapes, band-block-deficit,
+// cross-empty-patterns, forced-placement). Measured here: 2 s for the body when
+// the file runs alone, 4.5 s when it shares the CPU with the rest of the suite.
+// The expensive half of the registry (21 techniques: counting, shape, pattern
+// and search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
 // single calls turn a push-sized test into a timeout.
 
 const SOUNDNESS_SKIP = /^(schema-based|entanglement|entanglement-patterns|by-a-thread|by-a-thread-at-sea)$/;
@@ -1209,7 +1340,10 @@ function synchronousHint(technique: Technique, state: PuzzleState): Hint | null 
 describe('Property 21 (Extended): Hints are sound on states generated from a solution', () => {
   it('every fixture declares a real solution', () => {
     expect(BOARD_FIXTURES.length).toBeGreaterThanOrEqual(3);
-    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(6);
+    // The cheap, non-search registry is five rows since exclusion became
+    // G7_exclusion (the ports also took locked-line, adjacent-row-col,
+    // undercounting, overcounting, pressured-exclusion and cross-pressure).
+    expect(SOUNDNESS_TECHNIQUES.length).toBeGreaterThanOrEqual(5);
     for (const fixture of BOARD_FIXTURES) {
       expect(solutionIssues(fixture), fixture.name).toEqual([]);
       expect(validateState(solutionState(fixture)), fixture.name).toEqual([]);

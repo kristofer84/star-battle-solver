@@ -9,7 +9,6 @@ import type { TechniqueId } from '../types/hints';
 export const techniqueNameById: Record<TechniqueId, string> = {
   'trivial-marks': 'Trivial Marks',
   'simple-shapes': 'Simple Shapes',
-  'exclusion': 'Exclusion',
   'adjacent-exclusion': 'Adjacent Exclusion',
   'band-block-deficit': 'Band Block Deficit',
   'shared-row-column': 'Shared Row/Column',
@@ -23,8 +22,6 @@ export const techniqueNameById: Record<TechniqueId, string> = {
   'partial-undercounting': 'Partial Undercounting',
   'finned-counts': 'Finned Counts',
   'composite-shapes': 'Composite Shapes',
-  'squeeze': 'Squeeze',
-  'set-differentials': 'Set Differentials',
   'at-sea': 'At Sea',
   'kissing-ls': 'Kissing Ls',
   'the-m': 'The M',

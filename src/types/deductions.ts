@@ -53,7 +53,12 @@ export interface ExclusiveSetDeduction extends BaseDeduction {
 
 /**
  * Area relation deduction: linked constraints across multiple areas
- * Used for squeeze, set differentials, entanglement, fish patterns
+ *
+ * Emitted by the entanglement and fish pattern matchers, and one of the kinds
+ * the schema vocabulary in src/logic/schemas/types.ts bridges into. Squeeze and
+ * set-differentials no longer reach the pool through it: their rules are the
+ * G10/G11 schemas, which state an exclusive set or a single area bound beside the
+ * cells they force.
  */
 export interface AreaRelationDeduction extends BaseDeduction {
   kind: 'area-relation';

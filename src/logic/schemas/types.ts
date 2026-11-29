@@ -86,9 +86,12 @@ export type ExplanationStepKind =
   | 'runInUnit'
   | 'countIntersectionStars'
   | 'saturateBand'
+  | 'exclusionStar'
   | 'pressuredStar'
   | 'twoOfThreeInUnit'
-  | 'oneOfTwoInUnit';
+  | 'oneOfTwoInUnit'
+  | 'squeezeInUnit'
+  | 'setDifferential';
 
 /**
  * Explanation step

@@ -107,6 +107,42 @@ export function isViableStarCandidate(
   return true;
 }
 
+/**
+ * Per-cell viability, plus the two readings the set-logic schemas ask for over
+ * and over: how many of these cells could still take a star, and which they are.
+ *
+ * `isViableStarCandidate` is a scan of the 8-neighbourhood plus three quota
+ * lookups, and G10/G11 ask the same question once per unit/region pair, so the
+ * answer is cached per cell for one schema application. Neither the answer nor
+ * the arithmetic around it changes; only the number of times it is computed.
+ */
+export interface ViabilityIndex {
+  /** One byte per cell: 1 when the cell could still take a star. */
+  viable: Uint8Array;
+  /** How many cells of `cells` could still take a star. */
+  count(cells: CellId[]): number;
+  /** Those cells, in the order `cells` lists them. */
+  only(cells: CellId[]): CellId[];
+}
+
+export function buildViabilityIndex(state: BoardState, view: PackingView): ViabilityIndex {
+  const viable = new Uint8Array(view.size * view.size);
+  for (let cellId = 0; cellId < viable.length; cellId += 1) {
+    viable[cellId] = isViableStarCandidate(state, view, cellId) ? 1 : 0;
+  }
+  return {
+    viable,
+    count(cells: CellId[]): number {
+      let total = 0;
+      for (const cellId of cells) total += viable[cellId];
+      return total;
+    },
+    only(cells: CellId[]): CellId[] {
+      return cells.filter((cellId) => viable[cellId] === 1);
+    },
+  };
+}
+
 /** True when every cell in `cells` can be a star at the same time. */
 export function canPackTogether(view: PackingView, cells: CellId[]): boolean {
   const { size, starsPerLine, starsPerRegion } = view;

@@ -23,9 +23,10 @@ describe('Technique Ordering', () => {
     expect(ids[0]).toBe('trivial-marks');
     expect(ids[1]).toBe('simple-shapes');
 
-    // O(n^2) exclusion-family rules come before the counting rules.
+    // O(n^2) exclusion-family rules come before the counting rules. `exclusion`
+    // itself is G7_exclusion since port 7 of specs/schema-engine.md.
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('exclusion')).toBeLessThan(index('locked-outside-footprint'));
+    expect(index('adjacent-exclusion')).toBeLessThan(index('locked-outside-footprint'));
 
     // Search-shaped techniques come last, after the cheap pattern rules.
     for (const id of ['by-a-thread', 'by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
@@ -34,7 +35,7 @@ describe('Technique Ordering', () => {
 
     // Registered-but-disabled rows are named, and liveTechniques excludes them.
     const disabled = techniquesInOrder.filter((t) => t.disabled).map((t) => t.id).sort();
-    expect(disabled).toEqual(['finned-counts', 'set-differentials']);
+    expect(disabled).toEqual(['finned-counts']);
     expect(liveTechniques.length).toBe(techniquesInOrder.length - disabled.length);
   });
 
@@ -97,7 +98,6 @@ describe('Technique Ordering', () => {
     const allTechniqueIds: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes',
-      'exclusion',
       'adjacent-exclusion',
       'band-block-deficit',
       'shared-row-column',
@@ -107,8 +107,6 @@ describe('Technique Ordering', () => {
       'square-counting',
       'finned-counts',
       'composite-shapes',
-      'squeeze',
-      'set-differentials',
       'at-sea',
       'kissing-ls',
       'the-m',
@@ -132,11 +130,12 @@ describe('Technique Ordering', () => {
   it('keeps the registered and live counts explicit', () => {
     // 37 registry rows minus saturation, which duplicated trivial-marks, minus
     // locked-line, adjacent-row-col, undercounting, overcounting and
-    // partial-overcounting: G3–G6 are schemas now, and minus
-    // pressured-exclusion and cross-pressure, which are G8 and G9.
-    expect(techniquesInOrder).toHaveLength(29);
-    // finned-counts and set-differentials are registered bodies that return null.
-    expect(liveTechniques).toHaveLength(27);
+    // partial-overcounting: G3–G6 are schemas now, minus pressured-exclusion and
+    // cross-pressure, which are G8 and G9, minus exclusion, which is G7, and
+    // minus squeeze and set-differentials, which are G10 and G11.
+    expect(techniquesInOrder).toHaveLength(26);
+    // finned-counts is the one registered body that still returns null.
+    expect(liveTechniques).toHaveLength(25);
   });
 
   it('should have unique technique IDs', () => {
@@ -170,7 +169,7 @@ describe('Technique Ordering', () => {
     // outrank an earlier cross (see the hoist regression below).
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes', 'exclusion',
+      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',

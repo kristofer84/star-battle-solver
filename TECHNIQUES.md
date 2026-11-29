@@ -12,16 +12,16 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 29 | `techniquesInOrder` |
-| Live rows | 27 | `liveTechniques` = `cheapTier` + `expensiveTier` |
-| Disabled rows | 2 | `finned-counts`, `set-differentials`; kept so the guide and the technique manager stay honest |
-| Technique modules | 29 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 28 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 8 | `G1`-`G6`, `G8`, `G9` below |
+| Registry rows | 26 | `techniquesInOrder` |
+| Live rows | 25 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
+| Technique modules | 26 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 31 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 11 | `G1`-`G11` below |
 
 ### Ported into the schema engine
 
-These eight rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
+These eleven rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
 
 | Guide technique | Schema | File |
 |---|---|---|
@@ -31,15 +31,18 @@ These eight rules no longer have a technique file or a registry row; the port de
 | Adjacent Row/Column | `G4` Adjacent Units | `src/logic/schemas/schemas/G4_adjacentUnits.ts` |
 | Undercounting | `G5` Undercount | `src/logic/schemas/schemas/G5_undercount.ts` |
 | Overcounting, Partial Overcounting | `G6` Overcount | `src/logic/schemas/schemas/G6_overcount.ts` |
+| Exclusion | `G7` Exclusion | `src/logic/schemas/schemas/G7_exclusion.ts` |
 | Pressured Exclusion | `G8` Pressured Exclusion | `src/logic/schemas/schemas/G8_pressuredExclusion.ts` |
 | Cross Pressure | `G9` Cross Pressure | `src/logic/schemas/schemas/G9_crossPressure.ts` |
+| Squeeze | `G10` Squeeze | `src/logic/schemas/schemas/G10_squeeze.ts` |
+| Set Differentials | `G11` Set Differentials | `src/logic/schemas/schemas/G11_setDifferentials.ts` |
 
-Exclusion is still a technique row: `tests/propertyTests.test.ts` imports
-`findExclusionHint` directly, so its port to `G7_exclusion` waits for that file to
-drop the import (the schema priorities leave 9 free for it). Saturation has no row of
-its own; `trivial-marks` performs the unit-saturation crosses. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.
+Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses.
+`tests/propertyTests.test.ts` reaches G7 through `G7Schema.apply`, so the property
+tests that used to import `findExclusionHint` now assert on the schema's deductions
+through `deductionBridge`. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.
 
-How to read the rest of this file: the sections from **How the Solver Loop Works** down describe the guide's taxonomy and the rules as they were measured before the schema ports. They are not a current registry listing. In particular the **Ordering Summary** near the end still shows the pre-tier Basics order and still lists rules that are now schemas (`Locked Row/Column`, `2×2 Blocks`, `Exact Fill`, `Adjacent Row/Column`) or names that no longer have a registry row (`Saturation`, `Overcounting`, `Undercounting`). The benchmark shares and win counts quoted per technique date from earlier runs and are not re-measured here; treat them as historical unless re-run with `pnpm run benchmark`.
+How to read the rest of this file: the sections from **How the Solver Loop Works** down describe the guide's taxonomy and the rules as they were measured before the schema ports. They are not a current registry listing. In particular the **Ordering Summary** near the end still shows the pre-tier Basics order and still lists rules that are now schemas (`Locked Row/Column`, `2×2 Blocks`, `Exact Fill`, `Adjacent Row/Column`, `Exclusion`, `Pressured Exclusion`, `Cross Pressure`, `Squeeze`) or names that no longer have a registry row (`Saturation`, `Overcounting`, `Undercounting`). The benchmark shares and win counts quoted per technique date from earlier runs and are not re-measured here; treat them as historical unless re-run with `pnpm run benchmark`.
 
 ---
 
@@ -233,14 +236,14 @@ Analyzes unions and intersections of rows and regions. Detects situations where 
 - **Output**: `AreaDeduction`
 - **Cost**: very expensive (~90960ms total per 1000 puzzles)
 
-#### Squeeze (0 direct wins, fuels ~50/1000)
-Identifies intersections of units (row+region, col+region) where spatial constraints reduce valid placements. Contributes intersection-based bounds to the deduction pool.
-- **Output**: `AreaDeduction`
-- **Cost**: expensive (~43814ms total per 1000 puzzles)
+#### Squeeze (`G10_squeeze` schema, tier 2)
+Identifies a unit and a region that cannot spend their quotas apart: if the viable cells they share are exactly as many as the two quotas still need there, all of them are stars. The rule is a schema now, not a registry row.
+- **Output**: `ExclusiveSetDeduction` beside the forced-star cell marks
+- **Cost**: one pass over the 20 units × 10 regions (~5ms per hint)
 
-#### Set Differentials (0 wins)
-Compares overlapping composite shapes to infer forced moves from star count differences. Intended to handle the "differential argument" from Star Battle theory but currently produces no results. Kept as a future improvement target.
-- **Output**: `AreaDeduction`
+#### Set Differentials (`G11_setDifferentials` schema, tier 2)
+Two overlapping composites of one unit and their difference: an upper bound on the larger shape minus a lower bound on the smaller one caps what the difference can hold, and a lower bound minus an upper bound floors it. The technique body this replaces was disabled and returned null; the schema is the corrected set arithmetic.
+- **Output**: `AreaDeduction` (crosses) or `ExclusiveSetDeduction` (stars), beside the cell marks
 
 ---
 
@@ -355,7 +358,8 @@ Counting (ordered by win rate: high → low)
   Overcounting + Partial Overcounting (G6_overcount schema)
   → Locked Outside Footprint → Square Counting
   → Undercounting (G5_undercount schema) → Partial Undercounting
-  → Finned Counts → Composite Shapes → Squeeze → Set Differentials
+  → Finned Counts → Composite Shapes → Squeeze (`G10_squeeze`)
+  → Set Differentials (`G11_setDifferentials`)
 
 Shape idiosyncrasies (rare, specific)
   At Sea → Kissing Ls → The M → Pressured Ts → Fish → N Rooks

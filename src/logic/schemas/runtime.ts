@@ -123,6 +123,12 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
         highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
       }
     }
+    // G7 names the units a hypothetical star would break; highlight each one.
+    if (Array.isArray(step.entities.units)) {
+      for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
+        pushUnitHighlight(highlights, unit);
+      }
+    }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])
         .map((r: any) => r.regionId)
@@ -192,6 +198,12 @@ export function buildSchemaNarrative(
     if (Array.isArray(step.entities.unitCells)) {
       for (const cellId of step.entities.unitCells as number[]) {
         highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
+      }
+    }
+    // G7 names the units a hypothetical star would break; highlight each one.
+    if (Array.isArray(step.entities.units)) {
+      for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
+        pushUnitHighlight(highlights, unit);
       }
     }
     if (step.entities.regions) {

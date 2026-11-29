@@ -7,7 +7,6 @@ export type TechniqueId =
   | 'simple-shapes'
   | 'cross-empty-patterns'
   | 'shared-row-column'
-  | 'exclusion'
   | 'adjacent-exclusion'
   | 'band-block-deficit'
   | 'forced-placement'
@@ -17,8 +16,6 @@ export type TechniqueId =
   | 'locked-outside-footprint'
   | 'finned-counts'
   | 'composite-shapes'
-  | 'squeeze'
-  | 'set-differentials'
   // 3. Uniqueness
   | 'by-a-thread'
   | 'at-sea'

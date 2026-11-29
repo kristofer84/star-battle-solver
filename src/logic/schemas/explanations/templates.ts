@@ -419,6 +419,36 @@ export function renderExplanation(
         break;
       }
 
+      case 'exclusionStar': {
+        // G7: a hypothetical star that a unit's quota cannot take
+        const cellId = step.entities.cell as number;
+        const units = (step.entities.units ?? []) as Array<{
+          kind: string;
+          id: string;
+          breaks: 'full' | 'short';
+          starsPlaced: number;
+          starsRequired: number;
+          empties: number;
+        }>;
+        const cellName = formatCell(cellId, size);
+
+        const clauses = units.map((unit) => {
+          const unitName = groupLabel(unit.kind, unit.id);
+          if (unit.breaks === 'full') {
+            return `${unitName} is already full at ${unit.starsRequired} star${unit.starsRequired !== 1 ? 's' : ''}`;
+          }
+          const needed = unit.starsRequired - unit.starsPlaced;
+          return `${unitName} needs ${needed} more star${needed !== 1 ? 's' : ''} but has only ${unit.empties} empty cell${unit.empties !== 1 ? 's' : ''} left`;
+        });
+
+        const clauseList =
+          clauses.length === 1
+            ? clauses[0]
+            : `${clauses.slice(0, -1).join(', ')} and ${clauses[clauses.length - 1]}`;
+        lines.push(`${clauseList}, so ${cellName} must be a cross.`);
+        break;
+      }
+
       case 'pressuredStar': {
         // G8: a hypothetical star that would leave a unit short of cells
         const cellId = step.entities.cell as number;
@@ -475,6 +505,54 @@ export function renderExplanation(
         const direction = unit.kind === 'row' ? 'above and below' : 'to the left and right of';
         lines.push(
           `${unitName} needs 1 more star and its only 2 empty cells are next to each other, ${formatCellList(cells, size)}. Whichever of them holds it, every cell ${direction} the pair touches one of them, so ${formatCellList(crosses, size)} must be ${crosses.length === 1 ? 'a cross' : 'crosses'}.`
+        );
+        break;
+      }
+
+      case 'squeezeInUnit': {
+        // G10: a unit and a region that cannot spend their quotas apart
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const cells = (step.entities.unitCells ?? []) as number[];
+        const forced = (step.entities.forced ?? []) as number[];
+        const unitRemaining = (step.entities.unitRemaining ?? 0) as number;
+        const regionIds = ((step.entities.regions ?? []) as Array<{ regionId: number }>).map(
+          (region) => region.regionId,
+        );
+        const regionRemaining = (step.entities.regionRemaining ?? 0) as number;
+        lines.push(
+          `${unitName} needs ${unitRemaining} more star${unitRemaining !== 1 ? 's' : ''} and ${formatRegionList(regionIds)} needs ${regionRemaining}, but only ${cells.length} of the cells they share can still hold a star, so ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a star' : 'stars'}.`
+        );
+        break;
+      }
+
+      case 'setDifferential': {
+        // G11: two composites of one unit and the difference between them
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const regionIds = ((step.entities.regions ?? []) as Array<{ regionId: number }>).map(
+          (region) => region.regionId,
+        );
+        const regionA = groupLabel('region', `region_${regionIds[0]}`);
+        const regionB = groupLabel('region', `region_${regionIds[1]}`);
+        const unitRemaining = (step.entities.unitRemaining ?? 0) as number;
+        const capB = (step.entities.capB ?? 0) as number;
+        const lowA = (step.entities.lowA ?? 0) as number;
+        const lowB = (step.entities.lowB ?? 0) as number;
+        const capA = (step.entities.capA ?? 0) as number;
+        const forced = (step.entities.forced ?? []) as number[];
+        const shared = `the cells ${unitName.toLowerCase()} shares with ${formatRegionList(regionIds)}`;
+
+        if (step.entities.case === 'crosses') {
+          lines.push(
+            `${unitName} needs ${unitRemaining} more star${unitRemaining !== 1 ? 's' : ''}, and ${shared} can hold at most ${capB} of them. ${regionA} needs at least ${lowA} of those, so ${regionB} can hold none there: ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a cross' : 'crosses'}.`
+          );
+          break;
+        }
+
+        const regionACap = capA === 0 ? 'can hold none of them' : `can hold at most ${capA}`;
+        lines.push(
+          `${unitName} needs ${unitRemaining} more star${unitRemaining !== 1 ? 's' : ''}, and at least ${lowB} of them must fall in ${shared}. ${regionA} ${regionACap}, so ${regionB} must hold the remaining ${forced.length}: ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a star' : 'stars'}.`
         );
         break;
       }

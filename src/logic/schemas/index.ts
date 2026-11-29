@@ -32,8 +32,11 @@ export * from './schemas/G3_lockedLine';
 export * from './schemas/G4_adjacentUnits';
 export * from './schemas/G5_undercount';
 export * from './schemas/G6_overcount';
+export * from './schemas/G7_exclusion';
 export * from './schemas/G8_pressuredExclusion';
 export * from './schemas/G9_crossPressure';
+export * from './schemas/G10_squeeze';
+export * from './schemas/G11_setDifferentials';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -63,8 +66,11 @@ import { G3Schema } from './schemas/G3_lockedLine';
 import { G4Schema } from './schemas/G4_adjacentUnits';
 import { G5Schema } from './schemas/G5_undercount';
 import { G6Schema } from './schemas/G6_overcount';
+import { G7Schema } from './schemas/G7_exclusion';
 import { G8Schema } from './schemas/G8_pressuredExclusion';
 import { G9Schema } from './schemas/G9_crossPressure';
+import { G10Schema } from './schemas/G10_squeeze';
+import { G11Schema } from './schemas/G11_setDifferentials';
 
 
 let initialized = false;
@@ -127,8 +133,14 @@ export function initSchemas() {
     console.log('[DEBUG] G5Schema registered', performance.now() - start)
     registerSchema(G6Schema);
     console.log('[DEBUG] G6Schema registered', performance.now() - start)
+    registerSchema(G7Schema);
+    console.log('[DEBUG] G7Schema registered', performance.now() - start)
     registerSchema(G8Schema);
     console.log('[DEBUG] G8Schema registered', performance.now() - start)
     registerSchema(G9Schema);
     console.log('[DEBUG] G9Schema registered', performance.now() - start)
+    registerSchema(G10Schema);
+    console.log('[DEBUG] G10Schema registered', performance.now() - start)
+    registerSchema(G11Schema);
+    console.log('[DEBUG] G11Schema registered', performance.now() - start)
 }

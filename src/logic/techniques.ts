@@ -9,7 +9,6 @@ import { findTrivialMarksResult } from './techniques/trivialMarks';
 import { findSquareCountingResult } from './techniques/squareCounting';
 import { findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
 import { findSharedRowColumnResult } from './techniques/sharedRowColumn';
-import { findExclusionResult } from './techniques/exclusion';
 import { findAdjacentExclusionResult } from './techniques/adjacentExclusion';
 import { findBandBlockDeficitResult } from './techniques/bandBlockDeficit';
 import { findForcedPlacementResult } from './techniques/forcedPlacement';
@@ -19,8 +18,6 @@ import { findPartialUndercountingResult } from './techniques/partialUndercountin
 import { findLockedOutsideFootprintResult } from './techniques/lockedOutsideFootprint';
 import { findFinnedCountsResult } from './techniques/finnedCounts';
 import { findCompositeShapesResult } from './techniques/compositeShapes';
-import { findSqueezeResult } from './techniques/squeeze';
-import { findSetDifferentialsResult } from './techniques/setDifferentials';
 import { findByAThreadResult } from './techniques/byAThread';
 import { findAtSeaResult } from './techniques/atSea';
 import { findByAThreadAtSeaResult } from './techniques/byAThreadAtSea';
@@ -60,13 +57,13 @@ export interface Technique {
  * Ordering principles:
  *   1. Basics (trivial, cheap, always applicable) first.
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
- *   3. Counting techniques (locked-outside-footprint→set-differentials) in middle.
+ *   3. Counting techniques (locked-outside-footprint→composite-shapes) in middle.
  *   4. Shape/pattern idiosyncrasies after counting.
  *   5. Expensive search techniques (entanglement, by-a-thread) last.
  *
- * entanglement was previously at position 9, before exclusion (#15). That was wrong:
- * exclusion is O(n²) and must-fire first; entanglement is O(n³+) and should only run
- * when simpler deductions are exhausted.
+ * entanglement was previously at position 9, before the exclusion family. That was wrong:
+ * the exclusion-family rules are O(n²) and must-fire first; entanglement is O(n³+) and
+ * should only run when simpler deductions are exhausted.
  */
 export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
@@ -81,11 +78,7 @@ export const techniquesInOrder: Technique[] = [
     findResult: findSimpleShapesResult,
   },
   // ── Exclusion family ────────────────────────────────────────────────────────
-  {
-    id: 'exclusion',
-    name: techniqueNameById['exclusion'],
-    findResult: findExclusionResult,
-  },
+  //    exclusion itself is G7_exclusion; see src/logic/schemas/schemas/.
   {
     id: 'adjacent-exclusion',
     name: techniqueNameById['adjacent-exclusion'],
@@ -163,19 +156,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['composite-shapes'],
     expensive: true,
     findResult: findCompositeShapesResult,
-  },
-  {
-    id: 'squeeze',
-    name: techniqueNameById['squeeze'],
-    expensive: true,
-    findResult: findSqueezeResult,
-  },
-  {
-    id: 'set-differentials',
-    name: techniqueNameById['set-differentials'],
-    disabled: true,
-    expensive: true,
-    findResult: findSetDifferentialsResult,
   },
   // ── Shape / pattern idiosyncrasies ──────────────────────────────────────────
   {
