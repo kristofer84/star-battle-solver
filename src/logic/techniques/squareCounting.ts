@@ -12,6 +12,7 @@ import {
   cellLabelList,
 } from '../helpers';
 import { canPlaceAllStarsSimultaneously } from '../constraints/placement';
+import { labelList } from './explanationText';
 
 let hintCounter = 0;
 function nextHintId() {
@@ -423,8 +424,8 @@ function computeSquareCounting(state: PuzzleState): { hint: Hint | null; deducti
           starsRequired: 1,
           explanation:
             `${unitText} need ${evalRes.remainingStars} more star(s). ` +
-            `Across all globally valid arrangements using non-overlapping 2×2 block(s), ` +
-            `this 2×2 block must contain exactly one star.`,
+            `Across all globally valid arrangements using non-overlapping 2×2 blocks, ` +
+            `the block at ${labelList([topLeft, { row: topLeft.row, col: topLeft.col + 1 }, { row: topLeft.row + 1, col: topLeft.col }, { row: topLeft.row + 1, col: topLeft.col + 1 }])} holds exactly one star.`,
         };
         deductions.push(blockDeduction);
       }

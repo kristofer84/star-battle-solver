@@ -5,7 +5,8 @@ import {
   isValidStarPlacement,
   canPlaceAllStarsSimultaneously,
 } from '../constraints/placement';
-import { findTShapes, emptyCells, countStars, neighbors8 } from '../helpers';
+import { findTShapes, emptyCells, countStars, neighbors8, idToLetter } from '../helpers';
+import { labelList, mustBe, starCount } from './explanationText';
 
 let hintCounter = 0;
 
@@ -36,12 +37,25 @@ export function findPressuredTsHint(state: PuzzleState): Hint | null {
     const forcedCells = analyzePressuredT(state, tShape);
     
     if (forcedCells.length > 0) {
+      const starsNeeded = state.def.starsPerUnit - countStars(state, tShape.cells);
+      const legal = emptyCells(state, tShape.cells).filter(
+        (cell) =>
+          isValidStarPlacement(state, cell) &&
+          canPlaceAllStarsSimultaneously(state, [cell], state.def.starsPerUnit) !== null,
+      );
+      const starCells = forcedCells.filter((fc) => fc.kind === 'place-star').map((fc) => fc.cell);
+      const crossCells = forcedCells.filter((fc) => fc.kind === 'place-cross').map((fc) => fc.cell);
+
+      const reasoning = starCells.length > 0
+        ? `${mustBe(starCells, 'star')}`
+        : `a star at ${labelList(crossCells)} would leave too few of them, so ${mustBe(crossCells, 'cross')}`;
+
       return {
         id: nextHintId(),
         kind: forcedCells[0].kind,
         technique: 'pressured-ts',
         resultCells: forcedCells.map((fc) => fc.cell),
-        explanation: `Region ${tShape.regionId} forms a T-shape. Surrounding constraints (crosses, adjacent stars, or 2×2 blocks) create pressure that limits where stars can be placed. Combined with the need for 2 stars in this region, specific placements are forced.`,
+        explanation: `Region ${idToLetter(tShape.regionId)} is a T-shape under pressure: crosses, stars and 2×2 blocks around it leave only ${legal.length} legal cells for ${starCount(starsNeeded)}, so ${reasoning}.`,
         highlights: {
           regions: [tShape.regionId],
           cells: [...tShape.cells, ...forcedCells.map((fc) => fc.cell)],

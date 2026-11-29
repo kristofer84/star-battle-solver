@@ -2,6 +2,7 @@ import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction } from '../../types/deductions';
 import { rowCells, colCells, regionCells, emptyCells, neighbors8, countStars, formatRow, formatCol, idToLetter, cellLabel } from '../helpers';
+import { mustBe, starsAt } from './explanationText';
 
 let hintCounter = 0;
 
@@ -25,7 +26,7 @@ export function findTrivialMarksHint(state: PuzzleState): Hint | null {
           kind: 'place-cross',
           technique: 'trivial-marks',
           resultCells: empties,
-          explanation: `${formatRow(r)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}. No more stars can go in that row, so all remaining empty cells must be crosses.`,
+          explanation: `${formatRow(r)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so no more stars can go there and ${mustBe(empties, 'cross')}.`,
           highlights: { rows: [r], cells: empties },
         };
       }
@@ -43,7 +44,7 @@ export function findTrivialMarksHint(state: PuzzleState): Hint | null {
           kind: 'place-cross',
           technique: 'trivial-marks',
           resultCells: empties,
-          explanation: `${formatCol(c)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}. No more stars can go in that column, so all remaining empty cells must be crosses.`,
+          explanation: `${formatCol(c)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so no more stars can go there and ${mustBe(empties, 'cross')}.`,
           highlights: { cols: [c], cells: empties },
         };
       }
@@ -62,7 +63,7 @@ export function findTrivialMarksHint(state: PuzzleState): Hint | null {
           kind: 'place-cross',
           technique: 'trivial-marks',
           resultCells: empties,
-          explanation: `Region ${idToLetter(regionId)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}. No more stars can go in that region, so all remaining empty cells must be crosses.`,
+          explanation: `Region ${idToLetter(regionId)} already has its ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so no more stars can go there and ${mustBe(empties, 'cross')}.`,
           highlights: { regions: [regionId], cells: empties },
         };
       }
@@ -92,7 +93,7 @@ export function findTrivialMarksHint(state: PuzzleState): Hint | null {
       kind: 'place-cross',
       technique: 'trivial-marks',
       resultCells: unique,
-      explanation: 'Stars cannot touch each other, not even diagonally. All empty cells next to an existing star must be crosses.',
+      explanation: `Stars cannot touch, not even diagonally, so every empty cell next to ${starsAt(starCells)} must be a cross: ${mustBe(unique, 'cross')}.`,
       highlights: { cells: [...starCells, ...unique] },
     };
   }
@@ -118,7 +119,7 @@ export function findTrivialMarksResult(state: PuzzleState): TechniqueResult {
           areaId: r,
           candidateCells: empties,
           maxStars: 0,
-          explanation: `${formatRow(r)} already has all its stars.`,
+          explanation: `${formatRow(r)} already has all its stars, so ${mustBe(empties, 'cross')}.`,
         });
       }
     }
@@ -136,7 +137,7 @@ export function findTrivialMarksResult(state: PuzzleState): TechniqueResult {
           areaId: c,
           candidateCells: empties,
           maxStars: 0,
-          explanation: `${formatCol(c)} already has all its stars.`,
+          explanation: `${formatCol(c)} already has all its stars, so ${mustBe(empties, 'cross')}.`,
         });
       }
     }
@@ -155,7 +156,7 @@ export function findTrivialMarksResult(state: PuzzleState): TechniqueResult {
           areaId: regionId,
           candidateCells: empties,
           maxStars: 0,
-          explanation: `Region ${idToLetter(regionId)} already has all its stars.`,
+          explanation: `Region ${idToLetter(regionId)} already has all its stars, so ${mustBe(empties, 'cross')}.`,
         });
       }
     }
@@ -172,7 +173,7 @@ export function findTrivialMarksResult(state: PuzzleState): TechniqueResult {
             technique: 'trivial-marks',
             cell: nb,
             type: 'forceEmpty',
-            explanation: `Adjacent to star at ${cellLabel({ row: r, col: c })}.`,
+            explanation: `${starsAt([{ row: r, col: c }])} cannot touch another star, so ${cellLabel(nb)} is a cross.`,
           });
         }
       }

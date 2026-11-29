@@ -19,6 +19,7 @@ import {
   formatRegions,
 } from '../helpers';
 import { countSolutions } from '../search';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -256,7 +257,7 @@ export function findCompositeShapesHint(state: PuzzleState): Hint | null {
               continue; // Skip this hint if any star is not truly forced
             }
             
-            const explanation = `${formatRow(r)} needs ${rowRemaining} more star(s), and ${formatRegions([reg1, reg2, reg3])} together need ${totalRemaining} more star(s). Their intersection has exactly ${empties.length} empty cell(s), so all must be stars.`;
+            const explanation = `${formatRow(r)} needs ${rowRemaining} more star(s) and ${formatRegions([reg1, reg2, reg3])} together need ${totalRemaining}, while their intersection holds exactly ${empties.length} empty cells, so ${mustBe(safeCells, 'star')}.`;
             
             return {
               id: nextHintId(),
@@ -282,7 +283,7 @@ export function findCompositeShapesHint(state: PuzzleState): Hint | null {
           const maxStars = Math.min(maxPossible, maxFromUnits);
           
           if (maxStars === shapeStars && empties.length > 0) {
-            const explanation = `${formatRow(r)} intersected with ${formatRegions([reg1, reg2, reg3])} can have at most ${maxStars} star(s) (considering 2×2 constraints). This maximum is already reached, so all ${empties.length} empty cell(s) must be crosses.`;
+            const explanation = `${formatRow(r)} intersected with ${formatRegions([reg1, reg2, reg3])} can hold at most ${maxStars} star(s) under the 2×2 rule and already holds them, so ${mustBe(empties, 'cross')}.`;
             
             return {
               id: nextHintId(),
@@ -369,7 +370,7 @@ function analyzeCompositeShape(
       }
     }
     
-    const explanation = `The composite shape formed by ${shapeDescription} needs ${minStarsNeeded} star(s) and has exactly ${empties.length} empty cell(s), so all must be stars.`;
+    const explanation = `The composite shape ${shapeDescription} needs ${minStarsNeeded} star(s) and has exactly ${empties.length} empty cells, so ${mustBe(safeCells, 'star')}.`;
     
     return {
       id: nextHintId(),
@@ -389,7 +390,7 @@ function analyzeCompositeShape(
   const maxPossible = maxStarsWithTwoByTwo(state, shapeCells, existingStarCoords);
   
   if (maxPossible === shapeStars && empties.length > 0) {
-    const explanation = `The composite shape formed by ${shapeDescription} can have at most ${maxPossible} star(s) (considering 2×2 constraints). This maximum is already reached, so all ${empties.length} empty cell(s) must be crosses.`;
+    const explanation = `The composite shape ${shapeDescription} can hold at most ${maxPossible} star(s) under the 2×2 rule and already holds them, so ${mustBe(empties, 'cross')}.`;
     
     return {
       id: nextHintId(),
@@ -469,7 +470,7 @@ export function findCompositeShapesResult(state: PuzzleState): TechniqueResult {
               technique: 'composite-shapes',
               cells: empties,
               starsRequired: starsNeeded,
-              explanation: `The intersection of ${formatRow(r)} and ${formatRegions([reg1, reg2, reg3])} must contain at least ${minStarsInShape} star(s) total. With ${shapeStars} already placed, at least ${starsNeeded} more must be placed in the ${empties.length} empty cell(s).`,
+              explanation: `${formatRow(r)} ∩ ${formatRegions([reg1, reg2, reg3])} must hold at least ${minStarsInShape} star(s) and already holds ${shapeStars}, so at least ${starsNeeded} of ${labelList(empties)} must be stars.`,
             });
           }
         }

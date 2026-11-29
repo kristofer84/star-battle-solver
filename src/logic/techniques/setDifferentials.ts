@@ -16,6 +16,7 @@ import {
   formatCol,
   formatRegions,
 } from '../helpers';
+import { mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -126,7 +127,7 @@ export function findSetDifferentialsHint(state: PuzzleState): Hint | null {
         
         // If maxStarsInDiff equals current stars in diff, all empties must be crosses
         if (maxStarsInDiff === diffStars && diffEmpties.length > 0 && maxStarsInDiff >= 0) {
-          const explanation = `${formatRow(r)} ∩ region ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatRow(r)} ∩ (${formatRegions([reg1, reg2])}) can have at most ${maxStarsB} star(s). The difference can have at most ${maxStarsInDiff} star(s), which is already reached, so all ${diffEmpties.length} empty cell(s) in the difference must be crosses.`;
+          const explanation = `${formatRow(r)} with ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatRow(r)} with ${formatRegions([reg1, reg2])} holds at most ${maxStarsB}, so the difference can hold at most ${maxStarsInDiff} and already holds them: ${mustBe(diffEmpties, 'cross')}.`;
           
           return {
             id: nextHintId(),
@@ -147,7 +148,7 @@ export function findSetDifferentialsHint(state: PuzzleState): Hint | null {
         
         // If all empties in diff must be stars
         if (minStarsInDiff === diffEmpties.length && diffEmpties.length > 0) {
-          const explanation = `${formatRow(r)} ∩ region ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatRow(r)} ∩ (${formatRegions([reg1, reg2])}) can have at most ${maxStarsB} star(s). The difference must have at least ${minStarsInDiff} star(s), which equals the ${diffEmpties.length} empty cell(s), so all must be stars.`;
+          const explanation = `${formatRow(r)} with ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatRow(r)} with ${formatRegions([reg1, reg2])} holds at most ${maxStarsB}, so the difference needs ${minStarsInDiff}, exactly its number of empty cells: ${mustBe(diffEmpties, 'star')}.`;
           
           return {
             id: nextHintId(),
@@ -239,7 +240,7 @@ export function findSetDifferentialsHint(state: PuzzleState): Hint | null {
         
         // If maxStarsInDiff equals current stars in diff, all empties must be crosses
         if (maxStarsInDiff === diffStars && diffEmpties.length > 0 && maxStarsInDiff >= 0) {
-          const explanation = `${formatCol(c)} ∩ region ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatCol(c)} ∩ (${formatRegions([reg1, reg2])}) can have at most ${maxStarsB} star(s). The difference can have at most ${maxStarsInDiff} star(s), which is already reached, so all ${diffEmpties.length} empty cell(s) in the difference must be crosses.`;
+          const explanation = `${formatCol(c)} with ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatCol(c)} with ${formatRegions([reg1, reg2])} holds at most ${maxStarsB}, so the difference can hold at most ${maxStarsInDiff} and already holds them: ${mustBe(diffEmpties, 'cross')}.`;
           
           return {
             id: nextHintId(),
@@ -260,7 +261,7 @@ export function findSetDifferentialsHint(state: PuzzleState): Hint | null {
         
         // If all empties in diff must be stars
         if (minStarsInDiff === diffEmpties.length && diffEmpties.length > 0) {
-          const explanation = `${formatCol(c)} ∩ region ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatCol(c)} ∩ (${formatRegions([reg1, reg2])}) can have at most ${maxStarsB} star(s). The difference must have at least ${minStarsInDiff} star(s), which equals the ${diffEmpties.length} empty cell(s), so all must be stars.`;
+          const explanation = `${formatCol(c)} with ${formatRegions([reg1])} needs at least ${minStarsA} star(s), and ${formatCol(c)} with ${formatRegions([reg1, reg2])} holds at most ${maxStarsB}, so the difference needs ${minStarsInDiff}, exactly its number of empty cells: ${mustBe(diffEmpties, 'star')}.`;
           
           return {
             id: nextHintId(),

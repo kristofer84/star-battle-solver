@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction } from '../../types/deductions';
-import { formatRow, formatCol, idToLetter } from '../helpers';
+import { formatRow, formatCol, idToLetter, cellLabel } from '../helpers';
 
 let hintCounter = 0;
 
@@ -71,7 +71,7 @@ export function findExclusionHint(state: PuzzleState): Hint | null {
       if (breaksCol) reasons.push(formatCol(c));
       if (breaksRegion) reasons.push(`Region ${idToLetter(regionId)}`);
 
-      const explanation = `Placing a star here would make ${reasons.join(' and ')} unable to fit its required ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so this cell must be a cross.`;
+      const explanation = `A star at ${cellLabel(cell)} would leave ${reasons.join(' and ')} unable to fit ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so ${cellLabel(cell)} must be a cross.`;
 
       return {
         id: nextHintId(),
@@ -147,7 +147,7 @@ export function findExclusionResult(state: PuzzleState): TechniqueResult {
         technique: 'exclusion',
         cell: { row: r, col: c },
         type: 'forceEmpty',
-        explanation: `Placing a star here would break ${reasons.join(' and ')}.`,
+        explanation: `A star at ${cellLabel({ row: r, col: c })} would leave ${reasons.join(' and ')} unable to fit ${starsPerUnit} star${starsPerUnit === 1 ? '' : 's'}, so it must be a cross.`,
       });
     }
   }

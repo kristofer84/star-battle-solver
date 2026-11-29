@@ -2,6 +2,7 @@ import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, AreaDeduction } from '../../types/deductions';
 import { regionCells, emptyCells, getCell, idToLetter, formatRow, formatCol } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 import { getPuzzleCache } from '../puzzleCache';
 import { getRegionPlacements } from '../regionCandidatesCache';
 
@@ -81,7 +82,7 @@ export function findForcedPlacementHint(state: PuzzleState): Hint | null {
       kind: 'place-star',
       technique: 'forced-placement',
       resultCells: forcedCells,
-      explanation: `Region ${idToLetter(regionId)} needs ${remaining} star(s). All possible valid placements for these stars include ${forcedCells.length === 1 ? 'this cell' : 'these cells'}, so ${forcedCells.length === 1 ? 'it' : 'they'} must be ${forcedCells.length === 1 ? 'a star' : 'stars'}.`,
+      explanation: `Region ${idToLetter(regionId)} needs ${remaining} star(s) and ${labelList(forcedCells)} ${forcedCells.length === 1 ? 'appears' : 'appear'} in every quota-respecting placement, so ${mustBe(forcedCells, 'star')}.`,
       highlights: { regions: [regionId], cells: forcedCells },
     };
   }
@@ -134,7 +135,7 @@ function buildProjectionDeductions(
       areaId: row,
       candidateCells: rowCands,
       minStars: minInRow,
-      explanation: `Every valid placement of region ${idToLetter(regionId)}'s stars puts at least ${minInRow} star(s) in ${formatRow(row)}, all within ${rowCands.length} candidate cell(s).`,
+      explanation: `Every quota-respecting placement of region ${idToLetter(regionId)}'s stars puts at least ${minInRow} of them in ${formatRow(row)}, among ${labelList(rowCands)}.`,
     });
   }
 
@@ -161,7 +162,7 @@ function buildProjectionDeductions(
       areaId: col,
       candidateCells: colCands,
       minStars: minInCol,
-      explanation: `Every valid placement of region ${idToLetter(regionId)}'s stars puts at least ${minInCol} star(s) in ${formatCol(col)}, all within ${colCands.length} candidate cell(s).`,
+      explanation: `Every quota-respecting placement of region ${idToLetter(regionId)}'s stars puts at least ${minInCol} of them in ${formatCol(col)}, among ${labelList(colCands)}.`,
     });
   }
 
@@ -209,7 +210,7 @@ export function findForcedPlacementResult(state: PuzzleState): TechniqueResult {
         areaId: regionId,
         candidateCells,
         minStars: remaining,
-        explanation: `Region ${idToLetter(regionId)} needs ${remaining} star(s), and only ${candidateCells.length} candidate cell(s) remain after filtering invalid placements.`,
+        explanation: `Region ${idToLetter(regionId)} needs ${remaining} star(s) but has only ${candidateCells.length} candidate cells left after filtering out placements that break a quota: ${labelList(candidateCells)}.`,
       });
     }
 

@@ -15,6 +15,7 @@ import {
   applyConstrainedRule,
   applyPairPattern,
 } from '../entanglements/matcher';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -158,7 +159,7 @@ function findPatternBasedHint(
           kind: 'place-cross', // Triple rules typically force empty cells
           technique: 'entanglement-patterns',
           resultCells: cells,
-          explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, ${cells.length === 1 ? 'this cell is forced to be empty' : `${cells.length} cells are forced to be empty`}. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+          explanation: `Entanglement pattern [${patternId}]: with stars at ${labelList(actualStars, 3)}, this mined configuration (${rule.occurrences} occurrences) rules out ${mustBe(cells, 'cross')}.`,
           highlights: {
             cells: [
               ...actualStars,
@@ -192,7 +193,7 @@ function findPatternBasedHint(
             kind: 'place-cross',
             technique: 'entanglement-patterns',
             resultCells: cells,
-            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), ${cells.length === 1 ? 'this cell is forced to be empty' : `${cells.length} cells are forced to be empty`}. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            explanation: `Entanglement pattern [${patternId}]: with stars at ${labelList(actualStars, 3)} and constraints (${constraints}), this mined configuration (${rule.occurrences} occurrences) rules out ${mustBe(cells, 'cross')}.`,
             highlights: {
               cells: [
                 ...actualStars,
@@ -223,7 +224,7 @@ function findPatternBasedHint(
             kind: 'place-cross',
             technique: 'entanglement-patterns',
             resultCells: cells,
-            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars, ${cells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            explanation: `Entanglement pattern [${patternId}]: with stars at ${labelList(actualStars, 3)}, this mined configuration (${rule.occurrences} occurrences) forces ${mustBe(cells, 'cross')}.`,
             highlights: { cells: [...actualStars, ...cells] },
             patternId,
         }));
@@ -241,7 +242,7 @@ function findPatternBasedHint(
             kind: 'place-cross',
             technique: 'entanglement-patterns',
             resultCells: cells,
-            explanation: `Entanglement pattern [${patternId}]: Based on the geometry of ${rule.canonical_stars.length} placed stars and constraints (${constraints}), ${cells.length} cell(s) are forced empty. (Pattern occurred ${rule.occurrences} times in analysis.)`,
+            explanation: `Entanglement pattern [${patternId}]: with stars at ${labelList(actualStars, 3)} and constraints (${constraints}), this mined configuration (${rule.occurrences} occurrences) forces ${mustBe(cells, 'cross')}.`,
             highlights: { cells: [...actualStars, ...cells] },
             patternId,
         }));
@@ -263,7 +264,7 @@ function findPatternBasedHint(
             kind: 'place-cross',
             technique: 'entanglement-patterns',
             resultCells: cells,
-            explanation: `Entanglement pattern [${patternId}]: With stars at the given positions, ${cells.length} cell(s) are forced empty across all compatible solutions.`,
+            explanation: `Entanglement pattern [${patternId}]: with stars at ${labelList(actualStars, 3)}, every compatible solution crosses ${mustBe(cells, 'cross')}.`,
             highlights: { cells: [...actualStars, ...cells] },
             patternId,
         }));

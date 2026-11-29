@@ -1,7 +1,8 @@
 import type { Hint } from '../../types/hints';
 import type { Coords, PuzzleState } from '../../types/puzzle';
 import type { TechniqueResult, Deduction, BlockDeduction, CellDeduction } from '../../types/deductions';
-import { colCells, getCell, neighbors8, regionCells, rowCells } from '../helpers';
+import { colCells, getCell, neighbors8, regionCells, rowCells, cellLabel } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -190,9 +191,9 @@ function createEmptyBlockHint(block: BlockInfo): Hint {
   const colNumbers = [...new Set(cells.map((cell) => cell.col))];
 
   const description =
-    `N-Rooks (2×2 blocks): each block row and block column has exactly one empty 2×2 block. ` +
-    `block column ${bCol + 1} has no other remaining candidates (given which block rows already have an empty), ` +
-    `and block row ${bRow + 1} still needs its empty block. Therefore this 2×2 block must be empty, so all its cells must be crossed.`;
+    `N-Rooks (2×2 blocks): each block row and block column holds exactly one empty 2×2 block, ` +
+    `and block column ${bCol + 1} has no other candidate block left while block row ${bRow + 1} still needs its empty block, ` +
+    `so ${mustBe(cells, 'cross')}.`;
 
   return {
     id: nextHintId(),
@@ -251,7 +252,7 @@ export function findNRooksResult(state: PuzzleState): TechniqueResult {
         technique: 'n-rooks',
         block: block.coords,
         maxStars: 0,
-        explanation: `Block (${block.coords.bRow},${block.coords.bCol}) cannot contain any stars.`,
+        explanation: `A 2×2 block holds at most one star, and block column ${block.coords.bCol + 1} has no other candidate left for its empty block, so ${mustBe(block.cells, 'cross')}.`,
       });
 
       // Also emit cell deductions for all cells in the block
@@ -262,7 +263,7 @@ export function findNRooksResult(state: PuzzleState): TechniqueResult {
             technique: 'n-rooks',
             cell,
             type: 'forceEmpty',
-            explanation: `Cell in empty block (${block.coords.bRow},${block.coords.bCol}) must be empty.`,
+            explanation: `${cellLabel(cell)} lies in the 2×2 block at ${labelList(block.cells)}, which must stay empty, so it is a cross.`,
           });
         }
       }
@@ -273,7 +274,7 @@ export function findNRooksResult(state: PuzzleState): TechniqueResult {
         technique: 'n-rooks',
         block: block.coords,
         maxStars: 1,
-        explanation: `Block (${block.coords.bRow},${block.coords.bCol}) can have at most 1 star.`,
+        explanation: `A 2×2 block holds at most one star, so at most one of ${labelList(block.cells)} can be a star.`,
       });
     }
   }

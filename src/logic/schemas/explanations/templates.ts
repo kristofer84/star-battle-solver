@@ -45,6 +45,13 @@ function formatRegionList(regionIds: number[]): string {
   return `regions ${head}`;
 }
 
+/** "G3, G4, H3 and H4" — the cells of a 2×2 block, or its id when unknown. */
+function blockCellList(blockId: number, ctx: SchemaContext): string {
+  const block = ctx.state.blocks2x2?.[blockId];
+  if (!block) return formatBlock(blockId);
+  return formatCellList(block.cells, ctx.state.size);
+}
+
 /**
  * Render explanation instance to human-readable text
  */
@@ -176,7 +183,13 @@ export function renderExplanation(
           if (groupCase === 'exclude' || quota === 0) {
             lines.push(`${gName} cannot place any stars in this 2×2 block, so all its cells here must be empty.`);
           } else if (groupCase === 'forceIn' || quota === 1) {
-            lines.push(`${gName} must place exactly 1 star in this 2×2 block, and this is the only valid position.`);
+            lines.push(
+              `${gName} must place exactly 1 star in the 2×2 block at ${
+                step.entities.block?.blockId !== undefined
+                  ? blockCellList(step.entities.block.blockId as number, ctx)
+                  : 'the current 2×2 window'
+              }, and this is the only valid position.`
+            );
           } else {
             lines.push(`${gName} has quota ${quota} in this 2×2 block.`);
           }
@@ -236,7 +249,16 @@ export function renderExplanation(
         }
         const blocks = step.entities.blocks;
         const blockCount = step.entities.blockCount || (Array.isArray(blocks) ? blocks.length : 0);
-        lines.push(`Only ${blockCount} valid 2×2 block${blockCount !== 1 ? 's' : ''} remain${blockCount === 1 ? 's' : ''} for the remaining stars.`);
+        if (Array.isArray(blocks) && blocks.length > 0) {
+          const cellLists = blocks
+            .map((entry: any) => blockCellList(entry.blockId as number, ctx))
+            .join('; ');
+          lines.push(
+            `Only ${blockCount} non-overlapping 2×2 block${blockCount !== 1 ? 's' : ''} remain for the remaining stars, at ${cellLists}.`
+          );
+        } else {
+          lines.push(`Only ${blockCount} valid 2×2 block${blockCount !== 1 ? 's' : ''} remain${blockCount === 1 ? 's' : ''} for the remaining stars.`);
+        }
         break;
       }
 
@@ -258,6 +280,10 @@ export function renderExplanation(
         const note = step.entities.note;
         if (note) {
           lines.push(note);
+        } else if (Array.isArray(step.entities.forcedCells) && step.entities.forcedCells.length > 0) {
+          lines.push(
+            `Each 2×2 block holds exactly one star, so ${formatCellList(step.entities.forcedCells as number[], size)} must be stars.`
+          );
         } else {
           lines.push(`Because there are exactly as many stars as blocks, each 2×2 must contain exactly 1 star.`);
         }
@@ -402,7 +428,9 @@ export function renderExplanation(
         const region = step.entities.region;
         if (!region) {
           if (Array.isArray(step.entities.cells) && step.entities.cells.length > 0) {
-            lines.push(`The remaining cells in this area must be empty.`);
+            lines.push(
+              `The remaining cells here must be empty: ${formatCellList(step.entities.cells as number[], size)}.`
+            );
           }
           break;
         }

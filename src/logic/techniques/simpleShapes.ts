@@ -1,7 +1,8 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, AreaDeduction, CellDeduction } from '../../types/deductions';
-import { regionCells, rowCells, colCells, findLShapes, findTShapes, neighbors8, getCell, countStars, emptyCells, idToLetter } from '../helpers';
+import { regionCells, rowCells, colCells, findLShapes, findTShapes, neighbors8, getCell, countStars, emptyCells, idToLetter, cellLabel, formatRow } from '../helpers';
+import { labelList, mustBe, starCount } from './explanationText';
 import { lookupPattern } from './shapePatternCatalog';
 
 let hintCounter = 0;
@@ -73,10 +74,9 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
           technique: 'simple-shapes',
           resultCells: starCells,
           explanation:
-            `Region ${idToLetter(regionId)} has ${empties.length} remaining cells. ` +
-            `In every valid arrangement of its ${starsNeeded} star(s), ` +
-            `${starCells.length === 1 ? 'one cell appears in all configurations' : 'certain cells appear in all configurations'} — ` +
-            `${starCells.length === 1 ? 'it is a forced star' : 'they are forced stars'}.`,
+            `Region ${idToLetter(regionId)} needs ${starCount(starsNeeded)} in its ${empties.length} remaining cells, ` +
+            `and ${labelList(starCells)} ${starCells.length === 1 ? 'appears' : 'appear'} in every valid arrangement, ` +
+            `so ${mustBe(starCells, 'star')}.`,
           highlights: {
             regions: [regionId],
             cells: [...rCells, ...starCells],
@@ -102,8 +102,8 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
           technique: 'simple-shapes',
           resultCells: crossCells,
           explanation:
-            `Region ${idToLetter(regionId)} has ${empties.length} remaining cells forming a recognisable shape. ` +
-            `In every valid star placement, certain surrounding cells are always adjacent to a star — they are forced crosses.`,
+            `Region ${idToLetter(regionId)} needs ${starCount(starsNeeded)} in its ${empties.length} remaining cells, ` +
+            `and every valid arrangement puts a star next to ${labelList(crossCells)}, so ${mustBe(crossCells, 'cross')}.`,
           highlights: {
             regions: [regionId],
             cells: [...rCells, ...crossCells],
@@ -138,7 +138,8 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
           technique: 'simple-shapes',
           resultCells: canPlaceAll,
           explanation:
-            `Region ${idToLetter(regionId)} is a 1×4 (or 4×1) strip and needs 2 more star(s) with exactly 2 empty cell(s), so both must be stars.`,
+            `Region ${idToLetter(regionId)} is a 1×4 (or 4×1) strip needing its last 2 stars in exactly its 2 empty cells, ` +
+            `so ${mustBe(canPlaceAll, 'star')}.`,
           highlights: {
             regions: [regionId],
             cells: canPlaceAll,
@@ -222,7 +223,8 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
         technique: 'simple-shapes',
         resultCells: unique,
         explanation:
-          `Region ${idToLetter(regionId)} is a 1×4 (or 4×1) strip in a 10×10 2★ puzzle, so both of its stars must lie in the strip. The rest of the row/column and the cells directly next to the strip cannot contain stars and are crosses.`,
+          `Region ${idToLetter(regionId)} is a 1×4 (or 4×1) strip, so both of its stars lie inside it and the rest of ${formatRow(cells[0].row)} cannot hold a star; ` +
+          `that also rules out the cells touching the strip: ${mustBe(unique, 'cross')}.`,
         highlights: {
           regions: [regionId],
           cells: [...cells, ...unique],
@@ -352,21 +354,21 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
             kind: 'place-star',
             technique: 'simple-shapes',
             resultCells: [vert1],
-            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape. The vertical arm cells are adjacent, and one is adjacent to the corner, so the far cell must be a star.`,
+            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape; its vertical arm cells ${cellLabel(vert0)} and ${cellLabel(vert1)} are adjacent, so the star cannot sit in the arm cell next to the corner and ${mustBe([vert1], 'star')}.`,
             highlights: {
               regions: [lShape.regionId],
               cells: [corner, vert0, vert1],
             },
           };
         }
-        
+
         if (cornerAdjacentToVert1 && !cornerAdjacentToVert0 && getCell(state, vert0) === 'empty') {
           return {
             id: nextHintId(),
             kind: 'place-star',
             technique: 'simple-shapes',
             resultCells: [vert0],
-            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape. The vertical arm cells are adjacent, and one is adjacent to the corner, so the far cell must be a star.`,
+            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape; its vertical arm cells ${cellLabel(vert0)} and ${cellLabel(vert1)} are adjacent, so the star cannot sit in the arm cell next to the corner and ${mustBe([vert0], 'star')}.`,
             highlights: {
               regions: [lShape.regionId],
               cells: [corner, vert0, vert1],
@@ -396,21 +398,21 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
             kind: 'place-star',
             technique: 'simple-shapes',
             resultCells: [horiz1],
-            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape. The horizontal arm cells are adjacent, and one is adjacent to the corner, so the far cell must be a star.`,
+            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape; its horizontal arm cells ${cellLabel(horiz0)} and ${cellLabel(horiz1)} are adjacent, so the star cannot sit in the arm cell next to the corner and ${mustBe([horiz1], 'star')}.`,
             highlights: {
               regions: [lShape.regionId],
               cells: [corner, horiz0, horiz1],
             },
           };
         }
-        
+
         if (cornerAdjacentToHoriz1 && !cornerAdjacentToHoriz0 && getCell(state, horiz0) === 'empty') {
           return {
             id: nextHintId(),
             kind: 'place-star',
             technique: 'simple-shapes',
             resultCells: [horiz0],
-            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape. The horizontal arm cells are adjacent, and one is adjacent to the corner, so the far cell must be a star.`,
+            explanation: `Region ${idToLetter(lShape.regionId)} is an L-shape; its horizontal arm cells ${cellLabel(horiz0)} and ${cellLabel(horiz1)} are adjacent, so the star cannot sit in the arm cell next to the corner and ${mustBe([horiz0], 'star')}.`,
             highlights: {
               regions: [lShape.regionId],
               cells: [corner, horiz0, horiz1],
@@ -469,7 +471,7 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
         technique: 'simple-shapes',
         resultCells: unique,
           explanation:
-            `Region ${idToLetter(lShape.regionId)} is an L-shape in a 10×10 2★ puzzle, so both of its stars must lie in the L-shape. Using 2×2 constraints and exclusion, certain cells adjacent to the L-shape cannot contain stars and are crosses.`,
+            `Region ${idToLetter(lShape.regionId)} must hold both its stars inside the L-shape, so the 2×2 rule and adjacency against those cells rule out ${mustBe(unique, 'cross')}.`,
         highlights: {
           regions: [lShape.regionId],
           cells: [...lShape.cells, ...unique],
@@ -501,7 +503,7 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
         technique: 'simple-shapes',
         resultCells: unique,
           explanation:
-            `Region ${idToLetter(tShape.regionId)} is a T-shape in a 10×10 2★ puzzle, so both of its stars must lie in the T-shape. Using 2×2 constraints, certain cells adjacent to the T-shape cannot contain stars and are crosses.`,
+            `Region ${idToLetter(tShape.regionId)} must hold both its stars inside the T-shape, so the 2×2 rule against those cells rules out ${mustBe(unique, 'cross')}.`,
         highlights: {
           regions: [tShape.regionId],
           cells: [...tShape.cells, ...unique],
@@ -584,7 +586,7 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
             technique: 'simple-shapes',
             resultCells: unique,
               explanation:
-              `Region ${idToLetter(regionId)} is an S-shape in a 10×10 2★ puzzle, so both of its stars must lie in the S-shape. Using 2×2 constraints, certain cells adjacent to the S-shape cannot contain stars and are crosses.`,
+              `Region ${idToLetter(regionId)} must hold both its stars inside the S-shape, so the 2×2 rule against those cells rules out ${mustBe(unique, 'cross')}.`,
             highlights: {
               regions: [regionId],
               cells: [...cells, ...unique],
@@ -632,7 +634,7 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
             technique: 'simple-shapes',
             resultCells: canPlaceAll,
             explanation:
-              `Region ${idToLetter(regionId)} needs ${regionRemaining} more star(s) and has exactly ${empties.length} empty cell(s), so all must be stars.`,
+              `Region ${idToLetter(regionId)} needs ${regionRemaining} more star(s) and has exactly ${empties.length} empty cell(s) left, so ${mustBe(canPlaceAll, 'star')}.`,
             highlights: {
               regions: [regionId],
               cells: canPlaceAll,
@@ -659,10 +661,8 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
               technique: 'simple-shapes',
               resultCells: forcedStars,
               explanation:
-                `Region ${idToLetter(regionId)} has ${empties.length} remaining cells. ` +
-                `In every valid placement of its ${regionRemaining} star(s), ` +
-                `${forcedStars.length === 1 ? 'one specific cell appears' : 'certain cells appear'} in all configurations — ` +
-                `${forcedStars.length === 1 ? 'it' : 'they'} must be ${forcedStars.length === 1 ? 'a star' : 'stars'}.`,
+                `Region ${idToLetter(regionId)} needs ${starCount(regionRemaining)} in its ${empties.length} remaining cells, ` +
+                `and ${labelList(forcedStars)} ${forcedStars.length === 1 ? 'appears' : 'appear'} in every valid arrangement, so ${mustBe(forcedStars, 'star')}.`,
               highlights: {
                 regions: [regionId],
                 cells: [...cells, ...forcedStars],
@@ -691,7 +691,7 @@ export function findSimpleShapesHint(state: PuzzleState): Hint | null {
           technique: 'simple-shapes',
           resultCells: unique,
           explanation:
-            `Region ${idToLetter(regionId)} has ${empties.length} remaining cells forming a simple shape. In every valid placement of its stars, certain outside cells are adjacent to a star or in a saturated row/column — so they must be crosses.`,
+            `Region ${idToLetter(regionId)} needs ${starCount(regionRemaining)} in its ${empties.length} remaining cells, and every valid arrangement puts a star next to ${labelList(unique)} (or leaves it in a saturated row/column), so ${mustBe(unique, 'cross')}.`,
           highlights: {
             regions: [regionId],
             cells: [...cells, ...unique],
@@ -803,7 +803,7 @@ export function findSimpleShapesResult(state: PuzzleState): TechniqueResult {
         areaId: regionId,
         candidateCells: empties,
         starsRequired: regionRemaining,
-        explanation: `Region ${idToLetter(regionId)} is a simple shape and requires ${regionRemaining} more star(s) in ${empties.length} candidate cell(s).`,
+        explanation: `Region ${idToLetter(regionId)} needs ${regionRemaining} more star(s) among its ${empties.length} candidate cells.`,
       });
     }
 
@@ -822,7 +822,7 @@ export function findSimpleShapesResult(state: PuzzleState): TechniqueResult {
               technique: 'simple-shapes',
               cell: { row, col: c },
               type: 'forceEmpty',
-              explanation: `Cell outside 1×4 strip in region ${idToLetter(regionId)} must be empty.`,
+              explanation: `${cellLabel({ row, col: c })} lies outside the 1×4 strip of region ${idToLetter(regionId)}, which holds both of the region's stars, so it is a cross.`,
             });
           }
         }
@@ -843,7 +843,7 @@ export function findSimpleShapesResult(state: PuzzleState): TechniqueResult {
               technique: 'simple-shapes',
               cell: { row: r, col },
               type: 'forceEmpty',
-              explanation: `Cell outside 4×1 strip in region ${idToLetter(regionId)} must be empty.`,
+              explanation: `${cellLabel({ row: r, col })} lies outside the 4×1 strip of region ${idToLetter(regionId)}, which holds both of the region's stars, so it is a cross.`,
             });
           }
         }

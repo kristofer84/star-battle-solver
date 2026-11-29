@@ -13,6 +13,7 @@ import {
   idToLetter,
 } from '../helpers';
 import { canPlaceAllStarsSimultaneously, isValidStarPlacement } from '../constraints/placement';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 const cellKey = (cell: Coords) => `${cell.row},${cell.col}`;
@@ -120,7 +121,7 @@ export function findSqueezeHint(state: PuzzleState): Hint | null {
         }
         if (!safeCells) continue; // Can't place all stars, so this deduction doesn't apply
         
-        const explanation = `${formatRow(r)} needs ${rowRemaining} star(s) and region ${idToLetter(regionId)} needs ${regionRemaining} star(s). Due to crosses and 2×2 constraints, their intersection has only ${validPlacements.length} valid placement(s), so all must be stars.`;
+        const explanation = `${formatRow(r)} needs ${rowRemaining} star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, but crosses and 2×2 constraints leave only ${validPlacements.length} cell(s) in their intersection that can hold a star, so ${mustBe(safeCells, 'star')}.`;
         
         return {
           id: nextHintId(),
@@ -199,7 +200,7 @@ export function findSqueezeHint(state: PuzzleState): Hint | null {
         }
         if (!safeCells) continue; // Can't place all stars, so this deduction doesn't apply
         
-        const explanation = `${formatCol(c)} needs ${colRemaining} star(s) and region ${idToLetter(regionId)} needs ${regionRemaining} star(s). Due to crosses and 2×2 constraints, their intersection has only ${validPlacements.length} valid placement(s), so all must be stars.`;
+        const explanation = `${formatCol(c)} needs ${colRemaining} star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, but crosses and 2×2 constraints leave only ${validPlacements.length} cell(s) in their intersection that can hold a star, so ${mustBe(safeCells, 'star')}.`;
         
         return {
           id: nextHintId(),
@@ -239,7 +240,7 @@ export function findSqueezeHint(state: PuzzleState): Hint | null {
       const safeCells = canPlaceAllStarsSimultaneously(state, validPlacements, starsPerUnit);
       if (!safeCells) continue;
       
-      const explanation = `${formatRow(r)} needs ${rowRemaining} star(s). Due to crosses and 2×2 constraints, only ${validPlacements.length} cell(s) can contain stars, so all must be stars.`;
+      const explanation = `${formatRow(r)} needs ${rowRemaining} star(s), and crosses and 2×2 blocks leave only ${validPlacements.length} cells that can hold one, so ${mustBe(safeCells, 'star')}.`;
       
       return {
         id: nextHintId(),
@@ -276,7 +277,7 @@ export function findSqueezeHint(state: PuzzleState): Hint | null {
       const safeCells = canPlaceAllStarsSimultaneously(state, validPlacements, starsPerUnit);
       if (!safeCells) continue;
       
-      const explanation = `${formatCol(c)} needs ${colRemaining} star(s). Due to crosses and 2×2 constraints, only ${validPlacements.length} cell(s) can contain stars, so all must be stars.`;
+      const explanation = `${formatCol(c)} needs ${colRemaining} star(s), and crosses and 2×2 blocks leave only ${validPlacements.length} cells that can hold one, so ${mustBe(safeCells, 'star')}.`;
       
       return {
         id: nextHintId(),
@@ -313,7 +314,7 @@ export function findSqueezeHint(state: PuzzleState): Hint | null {
       const safeCells = canPlaceAllStarsSimultaneously(state, validPlacements, starsPerUnit);
       if (!safeCells) continue;
       
-      const explanation = `Region ${idToLetter(regionId)} needs ${regionRemaining} star(s). Due to crosses and 2×2 constraints, only ${validPlacements.length} cell(s) can contain stars, so all must be stars.`;
+      const explanation = `Region ${idToLetter(regionId)} needs ${regionRemaining} star(s), and crosses and 2×2 blocks leave only ${validPlacements.length} cells that can hold one, so ${mustBe(safeCells, 'star')}.`;
       
       return {
         id: nextHintId(),
@@ -417,7 +418,7 @@ export function findSqueezeResult(state: PuzzleState): TechniqueResult {
             },
           ],
           totalStars: starsForced,
-          explanation: `The intersection of ${formatRow(r)} and region ${idToLetter(regionId)} must contain at least ${starsForced} star(s) due to spatial constraints squeezing valid placements.`,
+          explanation: `${formatRow(r)} and region ${idToLetter(regionId)} overlap in ${labelList(validPlacements)}, which must hold at least ${starsForced} of their combined stars.`,
         });
       }
     }
@@ -476,7 +477,7 @@ export function findSqueezeResult(state: PuzzleState): TechniqueResult {
             },
           ],
           totalStars: starsForced,
-          explanation: `The intersection of ${formatCol(c)} and region ${idToLetter(regionId)} must contain at least ${starsForced} star(s) due to spatial constraints squeezing valid placements.`,
+          explanation: `${formatCol(c)} and region ${idToLetter(regionId)} overlap in ${labelList(validPlacements)}, which must hold at least ${starsForced} of their combined stars.`,
         });
       }
     }

@@ -16,6 +16,7 @@ import {
   idToLetter,
   cellLabel,
 } from '../helpers';
+import { labelList } from './explanationText';
 
 let hintCounter = 0;
 
@@ -177,7 +178,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
               continue; // Skip this fin - placing all stars would violate constraints
             }
             
-            const explanation = `${formatRow(r)} needs ${rowRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining} more star(s). Their intersection has ${empties.length} empty cells. Using a finned counting argument with cell (${finCell.row},${finCell.col}) as the fin: if the fin is a cross, then all ${nonFinCells.length} remaining cells must be stars. If the fin is a star, at least ${case1Needed} of the remaining cells must be stars.`;
+            const explanation = `${formatRow(r)} needs ${rowRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, with ${empties.length} empty cells between them. Counting with ${cellLabel(finCell)} as the fin: a cross there leaves ${nonFinCells.length} cells that must all be stars, and a star there still needs ${case1Needed} of ${labelList(nonFinCells)}.`;
             
             return {
               id: nextHintId(),
@@ -247,7 +248,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
               continue; // Skip this fin - placing all stars would violate constraints
             }
             
-            const explanation = `${formatCol(c)} needs ${colRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining} more star(s). Their intersection has ${empties.length} empty cells. Using a finned counting argument with cell (${finCell.row},${finCell.col}) as the fin: if the fin is a cross, then all ${nonFinCells.length} remaining cells must be stars.`;
+            const explanation = `${formatCol(c)} needs ${colRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, with ${empties.length} empty cells between them. Counting with ${cellLabel(finCell)} as the fin: a cross there leaves ${nonFinCells.length} cells that must all be stars: ${labelList(nonFinCells)}.`;
             
             return {
               id: nextHintId(),
@@ -359,7 +360,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
           }
           
           if (nonFinCells.length > 0) {
-            const explanation = `${formatRow(r)} and region ${idToLetter(regionId)} can have at most ${maxStars} star(s) in their intersection. Using a finned overcounting argument with cell ${cellLabel(finCell)} as the fin: if the fin is a star, then all ${nonFinCells.length} remaining cells must be crosses.`;
+            const explanation = `${formatRow(r)} and region ${idToLetter(regionId)} can hold at most ${maxStars} star(s) between them, so with ${cellLabel(finCell)} as a star the rest of their intersection must be crosses: ${labelList(nonFinCells)}.`;
             
             return {
               id: nextHintId(),

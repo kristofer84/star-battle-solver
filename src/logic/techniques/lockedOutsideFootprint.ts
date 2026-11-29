@@ -27,6 +27,7 @@ import {
   formatRegions,
 } from '../helpers';
 import { canPlaceAllStarsSimultaneously, maxPackableStars } from '../constraints/placement';
+import { mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -271,7 +272,7 @@ export function findLockedOutsideFootprintHint(state: PuzzleState): Hint | null 
     const explanation =
       `${bandLabel} is saturated (mandatory contributions fill its budget). ` +
       `${regionNotes.join('; ')}. ` +
-      `Cells adjacent to every member of a locked outside set cannot be stars.`;
+      `That rules out the cells adjacent to every member of a locked outside set: ${mustBe(uniqueCells(forcedCrosses), 'cross')}.`;
 
     const hint: Hint = {
       id: nextHintId(),

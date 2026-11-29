@@ -12,7 +12,9 @@ import {
   formatRow,
   formatCol,
   idToLetter,
+  cellLabel,
 } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 import { logEntanglementDebug } from '../entanglements/debug';
 
 let hintCounter = 0;
@@ -131,13 +133,19 @@ export function findEntanglementHint(state: PuzzleState): Hint | null {
 
           const unitDesc1 = formatUnit(unit1);
           const unitDesc2 = formatUnit(unit2);
+          const details = cellsToReturn
+            .map((fc) => fc.detail)
+            .filter((detail): detail is string => !!detail);
 
           return {
             id: nextHintId(),
             kind: hintKind,
             technique: 'entanglement',
             resultCells: cellsToReturn.map((fc) => fc.cell),
-            explanation: `Entanglement: ${unitDesc1} and ${unitDesc2} have limited placement options that interact. When these constraints are combined, specific cells are forced.`,
+            explanation:
+              `Entanglement: ${unitDesc1} and ${unitDesc2} need more stars than they can place independently` +
+              (details.length > 0 ? ` — ${details.join('; ')}` : '') +
+              ` — so ${mustBe(cellsToReturn.map((fc) => fc.cell), hintKind === 'place-star' ? 'star' : 'cross')}.`,
             highlights: {
               cells: [
                 ...unit1.possibleCells,
@@ -214,13 +222,19 @@ export function findEntanglementHint(state: PuzzleState): Hint | null {
             }
 
             const unitDescs = units.map(formatUnit).join(', ');
+            const details = cellsToReturn
+              .map((fc) => fc.detail)
+              .filter((detail): detail is string => !!detail);
 
             return {
               id: nextHintId(),
               kind: hintKind,
               technique: 'entanglement',
               resultCells: cellsToReturn.map((fc) => fc.cell),
-              explanation: `Entanglement: ${unitDescs} have limited placement options that interact. When these constraints are combined, specific cells are forced.`,
+              explanation:
+                `Entanglement: ${unitDescs} need more stars than they can place independently` +
+                (details.length > 0 ? ` — ${details.join('; ')}` : '') +
+                ` — so ${mustBe(cellsToReturn.map((fc) => fc.cell), hintKind === 'place-star' ? 'star' : 'cross')}.`,
               highlights: {
                 cells: [
                   ...units.flatMap((u) => u.possibleCells),
@@ -275,7 +289,7 @@ export function findEntanglementResult(state: PuzzleState): TechniqueResult {
           technique: 'entanglement',
           cells: emptySharedCells,
           starsRequired: totalStarsNeeded,
-          explanation: `${formatUnit(unit1)} and ${formatUnit(unit2)} share ${emptySharedCells.length} candidate cell(s) and together need ${totalStarsNeeded} star(s).`,
+          explanation: `${formatUnit(unit1)} and ${formatUnit(unit2)} share ${labelList(emptySharedCells)} and together need ${totalStarsNeeded} star(s), so those cells carry both quotas.`,
         });
       }
     }
@@ -306,6 +320,8 @@ interface ConstrainedUnit {
 interface ForcedCell {
   cell: Coords;
   kind: 'place-star' | 'place-cross';
+  /** Why: e.g. "a cross at R3C4 leaves region G with 1 cell for 2 stars". */
+  detail?: string;
 }
 
 /**
@@ -500,6 +516,7 @@ function analyzeEntanglement(
     // Check if this leads to a contradiction in any of the entangled units
     let contradiction = false;
     let contradictionUnit: ConstrainedUnit | null = null;
+    let contradictionViable = 0;
 
     for (const unit of entangledUnits) {
       // Count remaining viable cells for this unit
@@ -512,6 +529,7 @@ function analyzeEntanglement(
       if (viableCells.length < unit.starsNeeded) {
         contradiction = true;
         contradictionUnit = unit;
+        contradictionViable = viableCells.length;
         break;
       }
     }
@@ -520,7 +538,11 @@ function analyzeEntanglement(
       cellsTestedForStar += 1;
       contradictionsFoundForStar += 1;
       logEntanglementDebug(`[ENTANGLEMENT DEBUG]     Cell (${cell.row},${cell.col}) forced to be star (contradiction in ${formatUnit(contradictionUnit!)})`);
-      forcedCells.push({ cell, kind: 'place-star' });
+      forcedCells.push({
+        cell,
+        kind: 'place-star',
+        detail: `a cross at ${cellLabel(cell)} would leave ${formatUnit(contradictionUnit!)} with ${contradictionViable} cell${contradictionViable === 1 ? '' : 's'} for ${contradictionUnit!.starsNeeded} star${contradictionUnit!.starsNeeded === 1 ? '' : 's'}`,
+      });
     }
   }
 
@@ -579,7 +601,11 @@ function analyzeEntanglement(
     if (contradiction) {
       contradictionsFoundForCross += 1;
       logEntanglementDebug(`[ENTANGLEMENT DEBUG]     Cell (${cell.row},${cell.col}) forced to be cross (contradiction in ${formatUnit(contradictionUnit!)})`);
-      forcedCells.push({ cell, kind: 'place-cross' });
+      forcedCells.push({
+        cell,
+        kind: 'place-cross',
+        detail: `a star at ${cellLabel(cell)} would strand ${formatUnit(contradictionUnit!)}`,
+      });
     }
   }
 

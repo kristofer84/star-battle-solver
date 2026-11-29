@@ -2,6 +2,7 @@ import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, AreaDeduction, CellDeduction } from '../../types/deductions';
 import { rowCells, colCells, emptyCells, countCrosses, formatRow, formatCol, neighbors8, getCell } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -48,7 +49,7 @@ export function findCrossPressureHint(state: PuzzleState): Hint | null {
           kind: 'place-star',
           technique: 'cross-pressure',
           resultCells: forcedStars,
-          explanation: `${formatRow(row)} has 7 crosses and 3 empty cells. Since this row needs ${starsPerUnit - stars} more star${starsPerUnit - stars !== 1 ? 's' : ''}, ${forcedStars.length === 2 ? 'two stars are forced' : 'one star is forced'} in the empty cells.${forcedCrosses.length > 0 ? ` Additionally, ${forcedCrosses.length} adjacent cell${forcedCrosses.length !== 1 ? 's' : ''} must be crosses.` : ''}`,
+          explanation: `${formatRow(row)} has 7 crosses and 3 empty cells (${labelList(empties)}) and still needs ${starsPerUnit - stars} star${starsPerUnit - stars !== 1 ? 's' : ''}, so ${mustBe(forcedStars, 'star')}.${forcedCrosses.length > 0 ? ` That also rules out the cells next to them: ${mustBe(forcedCrosses, 'cross')}.` : ''}`,
           highlights: { rows: [row], cells: [...empties, ...forcedStars, ...forcedCrosses] },
         };
       }
@@ -74,7 +75,7 @@ export function findCrossPressureHint(state: PuzzleState): Hint | null {
           kind: 'place-star',
           technique: 'cross-pressure',
           resultCells: forcedStars,
-          explanation: `${formatCol(col)} has 7 crosses and 3 empty cells. Since this column needs ${starsPerUnit - stars} more star${starsPerUnit - stars !== 1 ? 's' : ''}, ${forcedStars.length === 2 ? 'two stars are forced' : 'one star is forced'} in the empty cells.${forcedCrosses.length > 0 ? ` Additionally, ${forcedCrosses.length} adjacent cell${forcedCrosses.length !== 1 ? 's' : ''} must be crosses.` : ''}`,
+          explanation: `${formatCol(col)} has 7 crosses and 3 empty cells (${labelList(empties)}) and still needs ${starsPerUnit - stars} star${starsPerUnit - stars !== 1 ? 's' : ''}, so ${mustBe(forcedStars, 'star')}.${forcedCrosses.length > 0 ? ` That also rules out the cells next to them: ${mustBe(forcedCrosses, 'cross')}.` : ''}`,
           highlights: { cols: [col], cells: [...empties, ...forcedStars, ...forcedCrosses] },
         };
       }
@@ -99,7 +100,7 @@ export function findCrossPressureHint(state: PuzzleState): Hint | null {
             kind: 'place-cross',
             technique: 'cross-pressure',
             resultCells: forcedCrosses,
-            explanation: `${formatRow(row)} has 1 star and 2 adjacent empty cells. Since one of these cells must be a star, the cells directly above and below the pair must be crosses.`,
+            explanation: `${formatRow(row)} has 1 star and 2 adjacent empty cells, ${labelList(empties)}; one of them holds the row's second star, so the cells touching the pair are crosses: ${mustBe(forcedCrosses, 'cross')}.`,
             highlights: { rows: [row], cells: [...empties, ...forcedCrosses] },
           };
         }
@@ -124,7 +125,7 @@ export function findCrossPressureHint(state: PuzzleState): Hint | null {
             kind: 'place-cross',
             technique: 'cross-pressure',
             resultCells: forcedCrosses,
-            explanation: `${formatCol(col)} has 1 star and 2 adjacent empty cells. Since one of these cells must be a star, the cells directly to the left and right of the pair must be crosses.`,
+            explanation: `${formatCol(col)} has 1 star and 2 adjacent empty cells, ${labelList(empties)}; one of them holds the column's second star, so the cells touching the pair are crosses: ${mustBe(forcedCrosses, 'cross')}.`,
             highlights: { cols: [col], cells: [...empties, ...forcedCrosses] },
           };
         }

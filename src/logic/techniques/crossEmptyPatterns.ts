@@ -12,7 +12,9 @@ import {
   formatCol,
   getCell,
   neighbors8,
+  cellLabel,
 } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -322,7 +324,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatRow(r)} has 5 crosses and 5 adjacent empty cells. Crosses can be placed vertically adjacent to the 2nd and 4th empty spots.`,
+              explanation: `${formatRow(r)} has 5 crosses and 5 adjacent empty cells (${labelList(empties)}), so its 2 stars sit at the 2nd and 4th of them (${labelList([secondEmpty, fourthEmpty])}) and the cells vertically adjacent to those two are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 rows: [r],
                 cells: [...empties, ...adjacentCells],
@@ -346,7 +348,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
                 kind: 'place-cross',
                 technique: 'cross-empty-patterns',
                 resultCells: adjacentCells,
-                explanation: `${formatRow(r)} has 5 crosses and 5 empty cells split as 2+3. Crosses can be placed vertically adjacent to the middle empty in the group of 3.`,
+                explanation: `${formatRow(r)} has 5 crosses and 5 empty cells split 2+3 (${labelList(empties)}), so its 2 stars include the middle of the group of 3, ${cellLabel(middleEmpty)}, and the cells vertically adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
                 highlights: {
                   rows: [r],
                   cells: [...empties, ...adjacentCells],
@@ -374,7 +376,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatRow(r)} has 6 crosses and 4 empty cells split as 2+2. Crosses can be placed vertically adjacent to the empty cell groups.`,
+              explanation: `${formatRow(r)} has 6 crosses and 4 empty cells split 2+2 (${labelList(empties)}), so each pair holds one star and the cells vertically adjacent to either pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 rows: [r],
                 cells: [...empties, ...adjacentCells],
@@ -416,7 +418,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-star',
               technique: 'cross-empty-patterns',
               resultCells: [singleEmpty],
-              explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split as 1+2. A star must be placed in the single empty cell first.`,
+              explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so its 2 stars include the lone empty cell and ${mustBe([singleEmpty], 'star')}.`,
               highlights: {
                 rows: [r],
                 cells: [...empties],
@@ -432,7 +434,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
                 kind: 'place-cross',
                 technique: 'cross-empty-patterns',
                 resultCells: adjacentCells,
-                explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split as 1+2. Crosses can be placed vertically adjacent to the 2 empty cells.`,
+                explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so one star is the lone empty cell and the other is in the pair (${labelList(oneThenTwo.pair)}), and the cells vertically adjacent to the pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
                 highlights: {
                   rows: [r],
                   cells: [...empties, ...adjacentCells],
@@ -463,7 +465,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatRow(r)} has 1 star, 6 crosses, and 3 contiguous empty cells. Crosses can be placed vertically adjacent to the middle empty cell.`,
+              explanation: `${formatRow(r)} has 1 star, 6 crosses and 3 contiguous empty cells (${labelList(empties)}); its last star must be at ${cellLabel(middleEmpty)}, so the cells vertically adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 rows: [r],
                 cells: [...empties, ...adjacentCells],
@@ -504,7 +506,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatCol(c)} has 5 crosses and 5 adjacent empty cells. Crosses can be placed horizontally adjacent to the 2nd and 4th empty spots.`,
+              explanation: `${formatCol(c)} has 5 crosses and 5 adjacent empty cells (${labelList(empties)}), so its 2 stars sit at the 2nd and 4th of them (${labelList([secondEmpty, fourthEmpty])}) and the cells horizontally adjacent to those two are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 cols: [c],
                 cells: [...empties, ...adjacentCells],
@@ -528,7 +530,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
                 kind: 'place-cross',
                 technique: 'cross-empty-patterns',
                 resultCells: adjacentCells,
-                explanation: `${formatCol(c)} has 5 crosses and 5 empty cells split as 2+3. Crosses can be placed horizontally adjacent to the middle empty in the group of 3.`,
+                explanation: `${formatCol(c)} has 5 crosses and 5 empty cells split 2+3 (${labelList(empties)}), so its 2 stars include the middle of the group of 3, ${cellLabel(middleEmpty)}, and the cells horizontally adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
                 highlights: {
                   cols: [c],
                   cells: [...empties, ...adjacentCells],
@@ -556,7 +558,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatCol(c)} has 6 crosses and 4 empty cells split as 2+2. Crosses can be placed horizontally adjacent to the empty cell groups.`,
+              explanation: `${formatCol(c)} has 6 crosses and 4 empty cells split 2+2 (${labelList(empties)}), so each pair holds one star and the cells horizontally adjacent to either pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 cols: [c],
                 cells: [...empties, ...adjacentCells],
@@ -598,7 +600,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-star',
               technique: 'cross-empty-patterns',
               resultCells: [singleEmpty],
-              explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split as 1+2. A star must be placed in the single empty cell first.`,
+              explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so its 2 stars include the lone empty cell and ${mustBe([singleEmpty], 'star')}.`,
               highlights: {
                 cols: [c],
                 cells: [...empties],
@@ -614,7 +616,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
                 kind: 'place-cross',
                 technique: 'cross-empty-patterns',
                 resultCells: adjacentCells,
-                explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split as 1+2. Crosses can be placed horizontally adjacent to the 2 empty cells.`,
+                explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so one star is the lone empty cell and the other is in the pair (${labelList(oneThenTwo.pair)}), and the cells horizontally adjacent to the pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
                 highlights: {
                   cols: [c],
                   cells: [...empties, ...adjacentCells],
@@ -645,7 +647,7 @@ export function findCrossEmptyPatternsHint(state: PuzzleState): Hint | null {
               kind: 'place-cross',
               technique: 'cross-empty-patterns',
               resultCells: adjacentCells,
-              explanation: `${formatCol(c)} has 1 star, 6 crosses, and 3 contiguous empty cells. Crosses can be placed horizontally adjacent to the middle empty cell.`,
+              explanation: `${formatCol(c)} has 1 star, 6 crosses and 3 contiguous empty cells (${labelList(empties)}); its last star must be at ${cellLabel(middleEmpty)}, so the cells horizontally adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
               highlights: {
                 cols: [c],
                 cells: [...empties, ...adjacentCells],
@@ -688,7 +690,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
             technique: 'cross-empty-patterns',
             cell,
             type: 'forceEmpty',
-            explanation: `${formatRow(r)} has 5 crosses and 5 adjacent empty cells. Crosses can be placed vertically adjacent to the 2nd and 4th empty spots.`,
+            explanation: `${formatRow(r)} has 5 crosses and 5 adjacent empty cells (${labelList(empties)}), so its 2 stars sit at the 2nd and 4th of them (${labelList([secondEmpty, fourthEmpty])}) and the cells vertically adjacent to those two are crosses: ${mustBe(adjacentCells, 'cross')}.`,
           });
         }
       }
@@ -706,7 +708,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
               technique: 'cross-empty-patterns',
               cell,
               type: 'forceEmpty',
-              explanation: `${formatRow(r)} has 6 crosses and 4 empty cells split as 2+2. Crosses can be placed vertically adjacent to the empty cell groups.`,
+              explanation: `${formatRow(r)} has 6 crosses and 4 empty cells split 2+2 (${labelList(empties)}), so each pair holds one star and the cells vertically adjacent to either pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
             });
           }
         }
@@ -725,7 +727,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
               technique: 'cross-empty-patterns',
               cell,
               type: 'forceEmpty',
-              explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split as 1+2. Crosses can be placed vertically adjacent to the 2 empty cells.`,
+              explanation: `${formatRow(r)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so one star is the lone empty cell and the other is in the pair (${labelList(oneThenTwo.pair)}), and the cells vertically adjacent to the pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
             });
           }
         }
@@ -744,7 +746,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
             technique: 'cross-empty-patterns',
             cell,
             type: 'forceEmpty',
-            explanation: `${formatRow(r)} has 1 star, 6 crosses, and 3 contiguous empty cells. Crosses can be placed vertically adjacent to the middle empty cell.`,
+            explanation: `${formatRow(r)} has 1 star, 6 crosses and 3 contiguous empty cells (${labelList(empties)}); its last star must be at ${cellLabel(middleEmpty)}, so the cells vertically adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
           });
         }
       }
@@ -771,7 +773,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
             technique: 'cross-empty-patterns',
             cell,
             type: 'forceEmpty',
-            explanation: `${formatCol(c)} has 5 crosses and 5 adjacent empty cells. Crosses can be placed horizontally adjacent to the 2nd and 4th empty spots.`,
+            explanation: `${formatCol(c)} has 5 crosses and 5 adjacent empty cells (${labelList(empties)}), so its 2 stars sit at the 2nd and 4th of them (${labelList([secondEmpty, fourthEmpty])}) and the cells horizontally adjacent to those two are crosses: ${mustBe(adjacentCells, 'cross')}.`,
           });
         }
       }
@@ -789,7 +791,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
               technique: 'cross-empty-patterns',
               cell,
               type: 'forceEmpty',
-              explanation: `${formatCol(c)} has 6 crosses and 4 empty cells split as 2+2. Crosses can be placed horizontally adjacent to the empty cell groups.`,
+              explanation: `${formatCol(c)} has 6 crosses and 4 empty cells split 2+2 (${labelList(empties)}), so each pair holds one star and the cells horizontally adjacent to either pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
             });
           }
         }
@@ -808,7 +810,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
               technique: 'cross-empty-patterns',
               cell,
               type: 'forceEmpty',
-              explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split as 1+2. Crosses can be placed horizontally adjacent to the 2 empty cells.`,
+              explanation: `${formatCol(c)} has 7 crosses and 3 empty cells split 1+2 (${labelList(empties)}), so one star is the lone empty cell and the other is in the pair (${labelList(oneThenTwo.pair)}), and the cells horizontally adjacent to the pair are crosses: ${mustBe(adjacentCells, 'cross')}.`,
             });
           }
         }
@@ -827,7 +829,7 @@ export function findCrossEmptyPatternsResult(state: PuzzleState): TechniqueResul
             technique: 'cross-empty-patterns',
             cell,
             type: 'forceEmpty',
-            explanation: `${formatCol(c)} has 1 star, 6 crosses, and 3 contiguous empty cells. Crosses can be placed horizontally adjacent to the middle empty cell.`,
+            explanation: `${formatCol(c)} has 1 star, 6 crosses and 3 contiguous empty cells (${labelList(empties)}); its last star must be at ${cellLabel(middleEmpty)}, so the cells horizontally adjacent to it are crosses: ${mustBe(adjacentCells, 'cross')}.`,
           });
         }
       }

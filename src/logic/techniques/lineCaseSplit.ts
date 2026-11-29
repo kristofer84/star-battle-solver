@@ -361,8 +361,12 @@ export function findLineCaseSplitHint(_state: PuzzleState): Hint | null {
  * Enumerate every valid combination of `remaining` non-adjacent stars that
  * could fill the empties of a line. Respects current state's adjacency to
  * existing stars and the simple per-cell quota constraints.
+ *
+ * Exported so the branch adapter (`schemas/branchAdapters.ts`) can be tested
+ * against the technique's real case enumeration; the technique body is the
+ * only production caller.
  */
-function enumerateLinePlacements(
+export function enumerateLinePlacements(
   state: PuzzleState,
   lineEmpties: Coords[],
   remaining: number,

@@ -2,6 +2,7 @@ import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult } from '../../types/deductions';
 import { rowCells, colCells, emptyCells, countStars, getCell, neighbors8 } from '../helpers';
+import { mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -112,7 +113,7 @@ function findFishOfSize(
       kind: 'place-cross',
       technique: 'fish',
       resultCells: eliminationCells,
-      explanation: `${fishName}: ${baseUnitName}s ${baseSet.join(', ')} can only place stars in ${coverUnitName}s ${coverArray.join(', ')}, and together they claim all remaining ${coverUnitName} capacity (${totalBaseRemaining} stars). All other cells in those ${coverUnitName}s must be crosses.`,
+      explanation: `${fishName}: ${baseUnitName}s ${baseSet.join(', ')} can only place stars in ${coverUnitName}s ${coverArray.join(', ')}, and together they claim all ${totalBaseRemaining} remaining stars there, so the rest of those ${coverUnitName}s is out: ${mustBe(eliminationCells, 'cross')}.`,
       highlights: {
         cells: [...possibleCells, ...eliminationCells],
         ...(baseType === 'row' ? { rows: baseSet } : { cols: baseSet }),

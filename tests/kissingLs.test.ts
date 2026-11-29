@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyPuzzleDef, createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { findKissingLsHint } from '../src/logic/techniques/kissingLs';
+import { idToLetter } from '../src/logic/helpers';
 
 /**
  * Create a puzzle state with custom region configuration
@@ -114,8 +115,11 @@ describe('Kissing Ls technique', () => {
       // Verify explanation describes the kissing L configuration (Requirement 16.1)
       expect(hint.explanation).toContain('L');
       expect(hint.explanation).toContain('kiss');
-      expect(hint.explanation).toContain('2'); // region 2
-      expect(hint.explanation).toContain('3'); // region 3
+      // Regions are named by letter, as in the UI, and the forced cells by label
+      // (specs/product-review-2026-11.md, P1-2).
+      expect(hint.explanation).toContain(idToLetter(2));
+      expect(hint.explanation).toContain(idToLetter(3));
+      expect(hint.explanation).toMatch(/R\d+C\d+/);
       
       // Verify the hint kind is valid
       expect(['place-star', 'place-cross']).toContain(hint.kind);

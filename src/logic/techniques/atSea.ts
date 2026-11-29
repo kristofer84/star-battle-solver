@@ -13,8 +13,8 @@ import {
   formatRow,
   formatCol,
   idToLetter,
-  cellLabelList
 } from '../helpers';
+import { labelList, mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -137,7 +137,8 @@ function checkUnitForIsolation(
           unitType,
           unitId,
           isolatedCells,
-          'star'
+          'star',
+          remaining
         ),
         highlights: {
           cells: isolatedCells,
@@ -165,7 +166,8 @@ function checkUnitForIsolation(
             unitType,
             unitId,
             nonIsolatedCells,
-            'cross'
+            'cross',
+            remaining
           ),
           highlights: {
             cells: union(isolatedCells, nonIsolatedCells),
@@ -277,16 +279,15 @@ function buildIsolationExplanation(
   unitType: 'row' | 'col' | 'region',
   unitId: number,
   cells: Coords[],
-  resultType: 'star' | 'cross'
+  resultType: 'star' | 'cross',
+  starsNeeded: number
 ): string {
   const unitName = formatUnitName(unitType, unitId);
-  const cellRefs = cellLabelList(cells);
 
   if (resultType === 'star') {
-    return `At sea: ${unitName} has isolated cells ${cellRefs} that must all be stars to satisfy intersecting unit constraints.`;
-  } else {
-    return `At sea: ${unitName} has cells ${cellRefs} that must be crosses because the remaining stars must go in other isolated positions.`;
+    return `At sea: ${unitName} needs ${starsNeeded} more star(s) and its isolated cells are exactly ${labelList(cells)}, so ${mustBe(cells, 'star')}.`;
   }
+  return `At sea: ${unitName} needs ${starsNeeded} more star(s) and its isolated cells must take them all, so ${mustBe(cells, 'cross')}.`;
 }
 
 /**

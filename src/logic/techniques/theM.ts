@@ -5,7 +5,8 @@ import {
   isValidStarPlacement,
   canPlaceAllStarsSimultaneously,
 } from '../constraints/placement';
-import { findMShapes, getCell, emptyCells, countStars, neighbors8 } from '../helpers';
+import { findMShapes, getCell, emptyCells, countStars, neighbors8, idToLetter } from '../helpers';
+import { labelList, mustBe, starCount } from './explanationText';
 
 let hintCounter = 0;
 
@@ -35,12 +36,21 @@ export function findTheMHint(state: PuzzleState): Hint | null {
     const forcedCells = analyzeMShape(state, mShape);
     
     if (forcedCells.length > 0) {
+      const starsNeeded = state.def.starsPerUnit - countStars(state, mShape.cells);
+      const legal = emptyCells(state, mShape.cells).filter((cell) => isValidStarPlacement(state, cell));
+      const starCells = forcedCells.filter((fc) => fc.kind === 'place-star').map((fc) => fc.cell);
+      const crossCells = forcedCells.filter((fc) => fc.kind === 'place-cross').map((fc) => fc.cell);
+
+      const reasoning = starCells.length > 0
+        ? `${mustBe(starCells, 'star')}`
+        : `a star at ${labelList(crossCells)} would leave too few of them to place the rest, so ${mustBe(crossCells, 'cross')}`;
+
       return {
         id: nextHintId(),
         kind: forcedCells[0].kind,
         technique: 'the-m',
         resultCells: forcedCells.map((fc) => fc.cell),
-        explanation: `Region ${mShape.regionId} forms an M-shape with two peaks and a valley. The spatial constraints from needing 2 stars in this M-shaped region, combined with adjacency and 2×2 rules, force specific placements.`,
+        explanation: `Region ${idToLetter(mShape.regionId)} is an M-shape whose two peaks and valley leave exactly ${legal.length} legal cells for ${starCount(starsNeeded)}, so ${reasoning}.`,
         highlights: {
           regions: [mShape.regionId],
           cells: [...mShape.cells, ...forcedCells.map((fc) => fc.cell)],

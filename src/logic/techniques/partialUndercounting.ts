@@ -35,6 +35,7 @@ import {
   formatRegions,
 } from '../helpers';
 import { canPlaceAllStarsSimultaneously, maxPackableStars } from '../constraints/placement';
+import { mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -197,9 +198,9 @@ export function findPartialUndercountingHint(state: PuzzleState): Hint | null {
     const explanation =
       `${bandLabel} need${bandIndices.length > 1 ? '' : 's'} ${cap} star(s). ` +
       (partialNotes ? `${partialNotes}. ` : '') +
-      `Mandatory contributions sum to exactly ${cap}, leaving no slack. ` +
+      `Mandatory contributions sum to exactly ${cap}, leaving no slack, and ` +
       `${formatRegions(tightRegions)} ${tightRegions.length > 1 ? 'have' : 'has'} exactly as many ` +
-      `inside candidates as required — all are forced stars.`;
+      `inside candidates as required, so ${mustBe(uniqueCells(forcedStars), 'star')}.`;
 
     const hint: Hint = {
       id: nextHintId(),

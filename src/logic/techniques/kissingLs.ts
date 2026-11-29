@@ -5,7 +5,8 @@ import {
   isValidStarPlacement,
   canPlaceAllStarsSimultaneously,
 } from '../constraints/placement';
-import { findLShapes, emptyCells } from '../helpers';
+import { findLShapes, emptyCells, countStars, idToLetter } from '../helpers';
+import { labelList, mustBe, starCount } from './explanationText';
 
 let hintCounter = 0;
 
@@ -66,12 +67,29 @@ export function findKissingLsHint(state: PuzzleState): Hint | null {
       const forcedCells = analyzeKissingLs(state, l1, l2);
       
       if (forcedCells.length > 0) {
+        const crossCells = forcedCells.filter((fc) => fc.kind === 'place-cross').map((fc) => fc.cell);
+        const starCells = forcedCells.filter((fc) => fc.kind === 'place-star').map((fc) => fc.cell);
+        const needA = state.def.starsPerUnit - countStars(state, l1.cells);
+        const needB = state.def.starsPerUnit - countStars(state, l2.cells);
+        const needText =
+          `regions ${idToLetter(l1.regionId)} and ${idToLetter(l2.regionId)} touch and still need ` +
+          (needA === needB ? `${starCount(needA)} each` : `${starCount(needA)} and ${starCount(needB)}`);
+        const clauses: string[] = [];
+        if (crossCells.length > 0) {
+          clauses.push(
+            `a star at ${labelList(crossCells)} would leave one of them too few cells to finish, so ${mustBe(crossCells, 'cross')}`,
+          );
+        }
+        if (starCells.length > 0) {
+          clauses.push(`${mustBe(starCells, 'star')} in every arrangement that fits both regions`);
+        }
+
         return {
           id: nextHintId(),
           kind: forcedCells[0].kind,
           technique: 'kissing-ls',
           resultCells: forcedCells.map((fc) => fc.cell),
-          explanation: `Two L-shaped regions (${l1.regionId} and ${l2.regionId}) touch in a kissing configuration. The spatial constraints from both regions requiring 2 stars each, combined with adjacency and 2×2 rules, force specific placements.`,
+          explanation: `The kissing L-shapes ${needText}, and ${clauses.join('; ')}.`,
           highlights: {
             regions: [l1.regionId, l2.regionId],
             cells: [...l1.cells, ...l2.cells, ...forcedCells.map((fc) => fc.cell)],

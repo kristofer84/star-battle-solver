@@ -1,7 +1,7 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, CellDeduction } from '../../types/deductions';
-import { neighbors8 } from '../helpers';
+import { cellLabel, neighbors8 } from '../helpers';
 import { countSolutions } from '../search';
 
 let hintCounter = 0;
@@ -151,7 +151,7 @@ export function findPressuredExclusionHint(state: PuzzleState): Hint | null {
             continue;
           }
 
-          const explanation = `If this cell contained a star, it would force ${result.reason}, making it impossible for ${result.affectedUnit} to reach ${starsPerUnit} stars. Therefore, this cell must be a cross.`;
+          const explanation = `A star at ${cellLabel(testCell)} would ${result.reason}, leaving ${result.affectedUnit} short of ${starsPerUnit} stars, so ${cellLabel(testCell)} must be a cross.`;
 
           // Ensure affectedUnitId is defined (it should be when breaksUnit is true)
           if (result.affectedUnitId === undefined) {

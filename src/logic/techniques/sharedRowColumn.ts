@@ -2,6 +2,7 @@ import type { PuzzleState, Coords } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, CellDeduction } from '../../types/deductions';
 import { regionCells, rowCells, colCells, emptyCells, countStars, neighbors8, getCell, formatRow, formatCol, formatRegions } from '../helpers';
+import { mustBe } from './explanationText';
 
 let hintCounter = 0;
 
@@ -219,9 +220,9 @@ export function findSharedRowColumnHint(state: PuzzleState): Hint | null {
         ];
         const regionNames = formatRegions(highlightRegions);
         if (highlightRegions.length === 1) {
-          explanation = `${regionNames} needs a star, and one star must be placed in ${formatRow(row)}. Since this row already has a star, all other cells in this row (outside ${regionNames}) must be crosses.`;
+          explanation = `${regionNames} needs a star and that star must be in ${formatRow(row)}, which already has one, so the rest of the row outside ${regionNames} is out: ${mustBe(crosses, 'cross')}.`;
         } else {
-          explanation = `${regionNames} need stars, and each region must place one star in ${formatRow(row)}. Since this row already has a star, all other cells in this row (outside these regions) must be crosses.`;
+          explanation = `${regionNames} each need a star and both place it in ${formatRow(row)}, which already has one, so the rest of the row outside them is out: ${mustBe(crosses, 'cross')}.`;
         }
       }
     } else {
@@ -252,7 +253,7 @@ export function findSharedRowColumnHint(state: PuzzleState): Hint | null {
             ...crosses
           ];
           const regionNames = formatRegions(highlightRegions);
-          explanation = `${regionNames} both need stars, and each region must place one star in ${formatRow(row)}. Therefore, this row will have at least 2 stars (one from each region), so all other cells in this row must be crosses.`;
+          explanation = `${regionNames} each place one star in ${formatRow(row)}, which fills the row's 2 stars, so ${mustBe(crosses, 'cross')}.`;
         }
       }
     }
@@ -316,9 +317,9 @@ export function findSharedRowColumnHint(state: PuzzleState): Hint | null {
         ];
         const regionNames = formatRegions(highlightRegions);
         if (highlightRegions.length === 1) {
-          explanation = `${regionNames} needs a star, and one star must be placed in ${formatCol(col)}. Since this column already has a star, all other cells in this column (outside ${regionNames}) must be crosses.`;
+          explanation = `${regionNames} needs a star and that star must be in ${formatCol(col)}, which already has one, so the rest of the column outside ${regionNames} is out: ${mustBe(crosses, 'cross')}.`;
         } else {
-          explanation = `${regionNames} need stars, and each region must place one star in ${formatCol(col)}. Since this column already has a star, all other cells in this column (outside these regions) must be crosses.`;
+          explanation = `${regionNames} each need a star and both place it in ${formatCol(col)}, which already has one, so the rest of the column outside them is out: ${mustBe(crosses, 'cross')}.`;
         }
       }
     } else {
@@ -348,7 +349,7 @@ export function findSharedRowColumnHint(state: PuzzleState): Hint | null {
             ...crosses
           ];
           const regionNames = formatRegions(highlightRegions);
-          explanation = `${regionNames} both need stars, and each region must place one star in ${formatCol(col)}. Therefore, this column will have at least 2 stars (one from each region), so all other cells in this column must be crosses.`;
+          explanation = `${regionNames} each place one star in ${formatCol(col)}, which fills the column's 2 stars, so ${mustBe(crosses, 'cross')}.`;
         }
       }
     }
