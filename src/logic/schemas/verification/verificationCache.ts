@@ -21,6 +21,31 @@ export function setCached(key: string, value: VerifiedCandidate): void {
   cache.set(key, value);
 }
 
+/**
+ * Whether a position has any completion at all, per position.
+ *
+ * `verifyForcedCell` needs this before it may call a mark proved: on a position
+ * with no completion, the opposite assumption also has none, so every mark on
+ * the board would come back "forced", including marks that contradict each
+ * other. That is a vacuous proof, not a deduction, and one count per position is
+ * enough to tell (see the guard in `schemaHintVerifier.ts`).
+ */
+const consistencyCache = new Map<string, boolean>();
+
+export function getCachedConsistency(key: string): boolean | undefined {
+  return consistencyCache.get(key);
+}
+
+export function setCachedConsistency(key: string, value: boolean): void {
+  consistencyCache.set(key, value);
+}
+
+/** Key for the whole position (no assignment), for the consistency check. */
+export function makePositionKey(state: PuzzleState): string {
+  return stateKey(state);
+}
+
 export function clearVerificationCache(): void {
   cache.clear();
+  consistencyCache.clear();
 }

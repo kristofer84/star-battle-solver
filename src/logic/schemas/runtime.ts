@@ -6,6 +6,7 @@
 import type { PuzzleState } from '../../types/puzzle';
 import type { HintHighlight } from '../../types/hints';
 import { puzzleStateToBoardState } from './model/state';
+import type { BoardState } from './model/types';
 import { getAllSchemas, getBranchSchemas } from './registry';
 import type { Deduction, ExplanationInstance, SchemaApplication, SchemaBranch, SchemaContext, SchemaDeduction } from './types';
 import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
@@ -290,10 +291,12 @@ export const lastSchemaTimings: Record<string, number> = {};
 /** How the last plain pass ended: wall time, schemas tried, budget state. */
 export const lastSchemaPass: {
   totalMs: number;
+  /** The plain schema loop alone, without the tier-3 branch pass. */
+  plainMs: number;
   schemasChecked: number;
   stoppedByBudget: boolean;
   hit: string | null;
-} = { totalMs: 0, schemasChecked: 0, stoppedByBudget: false, hit: null };
+} = { totalMs: 0, plainMs: 0, schemasChecked: 0, stoppedByBudget: false, hit: null };
 
 /**
  * How the last branch pass ended, including what the completion verdicts said.
@@ -330,10 +333,29 @@ function dumpSchemaTimings(): void {
   if (typeof process === 'undefined' || process.env?.SCHEMA_DEBUG !== '1') return;
   const rows = Object.entries(lastSchemaTimings).sort((a, b) => b[1] - a[1]);
   console.debug(
-    `[schema] pass ${lastSchemaPass.totalMs.toFixed(1)}ms over ${lastSchemaPass.schemasChecked} schemas, ` +
+    `[schema] pass ${lastSchemaPass.totalMs.toFixed(1)}ms (plain ${lastSchemaPass.plainMs.toFixed(1)}ms) ` +
+    `over ${lastSchemaPass.schemasChecked} schemas, ` +
     `budget stop: ${lastSchemaPass.stoppedByBudget}, hit: ${lastSchemaPass.hit ?? 'none'}`,
   );
   for (const [id, ms] of rows) console.debug(`[schema]   ${id} ${ms.toFixed(2)}ms`);
+}
+
+/**
+ * Whether any cell on this board is still undecided.
+ *
+ * Every application this pass can return carries at least one cell deduction,
+ * and a cell deduction is only interesting where the cell is undecided: the
+ * filter below drops marks on cells that already hold a value. So a board with
+ * no undecided cell cannot produce an application here, and the pass can skip
+ * the whole schema list.
+ */
+function hasUndecidedCell(state: PuzzleState): boolean {
+  for (const row of state.cells) {
+    for (const cell of row) {
+      if (cell === 'empty') return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -346,6 +368,21 @@ export async function findBestSchemaApplication(
   state: PuzzleState,
   options: SchemaSearchOptions = {},
 ): Promise<{ app: SchemaApplication; baseExplanation: string; baseHighlights?: HintHighlight } | null> {
+  // A complete board has nothing left to mark, and this pass only returns
+  // applications that mark a cell (see the filter below), so the answer is null
+  // without touching a schema. This is not just a shortcut: before it, a
+  // finished board paid the whole pass, including G29's combinatorial matching
+  // (3.2 s) and the tier-3 branch pass, on every hint attempt that reached the
+  // end of a solve.
+  if (!hasUndecidedCell(state)) {
+    lastSchemaPass.totalMs = 0;
+    lastSchemaPass.plainMs = 0;
+    lastSchemaPass.schemasChecked = 0;
+    lastSchemaPass.stoppedByBudget = false;
+    lastSchemaPass.hit = null;
+    return null;
+  }
+
   const startTime = performance.now();
   const schemaTimings = lastSchemaTimings;
   const schemaApplicationCounts: Record<string, number> = {};
@@ -358,6 +395,7 @@ export async function findBestSchemaApplication(
 
   resetSchemaTimings();
   lastSchemaPass.schemasChecked = 0;
+  lastSchemaPass.plainMs = 0;
   lastSchemaPass.stoppedByBudget = false;
   lastSchemaPass.hit = null;
 
@@ -382,6 +420,8 @@ export async function findBestSchemaApplication(
   const finish = <T>(value: T): T => {
     store.currentTechnique = originalTechnique;
     lastSchemaPass.totalMs = performance.now() - startTime;
+    // The plain loop is the whole pass unless the branch pass ran after it.
+    if (lastSchemaPass.plainMs === 0) lastSchemaPass.plainMs = lastSchemaPass.totalMs;
     lastSchemaPass.schemasChecked = totalSchemasChecked;
     dumpSchemaTimings();
     return value;
@@ -460,6 +500,7 @@ export async function findBestSchemaApplication(
   }
 
   // Tier 3: no plain schema fired, so give branch schemas a turn.
+  lastSchemaPass.plainMs = performance.now() - startTime;
   if (options.branchSchemasEnabled ?? BRANCH_SCHEMAS_ENABLED) {
     const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - performance.now());
     const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs });
@@ -651,6 +692,28 @@ function cellMarks(
 }
 
 /**
+ * Per-position memo of {@link getAllSchemaApplications}, keyed by the shared
+ * BoardState object (`model/state.ts` hands out one per definition and cell
+ * signature, and nothing mutates it).
+ *
+ * A hint attempt asks the same position for this list twice in practice: the
+ * walk in `tests/testExampleBoard.test.ts` applies one hint and asks again, the
+ * UI asks again after a rejected hint, and the deduction pool is re-read when
+ * the solver re-runs. The enumeration is 55 schemas and ~600 applications on a
+ * mid-solve 10x10 (measured: 520-1140 ms), and it is the single most expensive
+ * thing a hint attempt does after a search. It is a pure function of the
+ * position, so the second ask should not pay for it.
+ *
+ * Small on purpose: four positions, evicted oldest first. Invalidation is the
+ * BoardState identity, which is what `model/state.ts` already keys its own cache
+ * on, so a changed mark can never read another board's list. A `Map` rather than
+ * a `WeakMap` because the size has to be bounded; the board cache itself holds at
+ * most eight positions, so four lists cannot outlive much.
+ */
+const collectionCache = new Map<BoardState, SchemaApplication[]>();
+const MAX_CACHED_COLLECTIONS = 4;
+
+/**
  * Collect every schema application, for the deduction pool.
  *
  * This is the unbounded sibling of {@link findBestSchemaApplication}: it does
@@ -659,27 +722,47 @@ function cellMarks(
  * macrotasks for a 36-schema pass), which on a loaded machine cost more than
  * the enumeration itself. The solve signal is still honoured, and the deadline
  * bounds the pass when the caller supplies one.
+ *
+ * The result is memoized per position (see {@link collectionCache}).
  */
 export async function getAllSchemaApplications(
   state: PuzzleState,
   options: { deadline?: number } = {},
 ): Promise<SchemaApplication[]> {
-  clearPackingCache();
+  // A complete board cannot produce a mark, and the deduction pool exists to
+  // produce one; the wide facts a schema may still state here (G35's row and
+  // column projections) are bounds on where stars go, which is not something a
+  // finished board can act on. Skipping the pass is what keeps the last hint
+  // attempt of a solve from enumerating every schema twice.
+  if (!hasUndecidedCell(state)) return [];
+
+  // The position, not the PuzzleState object: `puzzleStateToBoardState` hands
+  // back one BoardState per (definition, cell signature) and nothing mutates it,
+  // so the enumeration of a position is the same every time it is asked for.
   const boardState = puzzleStateToBoardState(state);
+  const cached = collectionCache.get(boardState);
+  if (cached) return cached;
+
+  clearPackingCache();
   const ctx: SchemaContext = { state: boardState, puzzleState: state };
   const allSchemas = getAllSchemas();
   const allApplications: SchemaApplication[] = [];
   const signal = store.solveAbortController?.signal ?? null;
   const deadline = options.deadline ?? Number.POSITIVE_INFINITY;
+  let complete = true;
 
   // Store original technique name to restore later
   const originalTechnique = store.currentTechnique;
 
   for (const schema of allSchemas) {
     if (signal?.aborted) {
+      complete = false;
       break;
     }
-    if (performance.now() > deadline) break;
+    if (performance.now() > deadline) {
+      complete = false;
+      break;
+    }
     try {
       // Update UI to show current schema being tested
       store.currentTechnique = `Schema: ${schema.id}`;
@@ -687,6 +770,7 @@ export async function getAllSchemaApplications(
       const applications = await schema.apply(ctx);
       allApplications.push(...applications);
     } catch (error) {
+      complete = false;
       console.warn(`Error applying schema ${schema.id}:`, error);
     }
   }
@@ -695,7 +779,7 @@ export async function getAllSchemaApplications(
   store.currentTechnique = originalTechnique;
 
   // Filter out applications with no valid deductions
-  return allApplications.map(app => {
+  const applications = allApplications.map(app => {
     const validDeductions = app.deductions.filter(ded => {
       if ('kind' in ded) return true;
       const row = Math.floor(ded.cell / state.def.size);
@@ -715,6 +799,20 @@ export async function getAllSchemaApplications(
       deductions: validDeductions,
     };
   }).filter(app => app.deductions.length > 0);
+
+  // Only a pass that ran to the end describes the position. A truncated one (a
+  // deadline, the stop button, a schema that threw) is a partial list, and
+  // caching it would turn "ran out of time this once" into "this board has no
+  // applications" for the rest of the session.
+  if (complete) {
+    if (collectionCache.size >= MAX_CACHED_COLLECTIONS) {
+      const oldest = collectionCache.keys().next().value;
+      if (oldest !== undefined) collectionCache.delete(oldest);
+    }
+    collectionCache.set(boardState, applications);
+  }
+
+  return applications;
 }
 
 /**

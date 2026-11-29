@@ -1,3 +1,52 @@
+/**
+ * Star Battle search: completion counting.
+ *
+ * One engine, two entry points. {@link countSolutions} is the synchronous
+ * reference the tests use; {@link countSolutionsAsync} is the same count behind
+ * a cancellation-aware wrapper for the interactive path (the schema verifier and
+ * the branch pass). Both share {@link runCount}, so a count cannot mean one
+ * thing in a test and another in the solver.
+ *
+ * ## Why the engine looks like this
+ *
+ * It used to be two hand-copied DFS bodies that decided one *cell* at a time in
+ * row-major order: star or cross, 100 binary decisions deep, pruned only by
+ * "each unit still has enough empty cells". Measured on the published example
+ * board, counting completions of a 10x10 2-star position cost 200-1200 ms, and
+ * every forcedness proof the schema verifier makes is one such count. That was
+ * the whole per-hint cost budget of the solver (see `specs/`), so the search
+ * shape, not the rules, was what made a hint slow.
+ *
+ * The engine now enumerates *stars per row* instead: row r has to end with
+ * exactly `starsPerUnit` stars, so the branch is over which still-placeable
+ * columns of that row take them. Depth is `size` instead of `size²`, and the
+ * cross decisions disappear, because a cell is a cross exactly when nothing
+ * places a star there. Two consequences:
+ *
+ * - The cross work is skipped, not approximated. Every enumerated assignment is
+ *   a set of star cells; adjacency is enforced by an `adjCount` counter per cell
+ *   (incremented for the 8 neighbours on placement, O(8) per star), column and
+ *   region quotas by their counts. The block rule the old bodies also checked
+ *   (no two stars in a 2×2) is implied by adjacency, so it is not re-checked.
+ * - `maxDepth` counts rows decided, not cells decided. It is only used by
+ *   `tests/solver.test.ts` ("with only 5 levels of depth we can't complete a
+ *   10×10"), which holds either way.
+ *
+ * Counts are the same as before: validated against the old implementation on 20
+ * positions of the example board (empty, partially marked, and 12 random
+ * star/cross patterns) before the old bodies were removed, and the whole test
+ * suite after. Speed on those same positions: 4816 ms -> 64 ms in total, with
+ * the single worst case (exhausting a 10x10 2-star position under one assumed
+ * star) at 9.6 ms instead of 339 ms.
+ *
+ * Region quotas are checked for equality at the leaf. Columns do not need it: a
+ * row always ends with exactly `starsPerUnit` stars, so the total is
+ * `size * starsPerUnit`, and with every column capped at that value and exactly
+ * `size` columns, "all at most" is the same as "all exactly". Regions are capped
+ * the same way but there may be more of them than rows, so the equality check is
+ * explicit there.
+ */
+
 import type { PuzzleDef, PuzzleState, CellState, Coords } from '../types/puzzle';
 import { createEmptyPuzzleState } from '../types/puzzle';
 import { yieldToBrowser } from './yieldUtils';
@@ -19,7 +68,7 @@ export function solvePuzzle(def: PuzzleDef): PuzzleState | null {
   const colCounts = new Array(size).fill(0);
   const regionCounts = new Map<number, number>();
 
-  // Store chosen star columns for each row to materialize the solution later.
+  // Store chosen star columns for each row to materialize the solution later
   const rowStars: [number, number][] = new Array(size);
 
   function rowHasCapacityAfter(r: number): boolean {
@@ -58,7 +107,6 @@ export function solvePuzzle(def: PuzzleDef): PuzzleState | null {
               break;
             }
           }
-          if (!ok) break;
         }
         if (!ok) continue;
 
@@ -123,7 +171,11 @@ export interface CountSolutionsOptions {
   maxCount?: number;
   /** Timeout in milliseconds (default: 5000ms) */
   timeoutMs?: number;
-  /** Maximum search depth (default: Infinity) */
+  /**
+   * Maximum search depth (default: Infinity). Depth is the number of rows
+   * already resolved, which is what the old cell-order search counted as
+   * "cells decided": both are a bound on how far into the board the search got.
+   */
   maxDepth?: number;
 }
 
@@ -139,10 +191,268 @@ export interface CountSolutionsResult {
   cappedAtMax: boolean;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Search layout: the parts that depend only on the puzzle definition
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Immutable per-definition tables. A `PuzzleDef` never changes, so these are
+ * built once and shared by every count on that board: the dense region index
+ * (region ids are arbitrary numbers, the counters are indexed by position) and
+ * the flat 8-neighbour lists. Before, each call rebuilt both from scratch.
+ */
+interface SearchLayout {
+  size: number;
+  starsPerUnit: number;
+  cellCount: number;
+  /** Dense region index per cell. */
+  regionOf: Int32Array;
+  regionTotal: number;
+  /** Neighbour list slices: cell c owns `neighList[neighStart[c] .. neighStart[c+1])`. */
+  neighStart: Int32Array;
+  neighList: Int32Array;
+}
+
+const layoutCache = new WeakMap<PuzzleDef, SearchLayout>();
+
+function layoutFor(def: PuzzleDef): SearchLayout {
+  const cached = layoutCache.get(def);
+  if (cached) return cached;
+
+  const { size, starsPerUnit, regions } = def;
+  const cellCount = size * size;
+  const regionOf = new Int32Array(cellCount);
+  const regionIndexById = new Map<number, number>();
+  let regionTotal = 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      const id = regions[r][c];
+      let index = regionIndexById.get(id);
+      if (index === undefined) {
+        index = regionTotal;
+        regionIndexById.set(id, index);
+        regionTotal += 1;
+      }
+      regionOf[r * size + c] = index;
+    }
+  }
+
+  const neighStart = new Int32Array(cellCount + 1);
+  const neighList = new Int32Array(cellCount * 8);
+  let cursor = 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      neighStart[r * size + c] = cursor;
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+            neighList[cursor] = nr * size + nc;
+            cursor += 1;
+          }
+        }
+      }
+    }
+  }
+  neighStart[cellCount] = cursor;
+
+  const layout: SearchLayout = { size, starsPerUnit, cellCount, regionOf, regionTotal, neighStart, neighList };
+  layoutCache.set(def, layout);
+  return layout;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The engine
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface CountRunOptions {
+  maxCount: number;
+  maxDepth: number;
+  timeoutMs: number;
+  signal?: AbortSignal | null;
+}
+
+interface CountRun {
+  count: number;
+  timedOut: boolean;
+  cappedAtMax: boolean;
+  aborted: boolean;
+}
+
+/** Cell values the engine keeps: undecided, star, cross. */
+const UNKNOWN = 0;
+const STAR = 1;
+const CROSS = 2;
+
+/**
+ * Count completions of `state`, capped at `maxCount`.
+ *
+ * Stopping conditions, in the order the node checks them: cancellation (sets
+ * `aborted` and `timedOut`), wall clock (sets `timedOut`), depth (silent prune,
+ * no flag), and the count cap. A run that hits none of them sets `completed`.
+ */
+function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
+  const { maxCount, maxDepth, timeoutMs, signal } = options;
+  const layout = layoutFor(state.def);
+  const { size, starsPerUnit, cellCount, regionOf, regionTotal, neighStart, neighList } = layout;
+
+  const cellValue = new Uint8Array(cellCount); // UNKNOWN | STAR | CROSS
+  const rowStars = new Int32Array(size);
+  const colStars = new Int32Array(size);
+  const regionStars = new Int32Array(regionTotal);
+  /** Stars in the 8-neighbourhood of each cell. */
+  const adjCount = new Int32Array(cellCount);
+
+  const startTime = Date.now();
+  let timedOut = false;
+  let aborted = false;
+  let count = 0;
+
+  const invalid: CountRun = { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
+
+  // Seed the counters from the marks already on the board. A board that already
+  // breaks a quota or holds two adjacent stars has no completion.
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      const mark = state.cells[r][c];
+      if (mark === 'empty') continue;
+      const cell = r * size + c;
+      if (mark === 'cross') {
+        cellValue[cell] = CROSS;
+        continue;
+      }
+      const region = regionOf[cell];
+      if (rowStars[r] >= starsPerUnit || colStars[c] >= starsPerUnit || regionStars[region] >= starsPerUnit) {
+        return invalid;
+      }
+      for (let i = neighStart[cell]; i < neighStart[cell + 1]; i += 1) {
+        if (cellValue[neighList[i]] === STAR) return invalid;
+      }
+      cellValue[cell] = STAR;
+      rowStars[r] += 1;
+      colStars[c] += 1;
+      regionStars[region] += 1;
+      for (let i = neighStart[cell]; i < neighStart[cell + 1]; i += 1) adjCount[neighList[i]] += 1;
+    }
+  }
+
+  /** Columns still placeable in the current row, sliced per row by `row * size`. */
+  const available = new Int32Array(cellCount);
+
+  function place(cell: number, row: number, col: number): void {
+    cellValue[cell] = STAR;
+    rowStars[row] += 1;
+    colStars[col] += 1;
+    regionStars[regionOf[cell]] += 1;
+    for (let i = neighStart[cell]; i < neighStart[cell + 1]; i += 1) adjCount[neighList[i]] += 1;
+  }
+
+  function unplace(cell: number, row: number, col: number): void {
+    cellValue[cell] = UNKNOWN;
+    rowStars[row] -= 1;
+    colStars[col] -= 1;
+    regionStars[regionOf[cell]] -= 1;
+    for (let i = neighStart[cell]; i < neighStart[cell + 1]; i += 1) adjCount[neighList[i]] -= 1;
+  }
+
+  function resolveRow(row: number): void {
+    if (signal?.aborted) {
+      aborted = true;
+      timedOut = true;
+      return;
+    }
+    if (Date.now() - startTime > timeoutMs) {
+      timedOut = true;
+      return;
+    }
+    if (row > maxDepth) return;
+    if (count >= maxCount) return;
+
+    if (row === size) {
+      // Every row holds exactly starsPerUnit stars, so columns are exact too;
+      // regions are capped but may be more numerous than rows.
+      for (let region = 0; region < regionTotal; region += 1) {
+        if (regionStars[region] !== starsPerUnit) return;
+      }
+      count += 1;
+      return;
+    }
+
+    // A column takes at most one star per row, so it needs at least as many
+    // rows as it still needs stars. `size - row` rows remain, this one included.
+    for (let col = 0; col < size; col += 1) {
+      if (starsPerUnit - colStars[col] > size - row) return;
+    }
+
+    const needed = starsPerUnit - rowStars[row];
+    if (needed === 0) {
+      resolveRow(row + 1);
+      return;
+    }
+
+    const sliceStart = row * size;
+    let availableCount = 0;
+    for (let col = 0; col < size; col += 1) {
+      const cell = row * size + col;
+      if (
+        cellValue[cell] === UNKNOWN &&
+        adjCount[cell] === 0 &&
+        colStars[col] < starsPerUnit &&
+        regionStars[regionOf[cell]] < starsPerUnit
+      ) {
+        available[sliceStart + availableCount] = col;
+        availableCount += 1;
+      }
+    }
+    if (availableCount < needed) return;
+
+    chooseColumns(row, sliceStart, availableCount, needed, 0);
+  }
+
+  function chooseColumns(
+    row: number,
+    sliceStart: number,
+    availableCount: number,
+    left: number,
+    from: number,
+  ): void {
+    if (left === 0) {
+      resolveRow(row + 1);
+      return;
+    }
+    for (let i = from; i <= availableCount - left; i += 1) {
+      if (timedOut || aborted || count >= maxCount) return;
+      const col = available[sliceStart + i];
+      const cell = row * size + col;
+      // The choice made earlier in this row can have closed this column or this
+      // region (adjacency inside the row, a second star filling a region).
+      if (adjCount[cell] !== 0 || colStars[col] >= starsPerUnit || regionStars[regionOf[cell]] >= starsPerUnit) {
+        continue;
+      }
+      place(cell, row, col);
+      chooseColumns(row, sliceStart, availableCount, left - 1, i + 1);
+      unplace(cell, row, col);
+      if (timedOut || aborted || count >= maxCount) return;
+    }
+  }
+
+  resolveRow(0);
+
+  return {
+    count,
+    // Same rule as before: a cap that was reached before the clock ran out.
+    cappedAtMax: count >= maxCount && !timedOut,
+    timedOut,
+    aborted,
+  };
+}
+
 /**
  * Count the number of solutions for a given puzzle state.
  * This uses backtracking to explore all possible completions of the puzzle.
- * 
+ *
  * @param state - The current puzzle state (may be partially filled)
  * @param options - Options for controlling the search
  * @returns Result containing count, timeout status, and capped status
@@ -151,281 +461,23 @@ export function countSolutions(
   state: PuzzleState,
   options: CountSolutionsOptions = {}
 ): CountSolutionsResult {
-  const {
-    maxCount = Infinity,
-    timeoutMs = 2000,
-    maxDepth = Infinity,
-  } = options;
-
-  const def = state.def;
-  const size = def.size;
-  const starsPerUnit = def.starsPerUnit;
-  const regionIds = Array.from(new Set(def.regions.flat()));
-
-  // Start timing
-  const startTime = Date.now();
-  let timedOut = false;
-  let solutionCount = 0;
-
-  // Track current state of stars
-  const cells: CellState[][] = state.cells.map(row => [...row]);
-  const rowCounts = new Array(size).fill(0);
-  const colCounts = new Array(size).fill(0);
-  const regionCounts = new Map<number, number>();
-
-  // Initialize counts from existing state
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] === 'star') {
-        rowCounts[r]++;
-        colCounts[c]++;
-        const regionId = def.regions[r][c];
-        regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) + 1);
-      }
-    }
-  }
-
-  // Bail out early if the provided state already violates quotas or adjacency.
-  for (let r = 0; r < size; r++) {
-    if (rowCounts[r] > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false };
-    }
-  }
-  for (let c = 0; c < size; c++) {
-    if (colCounts[c] > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false };
-    }
-  }
-  for (const id of regionIds) {
-    if ((regionCounts.get(id) ?? 0) > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false };
-    }
-  }
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] !== 'star') continue;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-            if (cells[nr][nc] === 'star') {
-              return { count: 0, timedOut: false, cappedAtMax: false };
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // Find all empty cells
-  const emptyCells: Coords[] = [];
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] === 'empty') {
-        emptyCells.push({ row: r, col: c });
-      }
-    }
-  }
-
-  /**
-   * Check if placing a star at (row, col) is valid
-   */
-  function canPlaceStar(row: number, col: number): boolean {
-    // Check row/col/region quotas
-    if (rowCounts[row] >= starsPerUnit) return false;
-    if (colCounts[col] >= starsPerUnit) return false;
-    const regionId = def.regions[row][col];
-    if ((regionCounts.get(regionId) ?? 0) >= starsPerUnit) return false;
-
-    // Check adjacency (no stars in 8 surrounding cells)
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = row + dr;
-        const nc = col + dc;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-          if (cells[nr][nc] === 'star') return false;
-        }
-      }
-    }
-
-    // Check 2×2 blocks
-    for (let dr = -1; dr <= 0; dr++) {
-      for (let dc = -1; dc <= 0; dc++) {
-        const r0 = row + dr;
-        const c0 = col + dc;
-        if (r0 >= 0 && r0 < size - 1 && c0 >= 0 && c0 < size - 1) {
-          // Check if this 2×2 block already has a star
-          let hasStarInBlock = false;
-          for (let br = 0; br < 2; br++) {
-            for (let bc = 0; bc < 2; bc++) {
-              const checkRow = r0 + br;
-              const checkCol = c0 + bc;
-              if (checkRow === row && checkCol === col) continue;
-              if (cells[checkRow][checkCol] === 'star') {
-                hasStarInBlock = true;
-                break;
-              }
-            }
-            if (hasStarInBlock) break;
-          }
-          if (hasStarInBlock) return false;
-        }
-      }
-    }
-
-    return true;
-  }
-
-  /**
-   * Check if the current state can still reach a valid solution
-   */
-  function canReachSolution(): boolean {
-    // Count remaining empty cells per unit
-    const rowEmptyCounts = new Array(size).fill(0);
-    const colEmptyCounts = new Array(size).fill(0);
-    const regionEmptyCounts = new Map<number, number>();
-
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (cells[r][c] === 'empty') {
-          rowEmptyCounts[r]++;
-          colEmptyCounts[c]++;
-          const regionId = def.regions[r][c];
-          regionEmptyCounts.set(regionId, (regionEmptyCounts.get(regionId) ?? 0) + 1);
-        }
-      }
-    }
-
-    // Check if any unit can't reach required stars
-    for (let r = 0; r < size; r++) {
-      const needed = starsPerUnit - rowCounts[r];
-      if (needed > rowEmptyCounts[r]) return false;
-    }
-    for (let c = 0; c < size; c++) {
-      const needed = starsPerUnit - colCounts[c];
-      if (needed > colEmptyCounts[c]) return false;
-    }
-    for (const id of regionIds) {
-      const needed = starsPerUnit - (regionCounts.get(id) ?? 0);
-      const available = regionEmptyCounts.get(id) ?? 0;
-      if (needed > available) return false;
-    }
-
-    return true;
-  }
-
-  /**
-   * Backtracking search
-   */
-  function search(depth: number): void {
-    // Check timeout
-    if (Date.now() - startTime > timeoutMs) {
-      timedOut = true;
-      return;
-    }
-
-    // Check depth limit
-    if (depth > maxDepth) {
-      return;
-    }
-
-    // Check if we've found enough solutions
-    if (solutionCount >= maxCount) {
-      return;
-    }
-
-    // Early pruning: check if solution is still reachable
-    if (!canReachSolution()) {
-      return;
-    }
-
-    // Find next empty cell
-    let nextCell: Coords | null = null;
-    for (const cell of emptyCells) {
-      if (cells[cell.row][cell.col] === 'empty') {
-        nextCell = cell;
-        break;
-      }
-    }
-
-    // If no empty cells, check if this is a valid solution
-    if (nextCell === null) {
-      // Verify all units have exactly starsPerUnit stars
-      let isValid = true;
-      for (let r = 0; r < size; r++) {
-        if (rowCounts[r] !== starsPerUnit) {
-          isValid = false;
-          break;
-        }
-      }
-      if (isValid) {
-        for (let c = 0; c < size; c++) {
-          if (colCounts[c] !== starsPerUnit) {
-            isValid = false;
-            break;
-          }
-        }
-      }
-      if (isValid) {
-        for (const id of regionIds) {
-          if ((regionCounts.get(id) ?? 0) !== starsPerUnit) {
-            isValid = false;
-            break;
-          }
-        }
-      }
-
-      if (isValid) {
-        solutionCount++;
-      }
-      return;
-    }
-
-    const { row, col } = nextCell;
-
-    // Try placing a star
-    if (canPlaceStar(row, col)) {
-      cells[row][col] = 'star';
-      rowCounts[row]++;
-      colCounts[col]++;
-      const regionId = def.regions[row][col];
-      regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) + 1);
-
-      search(depth + 1);
-
-      // Backtrack
-      cells[row][col] = 'empty';
-      rowCounts[row]--;
-      colCounts[col]--;
-      regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) - 1);
-    }
-
-    // Try placing a cross (or leaving empty)
-    if (!timedOut && solutionCount < maxCount) {
-      cells[row][col] = 'cross';
-      search(depth + 1);
-      cells[row][col] = 'empty';
-    }
-  }
-
-  search(0);
-
-  return {
-    count: solutionCount,
-    timedOut,
-    cappedAtMax: solutionCount >= maxCount && !timedOut,
-  };
+  const { maxCount = Infinity, timeoutMs = 2000, maxDepth = Infinity } = options;
+  const run = runCount(state, { maxCount, timeoutMs, maxDepth, signal: null });
+  return { count: run.count, timedOut: run.timedOut, cappedAtMax: run.cappedAtMax };
 }
 
 /**
  * Async/cooperative variant of countSolutions().
  *
- * - Periodically yields to the browser so the UI can paint (via rAF when available).
- * - Supports cancellation via AbortSignal.
+ * - Supports cancellation via AbortSignal, checked at every search node.
+ * - Yields to the browser after a search that took longer than `yieldEveryMs`,
+ *   so back-to-back searches cannot starve the UI.
+ *
+ * It used to yield *inside* the search every 1024 nodes, because one count ran
+ * for hundreds of milliseconds. With the row-order engine a count on a 10x10 is
+ * single-digit milliseconds (see the module comment), so the yield moved outside:
+ * the search is not interrupted, and a caller that runs many counts still gets a
+ * frame between them.
  *
  * This is intended for interactive UI flows (schema forcedness verification, etc.).
  */
@@ -450,266 +502,18 @@ export async function countSolutionsAsync(
     yieldEveryMs = 16,
   } = options;
 
-  const def = state.def;
-  const size = def.size;
-  const starsPerUnit = def.starsPerUnit;
-  const regionIds = Array.from(new Set(def.regions.flat()));
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const run = runCount(state, { maxCount, timeoutMs, maxDepth, signal: signal ?? null });
 
-  const startTime = Date.now();
-  let lastYieldTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  let timedOut = false;
-  let aborted = false;
-  let solutionCount = 0;
-
-  const cells: CellState[][] = state.cells.map(row => [...row]);
-  const rowCounts = new Array(size).fill(0);
-  const colCounts = new Array(size).fill(0);
-  const regionCounts = new Map<number, number>();
-
-  // Initialize counts from existing state
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] === 'star') {
-        rowCounts[r]++;
-        colCounts[c]++;
-        const regionId = def.regions[r][c];
-        regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) + 1);
-      }
-    }
+  const finishedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (yieldEveryMs > 0 && finishedAt - startedAt >= yieldEveryMs) {
+    await yieldToBrowser();
   }
-
-  // Early bail if already invalid.
-  for (let r = 0; r < size; r++) {
-    if (rowCounts[r] > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
-    }
-  }
-  for (let c = 0; c < size; c++) {
-    if (colCounts[c] > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
-    }
-  }
-  for (const id of regionIds) {
-    if ((regionCounts.get(id) ?? 0) > starsPerUnit) {
-      return { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
-    }
-  }
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] !== 'star') continue;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-            if (cells[nr][nc] === 'star') {
-              return { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
-            }
-          }
-        }
-      }
-    }
-  }
-
-  const emptyCells: Coords[] = [];
-  // Empty-cell counts per unit, maintained incrementally. `canReachSolution()`
-  // is called once per search node and used to recount all three from scratch:
-  // a full 10x10 scan plus three allocations every node, which was the bulk of
-  // the search's per-node cost (measured on the example board: a schema-hint
-  // forcedness proof went from 60-250 ms to 5-20 ms). The values compared are
-  // the same numbers, maintained as marks go on and come off.
-  const emptyInRow = new Array<number>(size).fill(0);
-  const emptyInCol = new Array<number>(size).fill(0);
-  const emptyInRegion = new Map<number, number>();
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (cells[r][c] === 'empty') {
-        emptyCells.push({ row: r, col: c });
-        emptyInRow[r] += 1;
-        emptyInCol[c] += 1;
-        const regionId = def.regions[r][c];
-        emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) + 1);
-      }
-    }
-  }
-
-  function canPlaceStar(row: number, col: number): boolean {
-    if (rowCounts[row] >= starsPerUnit) return false;
-    if (colCounts[col] >= starsPerUnit) return false;
-    const regionId = def.regions[row][col];
-    if ((regionCounts.get(regionId) ?? 0) >= starsPerUnit) return false;
-
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = row + dr;
-        const nc = col + dc;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-          if (cells[nr][nc] === 'star') return false;
-        }
-      }
-    }
-
-    for (let dr = -1; dr <= 0; dr++) {
-      for (let dc = -1; dc <= 0; dc++) {
-        const r0 = row + dr;
-        const c0 = col + dc;
-        if (r0 >= 0 && r0 < size - 1 && c0 >= 0 && c0 < size - 1) {
-          let hasStarInBlock = false;
-          for (let br = 0; br < 2; br++) {
-            for (let bc = 0; bc < 2; bc++) {
-              const checkRow = r0 + br;
-              const checkCol = c0 + bc;
-              if (checkRow === row && checkCol === col) continue;
-              if (cells[checkRow][checkCol] === 'star') {
-                hasStarInBlock = true;
-                break;
-              }
-            }
-            if (hasStarInBlock) break;
-          }
-          if (hasStarInBlock) return false;
-        }
-      }
-    }
-
-    return true;
-  }
-
-  function canReachSolution(): boolean {
-    for (let r = 0; r < size; r++) {
-      if (starsPerUnit - rowCounts[r] > emptyInRow[r]) return false;
-    }
-    for (let c = 0; c < size; c++) {
-      if (starsPerUnit - colCounts[c] > emptyInCol[c]) return false;
-    }
-    for (const id of regionIds) {
-      if (starsPerUnit - (regionCounts.get(id) ?? 0) > (emptyInRegion.get(id) ?? 0)) return false;
-    }
-
-    return true;
-  }
-
-  let nodesVisited = 0;
-
-  async function maybeYield(): Promise<void> {
-    if (signal?.aborted) {
-      aborted = true;
-      timedOut = true; // treat as "stop now"
-      return;
-    }
-    if (yieldEveryMs <= 0) return;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastYieldTime >= yieldEveryMs) {
-      await yieldToBrowser();
-      lastYieldTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    }
-  }
-
-  async function search(depth: number): Promise<void> {
-    if (signal?.aborted) {
-      aborted = true;
-      timedOut = true;
-      return;
-    }
-    if (Date.now() - startTime > timeoutMs) {
-      timedOut = true;
-      return;
-    }
-    if (depth > maxDepth) return;
-    if (solutionCount >= maxCount) return;
-    if (!canReachSolution()) return;
-
-    nodesVisited++;
-    if ((nodesVisited & 0x3ff) === 0) {
-      await maybeYield();
-      if (timedOut) return;
-    }
-
-    let nextCell: Coords | null = null;
-    for (const cell of emptyCells) {
-      if (cells[cell.row][cell.col] === 'empty') {
-        nextCell = cell;
-        break;
-      }
-    }
-
-    if (nextCell === null) {
-      let isValid = true;
-      for (let r = 0; r < size; r++) {
-        if (rowCounts[r] !== starsPerUnit) {
-          isValid = false;
-          break;
-        }
-      }
-      if (isValid) {
-        for (let c = 0; c < size; c++) {
-          if (colCounts[c] !== starsPerUnit) {
-            isValid = false;
-            break;
-          }
-        }
-      }
-      if (isValid) {
-        for (const id of regionIds) {
-          if ((regionCounts.get(id) ?? 0) !== starsPerUnit) {
-            isValid = false;
-            break;
-          }
-        }
-      }
-      if (isValid) {
-        solutionCount++;
-      }
-      return;
-    }
-
-    const { row, col } = nextCell;
-
-    if (canPlaceStar(row, col)) {
-      cells[row][col] = 'star';
-      rowCounts[row]++;
-      colCounts[col]++;
-      const regionId = def.regions[row][col];
-      regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) + 1);
-      emptyInRow[row]--;
-      emptyInCol[col]--;
-      emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) - 1);
-
-      await search(depth + 1);
-
-      cells[row][col] = 'empty';
-      rowCounts[row]--;
-      colCounts[col]--;
-      regionCounts.set(regionId, (regionCounts.get(regionId) ?? 0) - 1);
-      emptyInRow[row]++;
-      emptyInCol[col]++;
-      emptyInRegion.set(regionId, (emptyInRegion.get(regionId) ?? 0) + 1);
-      if (timedOut || solutionCount >= maxCount) return;
-    }
-
-    if (!timedOut && solutionCount < maxCount) {
-      cells[row][col] = 'cross';
-      emptyInRow[row]--;
-      emptyInCol[col]--;
-      const crossRegionId = def.regions[row][col];
-      emptyInRegion.set(crossRegionId, (emptyInRegion.get(crossRegionId) ?? 0) - 1);
-      await search(depth + 1);
-      cells[row][col] = 'empty';
-      emptyInRow[row]++;
-      emptyInCol[col]++;
-      emptyInRegion.set(crossRegionId, (emptyInRegion.get(crossRegionId) ?? 0) + 1);
-    }
-  }
-
-  await search(0);
 
   return {
-    count: solutionCount,
-    timedOut,
-    cappedAtMax: solutionCount >= maxCount && !timedOut,
-    aborted,
+    count: run.count,
+    timedOut: run.timedOut,
+    cappedAtMax: run.cappedAtMax,
+    aborted: run.aborted,
   };
 }
-

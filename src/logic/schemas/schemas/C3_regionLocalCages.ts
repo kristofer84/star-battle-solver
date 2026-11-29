@@ -10,8 +10,8 @@
  */
 
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
-import type { RowBand, ColumnBand, Region, Block2x2 } from '../model/types';
-import { enumerateBands } from '../helpers/bandHelpers';
+import type { BoardState, RowBand, ColumnBand, Region, Block2x2 } from '../model/types';
+import { enumerateBands, computeRemainingStarsInBand } from '../helpers/bandHelpers';
 import {
   getRegionsIntersectingBand,
   getAllCellsOfRegionInBand,
@@ -20,6 +20,14 @@ import {
 import { getValidBlocksInBand } from '../helpers/blockHelpers';
 import { findCagePackings, type CageBlock } from '../helpers/blockPacking';
 import { CellState } from '../model/types';
+
+/** Whether any cell of this band is still undecided. */
+function bandHasUndecidedCell(band: RowBand | ColumnBand, state: BoardState): boolean {
+  for (const cellId of band.cells ?? []) {
+    if (state.cellStates[cellId] === CellState.Unknown) return true;
+  }
+  return false;
+}
 
 /**
  * C3 Schema implementation
@@ -37,6 +45,15 @@ export const C3RegionLocalCagesSchema: Schema = {
     const bands = enumerateBands(state);
 
     for (const band of bands) {
+      // A band that already holds its stars states nothing, and the same is true
+      // of a band with no undecided cell left: every deduction below is a cross
+      // on an undecided cell. Both checks are two comparisons and they keep the
+      // 110-band x region loop (each pass is a full packing enumeration, the most
+      // expensive call in the collection pass) from running for nothing.
+      const remainingInBand = computeRemainingStarsInBand(band, state);
+      if (remainingInBand <= 0) continue;
+      if (!bandHasUndecidedCell(band, state)) continue;
+
       // Get all valid blocks in the band
       const allBlocks = getValidBlocksInBand(band, state);
       
@@ -50,6 +67,20 @@ export const C3RegionLocalCagesSchema: Schema = {
 
         // Get all cells of region in band
         const regionCells = new Set(getAllCellsOfRegionInBand(region, band, state));
+
+        // Every deduction this rule makes is a cross on a cell that is still
+        // undecided; with no undecided cell in region x band there is nothing to
+        // conclude, and the packing enumeration below is the most expensive call
+        // in the collection pass (a full enumeration per band x region, because
+        // `possibleCells` needs every packing, not the first).
+        let hasUndecided = false;
+        for (const cellId of regionCells) {
+          if (state.cellStates[cellId] === CellState.Unknown) {
+            hasUndecided = true;
+            break;
+          }
+        }
+        if (!hasUndecided) continue;
         
         // Filter blocks to only those fully inside region ∩ band
         const regionBlocks: CageBlock[] = allBlocks
@@ -62,7 +93,9 @@ export const C3RegionLocalCagesSchema: Schema = {
             cells: block.cells,
           }));
 
-        if (regionBlocks.length === 0) continue;
+        // Fewer disjoint blocks than the quota needs: no packing can exist, so
+        // there is no packing to enumerate and nothing to conclude.
+        if (regionBlocks.length < quota) continue;
 
         // Run exact-cover packing
         // RowBand.cells is optional in the model; packing only uses rows/cols

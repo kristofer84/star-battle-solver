@@ -81,132 +81,81 @@ export function findPatternMappings(
   }
 
   let transformsTried = 0;
-  let combinationsTried = 0;
-  let offsetsFound = 0;
+  let anchorPairsTried = 0;
   let validMappings = 0;
+
+  // Every actual star as a `row,col` key, built once: the membership test below
+  // runs `transforms x anchors x stars` times per rule and used to rebuild two
+  // Sets per candidate offset.
+  const actualKeys = new Set(actualStars.map((star) => `${star.row},${star.col}`));
+  const anchors = actualStars.map(coordsToTuple);
 
   // Try each D4 transformation
   for (const transform of ALL_D4_TRANSFORMATIONS) {
     transformsTried += 1;
     const transformed = transformCoordsList(canonicalStars, transform);
+    const seenOffsets = new Set<string>();
 
-    // Try each combination of actual stars that matches the count
-    const combinations = getCombinations(actualStars, canonicalStars.length);
-    combinationsTried += combinations.length;
+    // A mapping is (transform, translation offset). The offset is fixed by
+    // sending one transformed star onto one actual star, so the candidate set is
+    // `transformed stars x actual stars`, not "every combination of actual stars
+    // of the pattern's size": that enumeration was `C(stars, size) x 8` per rule
+    // (1140 x 8 on a board with 20 stars, times 151 triple rules) and produced
+    // the same offsets over and over. Whatever the enumeration order was, the
+    // set of (transform, offset) pairs that map the pattern onto actual stars is
+    // the same, so every rule sees the same matches and the same candidate
+    // cells.
+    for (let i = 0; i < transformed.length; i += 1) {
+      for (let j = 0; j < anchors.length; j += 1) {
+        const offset: CoordsTuple = [
+          anchors[j][0] - transformed[i][0],
+          anchors[j][1] - transformed[i][1],
+        ];
+        const offsetKey = `${offset[0]},${offset[1]}`;
+        if (seenOffsets.has(offsetKey)) continue;
+        seenOffsets.add(offsetKey);
+        anchorPairsTried += 1;
 
-    for (const combo of combinations) {
-      const actualTuples = combo.map(coordsToTuple);
-      const offset = findTranslationOffset(transformed, actualTuples, boardSize);
-
-      if (offset) {
-        offsetsFound += 1;
-        const mappedStars = transformed
-          .map((c) => translateCoords(c, offset))
-          .map(tupleToCoords);
-
-        // Verify all mapped stars are in bounds and match actual stars
-        if (allInBounds(transformed.map((c) => translateCoords(c, offset)), boardSize)) {
-          validMappings += 1;
-          mappings.push({
-            transform,
-            offset,
-            mappedStars,
-          });
-        }
+        if (!matchesPlacedStars(transformed, offset, actualKeys, boardSize)) continue;
+        validMappings += 1;
+        mappings.push({
+          transform,
+          offset,
+          mappedStars: transformed.map((c) => translateCoords(c, offset)).map(tupleToCoords),
+        });
       }
     }
   }
 
   if (mappings.length === 0 && actualStars.length >= canonicalStars.length) {
-    logEntanglementDebug(`[ENTANGLEMENT DEBUG]   Pattern matching: ${transformsTried} transforms, ${combinationsTried} combinations, ${offsetsFound} offsets found, ${validMappings} valid mappings`);
+    logEntanglementDebug(`[ENTANGLEMENT DEBUG]   Pattern matching: ${transformsTried} transforms, ${anchorPairsTried} anchor offsets, ${validMappings} valid mappings`);
   }
 
   return mappings;
 }
 
 /**
- * Find translation offset between transformed canonical stars and actual stars
+ * Does translating every transformed star by `offset` land it on a placed star,
+ * with all of them inside the board?
+ *
+ * `stars1.length === stars2.length` held before this was called (the pattern's
+ * star count equals the combination's), and the translated set is compared
+ * against exactly `stars2`; membership plus equal size is the same test as set
+ * equality.
  */
-function findTranslationOffset(
+function matchesPlacedStars(
   transformed: CoordsTuple[],
-  actual: CoordsTuple[],
-  boardSize: number
-): CoordsTuple | null {
-  if (transformed.length !== actual.length) {
-    return null;
-  }
-
-  // Try each transformed star as anchor with each actual star
-  for (let i = 0; i < transformed.length; i += 1) {
-    for (let j = 0; j < actual.length; j += 1) {
-      const offset: CoordsTuple = [
-        actual[j][0] - transformed[i][0],
-        actual[j][1] - transformed[i][1],
-      ];
-
-      // Apply offset to all transformed stars
-      const translated = transformed.map((c) => [
-        c[0] + offset[0],
-        c[1] + offset[1],
-      ] as CoordsTuple);
-
-      // Check if translated matches actual (order-independent)
-      if (matchesStars(translated, actual, boardSize)) {
-        return offset;
-      }
-    }
-  }
-
-  return null;
-}
-
-/**
- * Check if two sets of stars match (order-independent)
- */
-function matchesStars(
-  stars1: CoordsTuple[],
-  stars2: CoordsTuple[],
-  boardSize: number
+  offset: CoordsTuple,
+  actualKeys: Set<string>,
+  boardSize: number,
 ): boolean {
-  if (stars1.length !== stars2.length) return false;
-  if (!allInBounds(stars1, boardSize)) return false;
-
-  const set1 = new Set(stars1.map(([r, c]) => `${r},${c}`));
-  const set2 = new Set(stars2.map(([r, c]) => `${r},${c}`));
-
-  if (set1.size !== set2.size) return false;
-
-  for (const key of set1) {
-    if (!set2.has(key)) return false;
+  for (const [r, c] of transformed) {
+    const row = r + offset[0];
+    const col = c + offset[1];
+    if (row < 0 || row >= boardSize || col < 0 || col >= boardSize) return false;
+    if (!actualKeys.has(`${row},${col}`)) return false;
   }
-
   return true;
-}
-
-/**
- * Get all combinations of k elements from array
- */
-function getCombinations<T>(array: T[], k: number): T[][] {
-  if (k === 0) return [[]];
-  if (k > array.length) return [];
-
-  const combinations: T[][] = [];
-
-  function combine(start: number, combo: T[]) {
-    if (combo.length === k) {
-      combinations.push([...combo]);
-      return;
-    }
-
-    for (let i = start; i < array.length; i += 1) {
-      combo.push(array[i]);
-      combine(i + 1, combo);
-      combo.pop();
-    }
-  }
-
-  combine(0, []);
-  return combinations;
 }
 
 /**

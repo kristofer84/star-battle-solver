@@ -47,6 +47,11 @@ export const C1Schema: Schema = {
 
       // Get all valid blocks in the band
       const allBlocks = getValidBlocksInBand(band, state);
+      // Fewer blocks than the band still needs stars: no packing of `remaining`
+      // disjoint blocks can exist, so the exact-cover enumeration below can only
+      // come back empty. Skipping it here avoids building the boxed block list
+      // and the packing cache key for that band (110 bands per call).
+      if (allBlocks.length < remaining) continue;
       // Convert to CageBlock format
       const cageBlocks: CageBlock[] = allBlocks.map(block => ({
         id: block.id,

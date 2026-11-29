@@ -1,8 +1,15 @@
 import type { PuzzleState } from '../../../types/puzzle';
 import type { Hint, HintHighlight } from '../../../types/hints';
 import type { SchemaApplication } from '../types';
-import { countSolutionsAsync } from '../../search';
-import { getCached, makeVerificationKey, setCached } from './verificationCache';
+import { countSolutions, countSolutionsAsync } from '../../search';
+import {
+  getCached,
+  getCachedConsistency,
+  makePositionKey,
+  makeVerificationKey,
+  setCached,
+  setCachedConsistency,
+} from './verificationCache';
 
 export type VerifiedCellAssignment = {
   row: number;
@@ -74,6 +81,25 @@ export function applyAssumption(
   return { ...state, cells: next };
 }
 
+
+/**
+ * Whether the position as it stands has at least one completion.
+ *
+ * Cached per position (see `verificationCache.ts`). A count that times out is
+ * treated as "has a completion", i.e. the guard does not fire on a merely slow
+ * board: a timeout is not evidence of inconsistency, and a mark proved by a
+ * completed count is still a mark.
+ */
+function positionHasCompletion(state: PuzzleState): boolean {
+  const key = makePositionKey(state);
+  const cached = getCachedConsistency(key);
+  if (cached !== undefined) return cached;
+  const res = countSolutions(state, { maxCount: 1, timeoutMs: 400 });
+  const hasCompletion = res.count > 0 || res.timedOut;
+  if (!res.timedOut) setCachedConsistency(key, hasCompletion);
+  return hasCompletion;
+}
+
 export async function verifyForcedCell(
   state: PuzzleState,
   assignment: VerifiedCellAssignment,
@@ -134,7 +160,34 @@ export async function verifyForcedCell(
 
   // Soundness rules:
   // - Only conclude forced if we found 0 solutions AND we did NOT time out AND did NOT cap.
+  // - A *star* conclusion is not reported on a position that has no completion.
+  //   With no completion the opposite assumption has none either, so every cell
+  //   on the board comes back "forced" and the count cannot say which cell holds
+  //   a star: on the position in `tests/integration-basics.test.ts` (five crosses
+  //   in row 6, no completion) the same search blesses a star *and* a cross on
+  //   the same undecided cell. That is a vacuous proof, and reporting the star
+  //   would put a mark the user cannot rely on in front of them.
+  //
+  //   Crosses are still reported on such a position. That asymmetry is
+  //   deliberate: the conclusions a broken board can still justify are the ones
+  //   the marks themselves refute — adjacency and saturated units, which are
+  //   cross rules, and which is exactly the hint a user with a wrong mark needs.
+  //   Declining those too would turn "your marks are wrong somewhere" into "no
+  //   technique applies". So the guard drops the star claim and keeps the cross.
+  //
+  //   Cost: one completed count per position, cached, and only for candidates
+  //   that would otherwise be reported as proved.
   if (res.count === 0 && !res.timedOut && !res.cappedAtMax && !res.aborted) {
+    if (assignment.value === 'star' && !positionHasCompletion(state)) {
+      proof.push({
+        kind: 'conclusion',
+        conclusion: 'not-forced',
+        cell: { row: assignment.row, col: assignment.col },
+      });
+      const out: VerifiedCandidate = { status: 'inconclusive', assignment, proof };
+      setCached(cacheKey, out);
+      return out;
+    }
     proof.push({
       kind: 'conclusion',
       conclusion: assignment.value === 'star' ? 'forced-star' : 'forced-cross',

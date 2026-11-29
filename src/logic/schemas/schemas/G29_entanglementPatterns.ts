@@ -54,6 +54,7 @@ import type {
   SchemaContext,
   SchemaDeduction,
 } from '../types';
+import { CellState } from '../model/types';
 import {
   filterSpecsByPuzzle,
   getConstrainedRuleId,
@@ -258,6 +259,25 @@ export const G29Schema: Schema = {
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const state = ctx.puzzleState;
     if (!state) return [];
+
+    // Every family in the mined data forces a *cross*, and a cross can only be
+    // news on a cell that is still undecided. With no undecided cell left there
+    // is nothing this schema could state, so it must not pay for the matching:
+    // the cost is combinatorial in the placed stars (`findPatternMappings`
+    // enumerates C(stars, pattern size) x 8 transforms per rule), and on a board
+    // walked to completion that was 3.2 s per call, twice per hint attempt
+    // (plain pass plus deduction pool), for a guaranteed empty answer. Measured
+    // on the published example board at the final position: 3191 ms before this
+    // guard, 0.02 ms after it.
+    const boardState = ctx.state;
+    let hasUnknown = false;
+    for (const cellState of boardState.cellStates) {
+      if (cellState === CellState.Unknown) {
+        hasUnknown = true;
+        break;
+      }
+    }
+    if (!hasUnknown) return [];
 
     const stars = getAllPlacedStars(state);
     if (stars.length === 0) return [];

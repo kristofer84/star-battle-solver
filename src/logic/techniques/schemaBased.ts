@@ -67,6 +67,7 @@ export async function findSchemaBasedHint(
 
   if (!best) return null;
 
+  const verifyStart = performance.now();
   const verified = await verifyAndBuildSchemaHint(
     state,
     best.app,
@@ -78,6 +79,12 @@ export async function findSchemaBasedHint(
       signal: getSolveSignal() ?? undefined,
     }
   );
+
+  if (process.env?.SCHEMA_DEBUG === '1') {
+    console.debug(
+      `[SCHEMA-BASED DEBUG] verify ${(performance.now() - verifyStart).toFixed(2)}ms -> ${verified.kind}`,
+    );
+  }
 
   if (verified.kind !== 'verified-hint') {
     return null;
@@ -169,33 +176,70 @@ async function verifySchemaDeductions(
 }
 
 /**
+ * `SCHEMA_DEBUG=1` phase report for one attempt, in the same shape as the
+ * `[PERF]` line: where the wall time went when the hint path missed. Off by
+ * default; every timer below is skipped unless the flag is set.
+ */
+function debugPhase(label: string, fields: Record<string, number | string | boolean>): void {
+  if (process.env?.SCHEMA_DEBUG !== '1') return;
+  const parts = Object.entries(fields).map(([key, value]) => {
+    if (typeof value !== 'number') return `${key}=${value}`;
+    return `${key}=${Number.isInteger(value) ? value : value.toFixed(1)}ms`;
+  });
+  console.debug(`[schema-phase] ${label} ${parts.join(' ')}`);
+}
+
+/**
  * Find result with deductions support
  */
 export async function findSchemaBasedResult(state: PuzzleState): Promise<TechniqueResult> {
+  const debug = process.env?.SCHEMA_DEBUG === '1';
+  const started = debug ? performance.now() : 0;
   const deadline = performance.now() + SCHEMA_ATTEMPT_BUDGET_MS;
 
   // Try to find a verified hint first (this only returns verified deductions)
   const hint = await findSchemaBasedHint(state, deadline);
   if (hint) {
+    if (debug) debugPhase('hint', { total: performance.now() - started, hit: true });
     // Only return verified hints - don't pass unverified deductions to main solver
     return { type: 'hint', hint };
   }
+  const hintPhaseMs = debug ? performance.now() - started : 0;
 
   // If no single verified hint, try to verify a limited number of deductions
   // This allows the main solver to combine verified deductions from multiple schemas
+  const collectStart = debug ? performance.now() : 0;
   const applications = await getAllSchemaApplications(state, { deadline });
+  const collectMs = debug ? performance.now() - collectStart : 0;
   if (applications.length === 0) {
+    if (debug) {
+      debugPhase('miss', { total: performance.now() - started, hint: hintPhaseMs, collect: collectMs, apps: 0 });
+    }
     return { type: 'none' };
   }
 
   // Verify up to 10 deductions (main solver has a limit of 10 cells per hint)
+  const verifyStart = debug ? performance.now() : 0;
   const verifiedDeductions = await verifySchemaDeductions(state, applications, 10, deadline);
+  const verifyMs = debug ? performance.now() - verifyStart : 0;
 
   // Projections join the pool beside them: bounds over cells are not marks, so
   // the verifier has nothing to prove for them, and `mainSolver` is what turns
   // them into one. See `projectionDeductions`.
   const projections = projectionDeductions(state, applications);
   const deductions = [...verifiedDeductions, ...projections];
+
+  if (debug) {
+    debugPhase('pool', {
+      total: performance.now() - started,
+      hint: hintPhaseMs,
+      collect: collectMs,
+      verify: verifyMs,
+      apps: applications.length,
+      verified: verifiedDeductions.length,
+      projections: projections.length,
+    });
+  }
 
   if (deductions.length > 0) {
     return { type: 'deductions', deductions };
