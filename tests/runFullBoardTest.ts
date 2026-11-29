@@ -1,3 +1,8 @@
+// @vitest-environment jsdom
+// Store harness: src/store/puzzleStore.ts reads and writes localStorage at
+// module load and on every mutator, so this file declares jsdom (the default
+// environment is node, see vitest.config.ts). Not collected by vitest (no
+// .test.ts suffix); the docblock keeps it correct if it is ever renamed.
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
 import { validateState } from '../src/logic/validation';

@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+// Store test: src/store/puzzleStore.ts persists to localStorage, so this file
+// opts into jsdom (the default environment is node, see vitest.config.ts).
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   store,

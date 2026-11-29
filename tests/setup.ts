@@ -4,26 +4,44 @@
 console.log = () => {};
 console.debug = () => {};
 
-// Polyfill requestAnimationFrame for jsdom (it may not be available or may hang in test environment)
-// Always use setTimeout-based implementation in tests to avoid hanging
+// requestAnimationFrame shim, installed per-global and only when absent.
+//
+// This is load-bearing, not cosmetic: `findNextHint` (src/logic/techniques.ts)
+// and the schema runtime await a bare `requestAnimationFrame` to yield a frame
+// before each expensive technique. jsdom does not implement rAF (and node has
+// none at all), so without a shim the solver throws
+// `ReferenceError: requestAnimationFrame is not defined`.
+//
+// It is guarded so it never creates a browser: with `environment: 'node'`
+// (the default, see vitest.config.ts) `window` does not exist and only the two
+// globalThis branches run. jsdom aliases `globalThis` to `window`, so the
+// global branches cover it; the explicit window branch below keeps the previous
+// behaviour of replacing jsdom's native rAF, because a real paint callback can
+// stall a test.
+const rafShim = (callback: FrameRequestCallback): number =>
+  setTimeout(() => {
+    try {
+      callback(performance.now());
+    } catch {
+      // Ignore errors in test environment
+    }
+  }, 0) as unknown as number;
+
+const cafShim = (id: number): void => {
+  clearTimeout(id);
+};
+
+if (typeof globalThis.requestAnimationFrame !== 'function') {
+  globalThis.requestAnimationFrame = rafShim;
+}
+
+if (typeof globalThis.cancelAnimationFrame !== 'function') {
+  globalThis.cancelAnimationFrame = cafShim;
+}
+
 if (typeof window !== 'undefined') {
-  window.requestAnimationFrame = (callback: FrameRequestCallback) => {
-    // Use setTimeout as fallback for test environment to avoid hanging
-    // This ensures the promise resolves immediately
-    return setTimeout(() => {
-      try {
-        callback(performance.now());
-      } catch (e) {
-        // Ignore errors in test environment
-      }
-    }, 0) as unknown as number;
-  };
-  
-  if (!window.cancelAnimationFrame) {
-    window.cancelAnimationFrame = (id: number) => {
-      clearTimeout(id);
-    };
-  }
+  window.requestAnimationFrame = rafShim;
+  window.cancelAnimationFrame = cafShim;
 }
 
 // Module-level caches keep the last board they saw. When a test calls a
