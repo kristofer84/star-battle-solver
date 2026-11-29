@@ -64,9 +64,8 @@ describe('Technique Priority Property Tests', () => {
         );
 
         for (let i = 0; i < hintTechniqueIndex; i++) {
-          const earlierHint = techniquesInOrder[i].findHint(state);
-          const resolved = earlierHint instanceof Promise ? await earlierHint : earlierHint;
-          if (resolved !== null) {
+          const result = await techniquesInOrder[i].findResult(state);
+          if (result.type === 'hint') {
             return false;
           }
         }

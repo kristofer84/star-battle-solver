@@ -12,16 +12,16 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 31 | `techniquesInOrder` |
-| Live rows | 29 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Registry rows | 29 | `techniquesInOrder` |
+| Live rows | 27 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 2 | `finned-counts`, `set-differentials`; kept so the guide and the technique manager stay honest |
-| Technique modules | 31 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 26 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 6 | `G1`-`G6` below |
+| Technique modules | 29 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 28 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 8 | `G1`-`G6`, `G8`, `G9` below |
 
 ### Ported into the schema engine
 
-These six rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
+These eight rules no longer have a technique file or a registry row; the port deleted them. The per-technique sections below still describe them, because that is what the user sees explained.
 
 | Guide technique | Schema | File |
 |---|---|---|
@@ -31,8 +31,13 @@ These six rules no longer have a technique file or a registry row; the port dele
 | Adjacent Row/Column | `G4` Adjacent Units | `src/logic/schemas/schemas/G4_adjacentUnits.ts` |
 | Undercounting | `G5` Undercount | `src/logic/schemas/schemas/G5_undercount.ts` |
 | Overcounting, Partial Overcounting | `G6` Overcount | `src/logic/schemas/schemas/G6_overcount.ts` |
+| Pressured Exclusion | `G8` Pressured Exclusion | `src/logic/schemas/schemas/G8_pressuredExclusion.ts` |
+| Cross Pressure | `G9` Cross Pressure | `src/logic/schemas/schemas/G9_crossPressure.ts` |
 
-Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.
+Exclusion is still a technique row: `tests/propertyTests.test.ts` imports
+`findExclusionHint` directly, so its port to `G7_exclusion` waits for that file to
+drop the import (the schema priorities leave 9 free for it). Saturation has no row of
+its own; `trivial-marks` performs the unit-saturation crosses. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.
 
 How to read the rest of this file: the sections from **How the Solver Loop Works** down describe the guide's taxonomy and the rules as they were measured before the schema ports. They are not a current registry listing. In particular the **Ordering Summary** near the end still shows the pre-tier Basics order and still lists rules that are now schemas (`Locked Row/Column`, `2×2 Blocks`, `Exact Fill`, `Adjacent Row/Column`) or names that no longer have a registry row (`Saturation`, `Overcounting`, `Undercounting`). The benchmark shares and win counts quoted per technique date from earlier runs and are not re-measured here; treat them as historical unless re-run with `pnpm run benchmark`.
 

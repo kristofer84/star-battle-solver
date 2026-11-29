@@ -199,7 +199,8 @@ describe('hint explanations name the cells they are about', () => {
         // `expensive` techniques run a solution counter per hypothesis; the
         // walk above already covers the ones that reach a user first.
         if (technique.expensive) continue;
-        const hint = await technique.findHint(state);
+        const result = await technique.findResult(state);
+        const hint = result.type === 'hint' ? result.hint : null;
         if (!hint) continue;
         checked += 1;
         assertExplanationReadable(hint, `${name} / ${technique.id}`);

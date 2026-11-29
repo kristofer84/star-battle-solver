@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
+import { findNextHint, techniquesInOrder, cheapTier } from '../src/logic/techniques';
 import * as mainSolver from '../src/logic/mainSolver';
 import type { Technique } from '../src/logic/techniques';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
@@ -10,13 +10,6 @@ const originalTechniques = [...techniquesInOrder];
 const testTechnique: Technique = {
   id: 'trivial-marks',
   name: 'Test Technique',
-  findHint: () => ({
-    id: 'test-hint',
-    kind: 'place-star',
-    technique: 'trivial-marks',
-    resultCells: [{ row: 0, col: 0 }],
-    explanation: 'Direct hint should be returned',
-  }),
   findResult: () => {
     const deductions: Deduction[] = [
       {
@@ -42,11 +35,17 @@ const testTechnique: Technique = {
 };
 
 beforeEach(() => {
+  // `findNextHint` walks the tier arrays, not `techniquesInOrder`, and the tiers
+  // are snapshots taken when the module loads. A row unshifted into
+  // `techniquesInOrder` alone is never asked, so the technique goes into the
+  // tier the runner actually iterates.
   techniquesInOrder.unshift(testTechnique);
+  cheapTier.unshift(testTechnique);
 });
 
 afterEach(() => {
   techniquesInOrder.splice(0, techniquesInOrder.length, ...originalTechniques);
+  cheapTier.splice(cheapTier.indexOf(testTechnique) >>> 0, 1);
   vi.restoreAllMocks();
 });
 

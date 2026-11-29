@@ -11,8 +11,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'kissing-ls');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'kissing-ls' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'kissing-ls' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -24,8 +25,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'the-m');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'the-m' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'the-m' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -37,8 +39,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'pressured-ts');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'pressured-ts' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'pressured-ts' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -50,8 +53,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'fish');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'fish' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'fish' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -63,8 +67,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'n-rooks');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'n-rooks' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'n-rooks' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -76,8 +81,9 @@ describe('Integration Tests: Idiosyncrasies Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'entanglement');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'entanglement' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'entanglement' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 });

@@ -12,8 +12,9 @@ describe('Integration Tests: Uniqueness Category', () => {
     const tech = techniquesInOrder.find(t => t.id === 'by-a-thread');
     if (tech) {
       // Call directly - by-a-thread is expensive, so we don't want to loop
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'by-a-thread' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'by-a-thread' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -25,8 +26,9 @@ describe('Integration Tests: Uniqueness Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'at-sea');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'at-sea' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'at-sea' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -38,8 +40,9 @@ describe('Integration Tests: Uniqueness Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'by-a-thread-at-sea');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'by-a-thread-at-sea' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'by-a-thread-at-sea' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 });

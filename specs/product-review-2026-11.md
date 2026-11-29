@@ -241,7 +241,15 @@ Second pass (schema migration + remaining P1s):
 | §2.3 | `76632aa` | `SchemaBranch`, `BranchSchema`, `branchResolvers`: common deductions and dead-hypothesis negation |
 | Ports | `aef162f`, `93390ff`, `270d549`, `415bc89` | `two-by-two`→`G1`, `exact-fill`→`G2`, `locked-line`→`G3`, `adjacent-row-col`→`G4`, `undercounting`→`G5`, `overcounting`+`partial-overcounting`→`G6`. Registry 39 → 31 rows. |
 
-Open after this pass: P1-2, P1-5, P1-6, P1-7, P1-14, the remaining P2 rows, tier-2/3 ports, and wiring `branchResolver` into `lineCaseSplit` and `forcingChains`. `tests/debugSolverStop.test.ts` is the last known-red file.
+Open after this pass: P1-2, P1-5, P1-6, P1-14, the remaining P2 rows, tier-2/3 ports, and wiring `branchResolver` into `lineCaseSplit` and `forcingChains`.
+
+`tests/debugSolverStop.test.ts` was deleted in P1-7. It was a diagnostic script, not a guard: it
+probed every registry row through the second entry point (`technique.findHint`, null for the
+deduction-emitting techniques) and its only assertion was `iteration > 0`. What it looked for, a
+walk over the published example board that stops before the board is solved, is guarded by
+`tests/regressions/exampleBoardHintsStayConsistent.test.ts` (same board, every hint checked against
+the known solution) and by the walk-until-stop loop in `tests/explanationNamesCells.test.ts` (same
+board, every hint's explanation checked).
 
 ---
 
@@ -343,8 +351,9 @@ what can break. Ship at the end of day 5.
    typecheck, not yet required.
 3. Restore `console.warn` in `tests/setup.ts` (P0-5), point the two ordering tests at the real
    count (P1-8, P2-16), start the assertion-free file triage (P1-16). CI now runs `vitest run`
-   and `vue-tsc --noEmit` but still does not block: `propertyTests`,
-   `integration-verification` and `debugSolverStop` stay red until P1-4 and P1-7.
+   and `vue-tsc --noEmit` but still does not block: `propertyTests` and
+   `integration-verification` stay red until P1-4 (P1-7 removed the red `debugSolverStop`
+   diagnostic; it is documented in the section above).
 4. P0-1: headline from the deduction's own explanation, ids out of the panel, bullets and
    technique manager.
 5. P0-3: 1-based `formatRow`/`formatCol`, move `cellLabel` into `helpers.ts`, fix the six raw

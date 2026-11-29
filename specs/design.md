@@ -85,11 +85,13 @@ export function union(a: Coords[], b: Coords[]): Coords[];
 export interface Technique {
   id: TechniqueId;
   name: string;
-  findHint(state: PuzzleState): Hint | null;
+  findResult(state: PuzzleState): TechniqueResult | Promise<TechniqueResult>;
 }
 ```
 
-Each technique module exports a `findXxxHint(state: PuzzleState): Hint | null` function.
+`findResult` is the technique's only entry point: it returns a ready hint, or deductions
+(`{ type: 'deductions', deductions }`) that the main solver resolves, or `{ type: 'none' }`. Each
+technique module exports a `findXxxResult` function; the older `findXxxHint` wrappers are gone.
 
 ### Composite Shape Data Structure
 

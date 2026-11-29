@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
+import { G9Schema } from '../src/logic/schemas/schemas/G9_crossPressure';
+import { getSchema, initSchemas } from '../src/logic/schemas/index';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { makeState, applyHint } from './integration-helpers';
 
 describe('Integration Tests: Basics Category', () => {
@@ -18,8 +21,8 @@ describe('Integration Tests: Basics Category', () => {
     const cheapTechniques: string[] = [
       'trivial-marks', 'saturation',
       'simple-shapes', 'exclusion',
-      'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
-      'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
+      'adjacent-exclusion', 'band-block-deficit',
+      'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
     ];
     expect(cheapTechniques).toContain(hint?.technique);
@@ -44,29 +47,26 @@ describe('Integration Tests: Basics Category', () => {
     expect(adjacentCells && adjacentCells.length > 0).toBe(true);
   });
 
-  it('identifies cross-pressure technique', async () => {
-    // Cross-pressure is available in the system
-    const hasCrossPressure = techniquesInOrder.some(t => t.id === 'cross-pressure');
-    expect(hasCrossPressure).toBe(true);
-    
-    // Verify it can be called
+  it('reaches cross-pressure through G9_crossPressure', async () => {
+    // The rule is a schema since ports 7-9 of specs/schema-engine.md. Its
+    // registry row is gone, so the check moves to the schema registry and to
+    // the rule itself: row 5 needs one more star and has two adjacent empty
+    // cells, so the cells above and below the pair are crosses.
+    initSchemas();
+    expect(getSchema('G9_crossPressure')).toBeDefined();
+
     const state = makeState();
-    
-    // Create a scenario where cross-pressure might apply:
-    // Row with 1 star and 2 adjacent empty cells
     state.cells[5][0] = 'star';
     for (let col = 1; col < 10; col += 1) {
       if (col !== 4 && col !== 5) {
         state.cells[5][col] = 'cross';
       }
     }
-    // Row 5 now has 1 star and 2 adjacent empty cells at (5,4) and (5,5)
-    
-    const hint = await findNextHint(state);
-    
-    // Cross-pressure should potentially apply
-    // (though other techniques might apply first)
-    expect(hasCrossPressure).toBe(true);
+
+    const apps = await G9Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+    const app = apps.find((entry) => entry.params.unitKind === 'row' && entry.params.areaId === 5);
+    expect(app).toBeDefined();
+    expect(app!.params.forcedEmpty).toEqual([44, 45, 64, 65]);
   });
 
   it('identifies cross-empty-patterns technique', async () => {
@@ -188,10 +188,11 @@ describe('Integration Tests: Basics Category', () => {
     
     if (simpleShapesTech) {
       // Call the technique directly to verify it works
-      const result = await simpleShapesTech.findHint(state);
+      const result = await simpleShapesTech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
       // Result can be null if no simple shapes are found - that's OK
       // We're just verifying the technique can be called without errors
-      expect(result === null || (result.technique === 'simple-shapes' && Array.isArray(result.resultCells))).toBe(true);
+      expect(hint === null || (hint.technique === 'simple-shapes' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 });

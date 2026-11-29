@@ -64,8 +64,8 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes', 'exclusion',
-      'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
-      'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
+      'adjacent-exclusion', 'band-block-deficit',
+      'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
     ];
     expect(cheapTechniques).toContain(hint?.technique);
@@ -104,7 +104,6 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
       'trivial-marks',
       'simple-shapes',
       'exclusion',
-      'pressured-exclusion',
     ];
     
     const countingTechniques: TechniqueId[] = [
@@ -291,12 +290,10 @@ describe('Integration Tests: Guide Example Sequences', () => {
         'trivial-marks',
         'simple-shapes',
         'exclusion',
-        'pressured-exclusion',
         'adjacent-exclusion',
         'band-block-deficit',
         'shared-row-column',
         'cross-empty-patterns',
-        'cross-pressure',
         'forced-placement',
       ];
       expect(basicTechniques).toContain(firstTechnique);

@@ -129,8 +129,8 @@ describe('Edge Cases', () => {
       const cheapTechniques: string[] = [
         'trivial-marks', 'saturation',
         'simple-shapes', 'exclusion',
-        'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
-        'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
+        'adjacent-exclusion', 'band-block-deficit',
+        'shared-row-column', 'cross-empty-patterns',
         'forced-placement',
       ];
       expect(cheapTechniques).toContain(hint?.technique);

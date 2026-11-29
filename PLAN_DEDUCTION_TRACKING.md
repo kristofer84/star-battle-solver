@@ -128,7 +128,7 @@ Key analysis strategies:
 Modify `src/logic/techniques.ts` `findNextHint` function:
 - Maintain a deduction accumulator throughout the loop
 - For each technique:
-  - Call technique's findHint function
+  - Call technique's findResult function
   - If technique returns a clear hint → return it immediately
   - If technique returns deductions → add to accumulator
   - After adding deductions, run main solver on accumulated deductions

@@ -8,12 +8,10 @@ describe('Integration Tests: Technique Verification', () => {
       'trivial-marks',
       'simple-shapes',
       'exclusion',
-      'pressured-exclusion',
       'adjacent-exclusion',
       'band-block-deficit',
       'shared-row-column',
       'cross-empty-patterns',
-      'cross-pressure',
       'forced-placement',
       'line-case-split',
       'locked-outside-footprint',
@@ -35,8 +33,8 @@ describe('Integration Tests: Technique Verification', () => {
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(31);
-    expect(liveTechniques.length).toBe(29);
+    expect(techniquesInOrder.length).toBe(29);
+    expect(liveTechniques.length).toBe(27);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 
@@ -61,8 +59,8 @@ describe('Integration Tests: Technique Verification', () => {
     for (const technique of techniquesInOrder) {
       expect(technique).toHaveProperty('id');
       expect(technique).toHaveProperty('name');
-      expect(technique).toHaveProperty('findHint');
-      expect(typeof technique.findHint).toBe('function');
+      expect(technique).toHaveProperty('findResult');
+      expect(typeof technique.findResult).toBe('function');
     }
   });
 });

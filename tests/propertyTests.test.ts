@@ -1196,11 +1196,10 @@ const boardAndRevealArb = fc.tuple(
 /**
  * The hint a technique would return, or null. Async techniques are skipped: this
  * is a synchronous fast-check property and the integration tests cover the async
- * path. `findResult` is preferred over `findHint`, which some techniques keep
- * only as a wrapper.
+ * path. `findResult` is the technique's only entry point (P1-7).
  */
 function synchronousHint(technique: Technique, state: PuzzleState): Hint | null {
-  const outcome = technique.findResult ? technique.findResult(state) : technique.findHint(state);
+  const outcome = technique.findResult(state);
   if (outcome instanceof Promise) return null;
   if (outcome === null) return null;
   if ('type' in outcome) return outcome.type === 'hint' ? outcome.hint : null;

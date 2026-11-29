@@ -26,7 +26,6 @@ describe('Technique Ordering', () => {
     // O(n^2) exclusion-family rules come before the counting rules.
     const index = (id: TechniqueId) => ids.indexOf(id);
     expect(index('exclusion')).toBeLessThan(index('locked-outside-footprint'));
-    expect(index('pressured-exclusion')).toBeLessThan(index('locked-outside-footprint'));
 
     // Search-shaped techniques come last, after the cheap pattern rules.
     for (const id of ['by-a-thread', 'by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
@@ -99,12 +98,10 @@ describe('Technique Ordering', () => {
       'trivial-marks',
       'simple-shapes',
       'exclusion',
-      'pressured-exclusion',
       'adjacent-exclusion',
       'band-block-deficit',
       'shared-row-column',
       'cross-empty-patterns',
-      'cross-pressure',
       'forced-placement',
       'line-case-split',
       'square-counting',
@@ -135,10 +132,11 @@ describe('Technique Ordering', () => {
   it('keeps the registered and live counts explicit', () => {
     // 37 registry rows minus saturation, which duplicated trivial-marks, minus
     // locked-line, adjacent-row-col, undercounting, overcounting and
-    // partial-overcounting: G3–G6 are schemas now.
-    expect(techniquesInOrder).toHaveLength(31);
+    // partial-overcounting: G3–G6 are schemas now, and minus
+    // pressured-exclusion and cross-pressure, which are G8 and G9.
+    expect(techniquesInOrder).toHaveLength(29);
     // finned-counts and set-differentials are registered bodies that return null.
-    expect(liveTechniques).toHaveLength(29);
+    expect(liveTechniques).toHaveLength(27);
   });
 
   it('should have unique technique IDs', () => {
@@ -147,10 +145,10 @@ describe('Technique Ordering', () => {
     expect(uniqueIds.size).toBe(ids.length);
   });
 
-  it('should have all techniques with valid findHint functions', () => {
+  it('should have all techniques with valid findResult functions', () => {
     for (const technique of techniquesInOrder) {
-      expect(technique.findHint).toBeDefined();
-      expect(typeof technique.findHint).toBe('function');
+      expect(technique.findResult).toBeDefined();
+      expect(typeof technique.findResult).toBe('function');
     }
   });
 
@@ -173,8 +171,8 @@ describe('Technique Ordering', () => {
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes', 'exclusion',
-      'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
-      'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
+      'adjacent-exclusion', 'band-block-deficit',
+      'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
     ];
     expect(cheapTechniques).toContain(hint?.technique);

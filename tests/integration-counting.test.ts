@@ -12,8 +12,9 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'composite-shapes');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'composite-shapes' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'composite-shapes' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -70,8 +71,9 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'finned-counts');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'finned-counts' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'finned-counts' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 
@@ -83,8 +85,9 @@ describe('Integration Tests: Counting Category', () => {
     const state = makeState();
     const tech = techniquesInOrder.find(t => t.id === 'set-differentials');
     if (tech) {
-      const result = await tech.findHint(state);
-      expect(result === null || (result.technique === 'set-differentials' && Array.isArray(result.resultCells))).toBe(true);
+      const result = await tech.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      expect(hint === null || (hint.technique === 'set-differentials' && Array.isArray(hint.resultCells))).toBe(true);
     }
   });
 });

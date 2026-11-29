@@ -99,23 +99,26 @@ npm run test:json    # Run tests with JSON output
 
 ```typescript
 import type { PuzzleState } from '../types/puzzle';
-import type { Hint } from '../types/hints';
+import type { TechniqueResult } from '../types/deductions';
 import { rowCells, colCells, neighbors8 } from '../helpers';
 
-export function findExampleHint(state: PuzzleState): Hint | null {
+export function findExampleResult(state: PuzzleState): TechniqueResult {
   // Analysis logic here
   const forcedStars: Array<{ row: number; col: number }> = [];
   
   if (forcedStars.length === 0) {
-    return null;
+    return { type: 'none' };
   }
   
   return {
-    id: `hint-${Date.now()}`,
-    kind: 'place-star',
-    technique: 'example',
-    resultCells: forcedStars,
-    explanation: 'Clear explanation',
+    type: 'hint',
+    hint: {
+      id: `hint-${Date.now()}`,
+      kind: 'place-star',
+      technique: 'example',
+      resultCells: forcedStars,
+      explanation: 'Clear explanation',
+    },
   };
 }
 ```
@@ -209,8 +212,8 @@ star-battle-solver/
 ### Adding a New Technique
 
 1. Create file: `src/logic/techniques/yourTechnique.ts`
-2. Export function: `export function findYourTechniqueHint(state: PuzzleState): Hint | null`
-3. Register in: `src/logic/techniques.ts` (add to `techniquesInOrder` array)
+2. Export function: `export function findYourTechniqueResult(state: PuzzleState): TechniqueResult`. This is the technique's only entry point: it returns a hint, or deductions the main solver can resolve, or `{ type: 'none' }`. Do not add a `findXxxHint` wrapper; `findNextHint` calls only `findResult`.
+3. Register in: `src/logic/techniques.ts` (add to `techniquesInOrder` array with `findResult`)
 4. Add ID to: `src/types/hints.ts` (add to `TechniqueId` type)
 5. Write tests: `tests/yourTechnique.test.ts`
 
@@ -235,22 +238,23 @@ star-battle-solver/
 
 ```typescript
 import { describe, it, expect } from 'vitest';
-import { findYourTechniqueHint } from '../src/logic/techniques/yourTechnique';
+import { findYourTechniqueResult } from '../src/logic/techniques/yourTechnique';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 
 describe('YourTechnique', () => {
   it('should find hint when applicable', () => {
     const state = createEmptyPuzzleState(puzzleDef);
     // Setup state...
-    const hint = findYourTechniqueHint(state);
-    expect(hint).not.toBeNull();
-    expect(hint?.technique).toBe('your-technique-id');
+    const result = findYourTechniqueResult(state);
+    expect(result.type).toBe('hint');
+    if (result.type !== 'hint') return;
+    expect(result.hint.technique).toBe('your-technique-id');
   });
   
-  it('should return null when not applicable', () => {
+  it('should return nothing when not applicable', () => {
     const state = createEmptyPuzzleState(puzzleDef);
-    const hint = findYourTechniqueHint(state);
-    expect(hint).toBeNull();
+    const result = findYourTechniqueResult(state);
+    expect(result.type).not.toBe('hint');
   });
 });
 ```
@@ -340,17 +344,17 @@ const hint: Hint = {
 
 All techniques are **pure functions**:
 - ✅ Take `PuzzleState` as input
-- ✅ Return `Hint | null`
+- ✅ Return `TechniqueResult` (a hint, deductions, or `{ type: 'none' }`)
 - ✅ No side effects
 - ✅ Don't modify input state
 
 ### Early Return Pattern
 
 ```typescript
-export function findHint(state: PuzzleState): Hint | null {
+export function findResult(state: PuzzleState): TechniqueResult {
   // Early validation
   if (someCondition) {
-    return null;
+    return { type: 'none' };
   }
   
   // Analysis
@@ -359,11 +363,12 @@ export function findHint(state: PuzzleState): Hint | null {
   
   // Early return if nothing found
   if (forcedStars.length === 0) {
-    return null;
+    return { type: 'none' };
   }
   
-  // Return hint
-  return { /* ... */ };
+  // Return the hint (or { type: 'deductions', deductions } when the reasoning
+  // is better expressed as facts the main solver can resolve)
+  return { type: 'hint', hint: { /* ... */ } };
 }
 ```
 
