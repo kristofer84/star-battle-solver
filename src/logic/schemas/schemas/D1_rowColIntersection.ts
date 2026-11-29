@@ -43,6 +43,7 @@ export const D1Schema: Schema = {
   id: 'D1_rowColIntersection',
   kind: 'mixed',
   priority: 5,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

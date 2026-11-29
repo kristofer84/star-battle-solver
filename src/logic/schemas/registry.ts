@@ -15,8 +15,8 @@ class SchemaRegistry {
    */
   register(schema: Schema): void {
     this.schemas.push(schema);
-    // Sort by priority (lower priority number = higher priority)
-    this.schemas.sort((a, b) => a.priority - b.priority);
+    // Tier first (guide section), then priority (lower number = higher priority).
+    this.schemas.sort((a, b) => (a.tier - b.tier) || (a.priority - b.priority));
   }
 
   /**

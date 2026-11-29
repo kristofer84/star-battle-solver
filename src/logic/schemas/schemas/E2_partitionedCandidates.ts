@@ -43,7 +43,8 @@ function buildE2Explanation(group: Group, partitions: Partition[], quota: number
 export const E2Schema: Schema = {
   id: 'E2_partitionedCandidates',
   kind: 'core',
-  priority: 1, // Same priority as E1
+  priority: 1,
+  tier: 1, // Same priority as E1
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

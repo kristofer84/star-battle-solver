@@ -28,6 +28,7 @@ export const C3RegionLocalCagesSchema: Schema = {
   id: 'C3_regionLocalCages',
   kind: 'cage2x2',
   priority: 5,
+  tier: 3,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

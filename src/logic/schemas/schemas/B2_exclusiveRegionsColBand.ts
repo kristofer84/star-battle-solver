@@ -110,6 +110,7 @@ export const B2Schema: Schema = {
   id: 'B2_exclusiveRegions_colBand',
   kind: 'exclusiveArea',
   priority: 3,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

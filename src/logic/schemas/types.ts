@@ -134,6 +134,12 @@ export interface Schema {
   id: string;
   kind: SchemaKind;
   priority: number; // lower = higher priority
+  /**
+   * Guide tier, 1..5, matching the sections of TECHNIQUES.md. Ordering is tier
+   * first, then priority, so a cheap tier-1 rule always runs before a tier-3 one
+   * regardless of its numeric priority.
+   */
+  tier: number;
   apply(ctx: SchemaContext): Promise<SchemaApplication[]>;
 }
 

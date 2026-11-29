@@ -113,6 +113,7 @@ export const B1Schema: Schema = {
   id: 'B1_exclusiveRegions_rowBand',
   kind: 'exclusiveArea',
   priority: 3,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

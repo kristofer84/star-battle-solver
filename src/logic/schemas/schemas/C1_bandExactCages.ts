@@ -21,6 +21,7 @@ export const C1Schema: Schema = {
   id: 'C1_band_exactCages',
   kind: 'cage2x2',
   priority: 4,
+  tier: 3,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

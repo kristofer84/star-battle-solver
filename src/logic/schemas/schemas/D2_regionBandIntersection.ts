@@ -52,6 +52,7 @@ export const D2Schema: Schema = {
   id: 'D2_regionBandIntersection',
   kind: 'mixed',
   priority: 5,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

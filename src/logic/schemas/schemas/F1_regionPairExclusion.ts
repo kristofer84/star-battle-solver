@@ -53,6 +53,7 @@ export const F1Schema: Schema = {
   id: 'F1_regionPairExclusion',
   kind: 'multiRegion',
   priority: 6,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

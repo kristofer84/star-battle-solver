@@ -86,6 +86,7 @@ export const D3RegionBandSqueezeSchema: Schema = {
   id: 'D3_regionBandSqueeze',
   kind: 'core',
   priority: 3,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

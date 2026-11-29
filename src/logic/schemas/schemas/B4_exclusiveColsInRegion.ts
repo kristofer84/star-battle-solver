@@ -60,6 +60,7 @@ export const B4Schema: Schema = {
   id: 'B4_exclusiveCols_region',
   kind: 'exclusiveArea',
   priority: 3,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

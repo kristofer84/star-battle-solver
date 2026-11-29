@@ -85,6 +85,7 @@ export const A1Schema: Schema = {
   id: 'A1_rowBand_regionBudget',
   kind: 'bandBudget',
   priority: 2,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const startTime = performance.now();
     const applications: SchemaApplication[] = [];

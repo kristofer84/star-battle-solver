@@ -79,7 +79,8 @@ function buildE1Explanation(group: Group, candidates: CellId[], state: BoardStat
 export const E1Schema: Schema = {
   id: 'E1_candidateDeficit',
   kind: 'core',
-  priority: 1, // Highest priority
+  priority: 1,
+  tier: 1, // Highest priority
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;

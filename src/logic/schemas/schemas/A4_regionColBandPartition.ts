@@ -20,6 +20,7 @@ export const A4Schema: Schema = {
   id: 'A4_region_colBandPartition',
   kind: 'bandBudget',
   priority: 2,
+  tier: 2,
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const startTime = performance.now();
     const applications: SchemaApplication[] = [];

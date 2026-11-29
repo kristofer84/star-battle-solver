@@ -21,6 +21,7 @@ export const F2Schema: Schema = {
   id: 'F2_exclusivityChains',
   kind: 'multiRegion',
   priority: 6,
+  tier: 2,
   async apply(_ctx: SchemaContext): Promise<SchemaApplication[]> {
     return [];
   },
