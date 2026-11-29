@@ -63,7 +63,7 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // region constraints), so forced-placement is returned instead.
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks', 'locked-line', 'adjacent-row-col',
-      'exact-fill', 'simple-shapes', 'exclusion',
+      'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
       'forced-placement',
@@ -102,7 +102,6 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // Verify that earlier techniques appear before later ones
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
-      'exact-fill',
       'simple-shapes',
       'exclusion',
       'pressured-exclusion',
@@ -247,7 +246,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
     // Should use basic techniques
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
-      'exact-fill',
       'simple-shapes',
       'exclusion',
     ];
@@ -295,7 +293,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
         'trivial-marks',
         'locked-line',
           'adjacent-row-col',
-        'exact-fill',
         'simple-shapes',
         'exclusion',
         'pressured-exclusion',

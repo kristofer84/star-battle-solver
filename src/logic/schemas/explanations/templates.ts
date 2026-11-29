@@ -54,6 +54,23 @@ export function renderExplanation(
           }
           break;
         }
+        // G2: a unit whose remaining stars equal its remaining empty cells
+        if (step.entities.unit) {
+          const unit = step.entities.unit as { kind: string; id: string };
+          const remaining: number = step.entities.remainingStars ?? 0;
+          const emptyCells = (step.entities.emptyCells ?? []) as number[];
+          const unitName = groupLabel(unit.kind, unit.id);
+          if (remaining === 0) {
+            lines.push(
+              `${unitName} already has all its stars, so ${formatCellList(emptyCells, size)} must be ${emptyCells.length === 1 ? 'a cross' : 'crosses'}.`
+            );
+          } else {
+            lines.push(
+              `${unitName} needs ${remaining} more star${remaining !== 1 ? 's' : ''} and has exactly ${emptyCells.length} empty cell${emptyCells.length !== 1 ? 's' : ''} left, so ${formatCellList(emptyCells, size)} must be ${remaining !== 1 ? 'stars' : 'a star'}.`
+            );
+          }
+          break;
+        }
         // E1/E2: group with exactly as many candidates as needed (candidate deficit)
         if (step.entities.group) {
           const group = step.entities.group as { kind: string; id: string };

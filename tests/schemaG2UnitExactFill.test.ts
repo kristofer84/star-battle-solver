@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { G2Schema } from '../src/logic/schemas/schemas/G2_unitExactFill';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
+import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
+import type { SchemaApplication } from '../src/logic/schemas/types';
+import { TEST_REGIONS } from './testBoard';
+
+const testDef: PuzzleDef = { size: 10, starsPerUnit: 2, regions: TEST_REGIONS };
+
+function appFor(apps: SchemaApplication[], unitKind: string, areaId: number): SchemaApplication | undefined {
+  return apps.find((app) => app.params.unitKind === unitKind && app.params.areaId === areaId);
+}
+
+function forcedStarsIn(apps: SchemaApplication[], cellId: number): number {
+  return apps.filter((app) =>
+    app.deductions.some((deduction) => !('kind' in deduction) && deduction.cell === cellId && deduction.type === 'forceStar'),
+  ).length;
+}
+
+const ctxOf = (state: PuzzleState) => ({ state: puzzleStateToBoardState(state) });
+
+// The three states below are the cases of the deleted tests/oneByN.test.ts,
+// which was the exact-fill unit test.
+describe('G2_unitExactFill', () => {
+  it('stars the last empty cell of a row that needs exactly that many', async () => {
+    const def = createEmptyPuzzleDef();
+    const state = createEmptyPuzzleState(def);
+
+    state.cells[0][0] = 'star';
+    for (let c = 1; c < def.size; c += 1) {
+      if (c === 5) continue;
+      state.cells[0][c] = 'cross';
+    }
+
+    const apps = await G2Schema.apply(ctxOf(state));
+
+    expect(apps).toHaveLength(1);
+    const app = apps[0];
+    expect(app.schemaId).toBe('G2_unitExactFill');
+    expect(app.params.case).toBe('forcedStar');
+    expect(app.params.unitKind).toBe('row');
+    expect(app.params.areaId).toBe(0);
+    expect(app.deductions).toEqual([{ cell: 5, type: 'forceStar' }]);
+
+    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
+      'Row 1 needs 1 more star and has exactly 1 empty cell left, so A6 must be a star.',
+    ]);
+
+    const narrative = buildSchemaNarrative(app, state);
+    expect(narrative.baseHighlights?.rows).toContain(0);
+  });
+
+  it('stars the last empty cell of a column that needs exactly that many', async () => {
+    const def = createEmptyPuzzleDef();
+    const state = createEmptyPuzzleState(def);
+
+    state.cells[0][0] = 'star';
+    for (let r = 1; r < def.size; r += 1) {
+      if (r === 7) continue;
+      state.cells[r][0] = 'cross';
+    }
+
+    const apps = await G2Schema.apply(ctxOf(state));
+
+    expect(apps).toHaveLength(1);
+    expect(apps[0].params.unitKind).toBe('column');
+    expect(apps[0].params.areaId).toBe(0);
+    expect(apps[0].deductions).toEqual([{ cell: 70, type: 'forceStar' }]);
+    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
+      'Column 1 needs 1 more star and has exactly 1 empty cell left, so H1 must be a star.',
+    ]);
+  });
+
+  it('stars the last empty cell of a region that needs exactly that many', async () => {
+    const state = createEmptyPuzzleState(testDef);
+
+    // Region 8 is the four cells of column 7 in rows 6-9 (0-based): 67, 77, 87, 97.
+    state.cells[6][7] = 'star';
+    state.cells[7][7] = 'cross';
+    state.cells[8][7] = 'cross';
+
+    const apps = await G2Schema.apply(ctxOf(state));
+
+    const app = appFor(apps, 'region', 8);
+    expect(app).toBeDefined();
+    expect(app!.params.case).toBe('forcedStar');
+    expect(app!.deductions).toEqual([{ cell: 97, type: 'forceStar' }]);
+    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
+      'Region I needs 1 more star and has exactly 1 empty cell left, so J8 must be a star.',
+    ]);
+  });
+
+  it('crosses every remaining empty cell of a unit that already holds its quota', async () => {
+    const state = createEmptyPuzzleState(testDef);
+    state.cells[0][0] = 'star';
+    state.cells[0][5] = 'star';
+
+    const apps = await G2Schema.apply(ctxOf(state));
+
+    const app = appFor(apps, 'row', 0);
+    expect(app).toBeDefined();
+    expect(app!.params.case).toBe('forcedEmpty');
+    expect(app!.params.remainingStars).toBe(0);
+    expect(app!.deductions).toEqual([1, 2, 3, 4, 6, 7, 8, 9].map((col) => ({ cell: col, type: 'forceEmpty' })));
+    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
+      'Row 1 already has all its stars, so A2, A3, A4, A5, A7, A8, A9 and A10 must be crosses.',
+    ]);
+  });
+
+  // The two guards below are the cases of the deleted
+  // tests/testOneByNAdjacency.test.ts.
+  it('does not fill a column whose two empties are adjacent', async () => {
+    const state = createEmptyPuzzleState({
+      size: 10,
+      starsPerUnit: 2,
+      regions: Array(10).fill(null).map(() => Array(10).fill(1)),
+    });
+
+    // Column 4 needs 2 stars and has exactly 2 empties, rows 8 and 9: adjacent.
+    for (let r = 0; r < 10; r += 1) {
+      if (r !== 8 && r !== 9) state.cells[r][4] = 'cross';
+    }
+
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(apps.filter((app) => app.params.case === 'forcedStar')).toEqual([]);
+    expect(forcedStarsIn(apps, 84)).toBe(0);
+    expect(forcedStarsIn(apps, 94)).toBe(0);
+  });
+
+  it('does not fill a column whose last empty cell touches an existing star', async () => {
+    const state = createEmptyPuzzleState({
+      size: 10,
+      starsPerUnit: 2,
+      regions: Array(10).fill(null).map(() => Array(10).fill(1)),
+    });
+
+    // Column 5 has its star at row 7, and the only empty left is (8,5), adjacent.
+    state.cells[7][5] = 'star';
+    for (let r = 0; r < 10; r += 1) {
+      if (r !== 7 && r !== 8) state.cells[r][5] = 'cross';
+    }
+
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(apps.filter((app) => app.params.case === 'forcedStar')).toEqual([]);
+    expect(forcedStarsIn(apps, 85)).toBe(0);
+  });
+
+  it('does not fill a row when the fill would push a region past its quota', async () => {
+    const def = createEmptyPuzzleDef();
+    const state = createEmptyPuzzleState(def);
+
+    // The whole board is region 1 with quota 2, and it already holds three stars
+    // (the state is contradictory, exactly the board the technique declined on).
+    state.cells[5][0] = 'star';
+    state.cells[6][2] = 'star';
+    state.cells[0][0] = 'star';
+    for (let c = 1; c < def.size; c += 1) {
+      if (c === 5) continue;
+      state.cells[0][c] = 'cross';
+    }
+
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(apps.filter((app) => app.params.case === 'forcedStar')).toEqual([]);
+    expect(forcedStarsIn(apps, 5)).toBe(0);
+  });
+
+  it('does not fill a region when the fill would push a row past its quota', async () => {
+    const state = createEmptyPuzzleState(testDef);
+
+    // Region 8 needs one more star at (9,7), but row 9 already holds its two.
+    state.cells[6][7] = 'star';
+    state.cells[7][7] = 'cross';
+    state.cells[8][7] = 'cross';
+    state.cells[9][0] = 'star';
+    state.cells[9][3] = 'star';
+
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(appFor(apps, 'region', 8)).toBeUndefined();
+    expect(forcedStarsIn(apps, 97)).toBe(0);
+  });
+
+  it('does not fire on an empty board', async () => {
+    const state = createEmptyPuzzleState(createEmptyPuzzleDef());
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(apps).toEqual([]);
+  });
+
+  it('does not fire on a completed board', async () => {
+    const state = createEmptyPuzzleState(createEmptyPuzzleDef());
+    for (let r = 0; r < 10; r += 1) {
+      for (let c = 0; c < 10; c += 1) {
+        state.cells[r][c] = 'cross';
+      }
+    }
+    const apps = await G2Schema.apply(ctxOf(state));
+    expect(apps).toEqual([]);
+  });
+});

@@ -12,7 +12,6 @@ import { findSquareCountingHint, findSquareCountingResult } from './techniques/s
 import { findCrossPressureHint, findCrossPressureResult } from './techniques/crossPressure';
 import { findCrossEmptyPatternsHint, findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
 import { findSharedRowColumnHint, findSharedRowColumnResult } from './techniques/sharedRowColumn';
-import { findExactFillHint, findExactFillResult } from './techniques/exactFill';
 import { findExclusionHint, findExclusionResult } from './techniques/exclusion';
 import { findPressuredExclusionHint, findPressuredExclusionResult } from './techniques/pressuredExclusion';
 import { findAdjacentExclusionHint, findAdjacentExclusionResult } from './techniques/adjacentExclusion';
@@ -89,12 +88,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['adjacent-row-col'],
     findHint: findAdjacentRowColHint,
     findResult: findAdjacentRowColResult,
-  },
-  {
-    id: 'exact-fill',
-    name: techniqueNameById['exact-fill'],
-    findHint: findExactFillHint,
-    findResult: findExactFillResult,
   },
   {
     id: 'simple-shapes',

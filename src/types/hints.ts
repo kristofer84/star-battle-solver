@@ -6,7 +6,6 @@ export type TechniqueId =
   | 'locked-line'
   | 'adjacent-row-col'
   | 'square-counting'
-  | 'exact-fill'
   | 'simple-shapes'
   | 'cross-empty-patterns'
   | 'cross-pressure'

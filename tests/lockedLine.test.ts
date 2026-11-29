@@ -51,7 +51,7 @@ describe('Locked Row/Column technique', () => {
     // priority if one is found during the cheap-technique scan for stars.
     const cheapTechniques: string[] = [
       'trivial-marks', 'locked-line', 'saturation', 'adjacent-row-col',
-      'exact-fill', 'simple-shapes', 'exclusion',
+      'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
       'forced-placement',

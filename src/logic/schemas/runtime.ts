@@ -15,6 +15,13 @@ import { store } from '../../store/puzzleStore';
 /**
  * Convert schema application to hint format
  */
+function pushUnitHighlight(highlights: HintHighlight, unit: { kind?: string; areaId?: number }): void {
+  if (unit.areaId === undefined) return;
+  if (unit.kind === 'row') highlights.rows?.push(unit.areaId);
+  else if (unit.kind === 'column') highlights.cols?.push(unit.areaId);
+  else if (unit.kind === 'region') highlights.regions?.push(unit.areaId);
+}
+
 function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
   id: string;
   technique: 'schema-based';
@@ -75,6 +82,10 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
         highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
       }
     }
+    // G2 names the unit whose quota fills exactly; highlight that row/column/region.
+    if (step.entities.unit) {
+      pushUnitHighlight(highlights, step.entities.unit);
+    }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])
         .map((r: any) => r.regionId)
@@ -129,6 +140,10 @@ export function buildSchemaNarrative(
       for (const cellId of step.entities.block.cells as number[]) {
         highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
       }
+    }
+    // G2 names the unit whose quota fills exactly; highlight that row/column/region.
+    if (step.entities.unit) {
+      pushUnitHighlight(highlights, step.entities.unit);
     }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])

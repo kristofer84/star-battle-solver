@@ -36,7 +36,6 @@ describe('Technique Ordering', () => {
       'trivial-marks',
       'locked-line',
       'adjacent-row-col',
-      'exact-fill',
       'simple-shapes',
       'exclusion',
       'pressured-exclusion',
@@ -75,10 +74,10 @@ describe('Technique Ordering', () => {
   });
 
   it('keeps the registered and live counts explicit', () => {
-    // 38 registry rows minus saturation, which duplicated trivial-marks.
-    expect(techniquesInOrder).toHaveLength(37);
+    // 37 registry rows minus saturation, which duplicated trivial-marks.
+    expect(techniquesInOrder).toHaveLength(36);
     // finned-counts and set-differentials are registered bodies that return null.
-    expect(liveTechniques).toHaveLength(35);
+    expect(liveTechniques).toHaveLength(34);
   });
 
   it('should have unique technique IDs', () => {
@@ -112,7 +111,7 @@ describe('Technique Ordering', () => {
     // earliest cross-placing one if no star is forced.
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks', 'locked-line', 'adjacent-row-col',
-      'exact-fill', 'simple-shapes', 'exclusion',
+      'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
       'forced-placement',

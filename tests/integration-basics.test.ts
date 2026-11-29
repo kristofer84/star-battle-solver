@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SIZE } from '../src/types/puzzle';
 import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
 import { makeState, applyHint } from './integration-helpers';
 
@@ -18,7 +17,7 @@ describe('Integration Tests: Basics Category', () => {
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
       'trivial-marks', 'locked-line', 'saturation', 'adjacent-row-col',
-      'exact-fill', 'simple-shapes', 'exclusion',
+      'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
       'forced-placement',
@@ -127,60 +126,6 @@ describe('Integration Tests: Basics Category', () => {
     
     // Shared-row-column should be available
     expect(hasSharedRowColumn).toBe(true);
-  });
-
-  it('identifies exact-fill', async () => {
-    const state = makeState();
-    
-    // Create a scenario where exact-fill applies but trivial-marks doesn't
-    // We need a row/column that needs stars but has more than starsPerUnit empty cells
-    // and shares a region where the intersection forces stars
-    
-    // Place some stars to create constraints
-    state.cells[0][0] = 'star';
-    state.cells[0][1] = 'cross'; // Adjacent to star
-    
-    // Fill most of row 0 with crosses, leaving 3 empty cells
-    // This prevents trivial-marks from applying (needs exactly starsPerUnit empty cells)
-    for (let c = 2; c < DEFAULT_SIZE; c++) {
-      if (c !== 3 && c !== 4 && c !== 5) {
-        state.cells[0][c] = 'cross';
-      }
-    }
-    // Row 0 now has 1 star and 3 empty cells (needs 1 more star)
-    
-    // Create a region that intersects with row 0 at 2 of the 3 empty cells
-    // This should trigger exact-fill when the region also needs stars
-    
-    const hint = await findNextHint(state);
-    expect(hint).not.toBeNull();
-    
-    // Should eventually find exact-fill (after trivial-marks processes saturated rows)
-    let foundExactFill = false;
-    let currentState = state;
-    for (let i = 0; i < 20; i++) {
-      const h = await findNextHint(currentState);
-      if (!h) break;
-      
-      if (h.technique === 'exact-fill') {
-        foundExactFill = true;
-        break;
-      }
-      
-      // Apply hint
-      if (h.resultCells && Array.isArray(h.resultCells)) {
-        for (const cell of h.resultCells) {
-          const value = h.kind === 'place-star' ? 'star' : 'cross';
-          currentState.cells[cell.row][cell.col] = value;
-        }
-      }
-    }
-    
-    // Note: This test may not always find exact-fill depending on puzzle state
-    // The technique ordering means simpler techniques run first
-    // If foundExactFill is false, it might be because other techniques solved it first
-    // For now, we'll just verify that hints are being found
-    expect(hint).not.toBeNull();
   });
 
   it('identifies basic exclusion', async () => {
