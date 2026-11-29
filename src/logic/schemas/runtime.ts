@@ -48,6 +48,7 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
   // Build explanation text using templates
   const ctx: SchemaContext = {
     state: puzzleStateToBoardState(state),
+    puzzleState: state,
   };
   const explanationLines = renderExplanation(app.explanation, ctx);
 
@@ -66,6 +67,12 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
       }
       if (step.entities.band.cols) {
         highlights.cols?.push(...step.entities.band.cols);
+      }
+    }
+    // G1 names the 2×2 window it reasons about; highlight all four cells.
+    if (step.entities.block?.cells) {
+      for (const cellId of step.entities.block.cells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
       }
     }
     if (step.entities.regions) {
@@ -107,7 +114,7 @@ export function buildSchemaNarrative(
   app: SchemaApplication,
   state: PuzzleState
 ): { baseExplanation: string; baseHighlights?: HintHighlight } {
-  const ctx: SchemaContext = { state: puzzleStateToBoardState(state) };
+  const ctx: SchemaContext = { state: puzzleStateToBoardState(state), puzzleState: state };
   const explanationLines = renderExplanation(app.explanation, ctx);
 
   const highlights: HintHighlight = { cells: [], rows: [], cols: [], regions: [] };
@@ -116,6 +123,12 @@ export function buildSchemaNarrative(
     if (step.entities.band) {
       if (step.entities.band.rows) highlights.rows?.push(...step.entities.band.rows);
       if (step.entities.band.cols) highlights.cols?.push(...step.entities.band.cols);
+    }
+    // G1 names the 2×2 window it reasons about; highlight all four cells.
+    if (step.entities.block?.cells) {
+      for (const cellId of step.entities.block.cells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
+      }
     }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])
@@ -167,6 +180,7 @@ export async function findBestSchemaApplication(
   // Create schema context
   const ctx: SchemaContext = {
     state: boardState,
+    puzzleState: state,
   };
 
   // Apply schemas with timing + hard global budget
@@ -255,7 +269,7 @@ export async function findBestSchemaApplication(
 export async function getAllSchemaApplications(state: PuzzleState): Promise<SchemaApplication[]> {
   clearPackingCache();
   const boardState = puzzleStateToBoardState(state);
-  const ctx: SchemaContext = { state: boardState };
+  const ctx: SchemaContext = { state: boardState, puzzleState: state };
   const allSchemas = getAllSchemas();
   const allApplications: SchemaApplication[] = [];
   const signal = store.solveAbortController?.signal ?? null;

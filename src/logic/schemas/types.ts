@@ -3,6 +3,7 @@
  */
 
 import type { BoardState, CellId } from './model/types';
+import type { PuzzleState } from '../../types/puzzle';
 
 /**
  * Deduction type
@@ -113,6 +114,14 @@ export interface SchemaApplication {
  */
 export interface SchemaContext {
   state: BoardState;
+  /**
+   * The puzzle state this board was converted from, when the caller has one.
+   * Schemas that delegate to `src/logic/*` helpers predating the schema board
+   * model (e.g. `regionCandidatesCache`) read it instead of rebuilding a
+   * throwaway `PuzzleDef`; the helper caches are keyed by that def, so passing
+   * the real one keeps them warm across hints.
+   */
+  puzzleState?: PuzzleState;
   // Additional indexes and precomputed maps can go here
 }
 

@@ -8,7 +8,6 @@ describe('Integration Tests: Technique Verification', () => {
       'trivial-marks',
       'locked-line',
       'adjacent-row-col',
-      'two-by-two',
       'exact-fill',
       'simple-shapes',
       'exclusion',
@@ -42,8 +41,8 @@ describe('Integration Tests: Technique Verification', () => {
       'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(38);
-    expect(liveTechniques.length).toBe(36);
+    expect(techniquesInOrder.length).toBe(37);
+    expect(liveTechniques.length).toBe(35);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 

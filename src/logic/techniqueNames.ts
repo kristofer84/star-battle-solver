@@ -10,7 +10,6 @@ export const techniqueNameById: Record<TechniqueId, string> = {
   'trivial-marks': 'Trivial Marks',
   'locked-line': 'Locked Row/Column',
   'adjacent-row-col': 'Adjacent Row/Column',
-  'two-by-two': '2×2 Blocks',
   'exact-fill': 'Exact Fill',
   'simple-shapes': 'Simple Shapes',
   'exclusion': 'Exclusion',

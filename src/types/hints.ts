@@ -5,7 +5,6 @@ export type TechniqueId =
   | 'trivial-marks'
   | 'locked-line'
   | 'adjacent-row-col'
-  | 'two-by-two'
   | 'square-counting'
   | 'exact-fill'
   | 'simple-shapes'

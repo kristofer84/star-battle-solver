@@ -26,6 +26,7 @@ export * from './schemas/B1_exclusiveRegionsRowBand';
 export * from './schemas/B2_exclusiveRegionsColBand';
 export * from './schemas/B3_exclusiveRowsInRegion';
 export * from './schemas/B4_exclusiveColsInRegion';
+export * from './schemas/G1_blockSingleStar';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -49,6 +50,7 @@ import { D2Schema } from './schemas/D2_regionBandIntersection';
 import { D3RegionBandSqueezeSchema } from './schemas/D3_regionBandSqueeze';
 import { F1Schema } from './schemas/F1_regionPairExclusion';
 import { F2Schema } from './schemas/F2_exclusivityChains';
+import { G1Schema } from './schemas/G1_blockSingleStar';
 
 
 let initialized = false;
@@ -99,4 +101,6 @@ export function initSchemas() {
     console.log('[DEBUG] F1Schema registered', performance.now() - start)
     registerSchema(F2Schema);
     console.log('[DEBUG] F2Schema registered', performance.now() - start)
+    registerSchema(G1Schema);
+    console.log('[DEBUG] G1Schema registered', performance.now() - start)
 }

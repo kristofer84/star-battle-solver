@@ -8,7 +8,6 @@ import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from '
 import { findTrivialMarksHint, findTrivialMarksResult } from './techniques/trivialMarks';
 import { findLockedLineHint, findLockedLineResult } from './techniques/lockedLine';
 import { findAdjacentRowColHint, findAdjacentRowColResult } from './techniques/adjacentRowCol';
-import { findTwoByTwoHint, findTwoByTwoResult } from './techniques/twoByTwo';
 import { findSquareCountingHint, findSquareCountingResult } from './techniques/squareCounting';
 import { findCrossPressureHint, findCrossPressureResult } from './techniques/crossPressure';
 import { findCrossEmptyPatternsHint, findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
@@ -90,12 +89,6 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['adjacent-row-col'],
     findHint: findAdjacentRowColHint,
     findResult: findAdjacentRowColResult,
-  },
-  {
-    id: 'two-by-two',
-    name: techniqueNameById['two-by-two'],
-    findHint: findTwoByTwoHint,
-    findResult: findTwoByTwoResult,
   },
   {
     id: 'exact-fill',

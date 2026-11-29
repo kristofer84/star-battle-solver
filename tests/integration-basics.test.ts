@@ -18,7 +18,7 @@ describe('Integration Tests: Basics Category', () => {
     // The hint must be from a cheap (non-expensive) technique.
     const cheapTechniques: string[] = [
       'trivial-marks', 'locked-line', 'saturation', 'adjacent-row-col',
-      'two-by-two', 'exact-fill', 'simple-shapes', 'exclusion',
+      'exact-fill', 'simple-shapes', 'exclusion',
       'pressured-exclusion', 'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns', 'cross-pressure',
       'forced-placement',
@@ -44,50 +44,6 @@ describe('Integration Tests: Basics Category', () => {
     );
     expect(adjacentCells && adjacentCells.length > 0).toBe(true);
   });
-
-  it('identifies two-by-two violations', async () => {
-    const state = makeState();
-    
-    // Create a clear 2×2 scenario: place one star and mark adjacent cells
-    state.cells[5][5] = 'star';
-    
-    // Mark cells to force a 2×2 check
-    // First apply trivial marks
-    let previousStateHash = '';
-    let noProgressCount = 0;
-    const maxIterations = 15; // Reduced from 20
-    const maxNoProgress = 3;
-    
-    for (let i = 0; i < maxIterations; i++) {
-      const hint = await findNextHint(state);
-      if (!hint) break;
-      
-      // Check progress
-      const stateHash = JSON.stringify(state.cells);
-      if (stateHash === previousStateHash) {
-        noProgressCount++;
-        if (noProgressCount >= maxNoProgress) {
-          break;
-        }
-      } else {
-        noProgressCount = 0;
-        previousStateHash = stateHash;
-      }
-      
-      if (hint.technique === 'two-by-two') {
-        // Found it!
-        expect(hint.kind).toBe('place-cross');
-        return;
-      }
-      
-      const applied = await applyHint(state);
-      if (!applied) break;
-    }
-    
-    // Two-by-two is registered even if not triggered in this specific state
-    const hasTwoByTwo = techniquesInOrder.some(t => t.id === 'two-by-two');
-    expect(hasTwoByTwo).toBe(true);
-  }, 10000); // Increase timeout to 10 seconds
 
   it('identifies cross-pressure technique', async () => {
     // Cross-pressure is available in the system

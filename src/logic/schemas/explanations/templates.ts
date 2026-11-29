@@ -14,6 +14,14 @@ import {
 } from './phrasing';
 import { idToLetter } from '../../helpers';
 
+/** "A1", "A1 and B2", "A1, B2 and C3" — cells in schema coordinate style. */
+function formatCellList(cells: number[], size: number): string {
+  const labels = cells.map((cellId) => formatCell(cellId, size));
+  if (labels.length <= 1) return labels.join('');
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
 /**
  * Render explanation instance to human-readable text
  */
@@ -175,6 +183,17 @@ export function renderExplanation(
           lines.push(note.endsWith('.') ? note : `${note}.`);
           break;
         }
+        // G1: a 2×2 window that already holds its one star
+        if (step.entities.block?.cells) {
+          const blockCells = step.entities.block.cells as number[];
+          const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
+          const from = formatCell(blockCells[0], size);
+          const to = formatCell(blockCells[blockCells.length - 1], size);
+          lines.push(
+            `A 2×2 block holds at most one star. ${from} to ${to} already has one, so ${formatCellList(forcedEmpty, size)} cannot be ${forcedEmpty.length === 1 ? 'a star' : 'stars'}.`
+          );
+          break;
+        }
         const blocks = step.entities.blocks;
         const blockCount = step.entities.blockCount || (Array.isArray(blocks) ? blocks.length : 0);
         lines.push(`Only ${blockCount} valid 2×2 block${blockCount !== 1 ? 's' : ''} remain${blockCount === 1 ? 's' : ''} for the remaining stars.`);
@@ -182,6 +201,20 @@ export function renderExplanation(
       }
 
       case 'applyPigeonhole': {
+        // G1: the window must hold the region's star and only one cell is open
+        if (step.entities.block?.cells && step.entities.region && step.entities.cell !== undefined) {
+          const blockCells = step.entities.block.cells as number[];
+          const region = step.entities.region as { regionId: number };
+          const cellId = step.entities.cell as number;
+          const from = formatCell(blockCells[0], size);
+          const to = formatCell(blockCells[blockCells.length - 1], size);
+          const regionName = formatGroup('region', `region_${region.regionId}`);
+          const cell = formatCell(cellId, size);
+          lines.push(
+            `A 2×2 block holds at most one star. ${regionName} must place a star in ${from} to ${to}, and ${cell} is the only cell still open there, so ${cell} is a star.`
+          );
+          break;
+        }
         const note = step.entities.note;
         if (note) {
           lines.push(note);

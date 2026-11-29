@@ -3,7 +3,6 @@ import * as fc from 'fast-check';
 import type { PuzzleState, PuzzleDef, Coords, CellState } from '../src/types/puzzle';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
 import { findTrivialMarksHint } from '../src/logic/techniques/trivialMarks';
-import { findTwoByTwoHint } from '../src/logic/techniques/twoByTwo';
 import { findExactFillHint } from '../src/logic/techniques/exactFill';
 import { findExclusionHint } from '../src/logic/techniques/exclusion';
 import { findSimpleShapesHint } from '../src/logic/techniques/simpleShapes';
@@ -258,76 +257,6 @@ describe('Property 2: Star adjacency forces crosses', () => {
               }
             }
           }
-        }
-      }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
-    );
-  });
-});
-
-// ============================================================================
-// PROPERTY 3: 2×2 with one star forces crosses
-// **Validates: Requirements 2.1**
-// ============================================================================
-
-describe('Property 3: 2×2 with one star forces crosses', () => {
-  it('should identify all remaining empty cells in 2x2 blocks with one star as forced crosses', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
-        // Find a 2x2 block with exactly one star
-        for (let r = 0; r < DEFAULT_SIZE - 1; r++) {
-          for (let c = 0; c < DEFAULT_SIZE - 1; c++) {
-            const block: Coords[] = [
-              { row: r, col: c },
-              { row: r, col: c + 1 },
-              { row: r + 1, col: c },
-              { row: r + 1, col: c + 1 },
-            ];
-            
-            let starCount = 0;
-            for (const cell of block) {
-              if (state.cells[cell.row][cell.col] === 'star') {
-                starCount++;
-              }
-            }
-            
-            if (starCount === 1) {
-              const empties = emptyCells(state, block);
-              if (empties.length > 0) {
-                const hint = findTwoByTwoHint(state);
-                
-                expect(hint).not.toBeNull();
-                if (hint) {
-                  expect(hint.kind).toBe('place-cross');
-                  expect(hint.technique).toBe('two-by-two');
-                  expect(hint.resultCells.length).toBeGreaterThan(0);
-                }
-                return;
-              }
-            }
-          }
-        }
-      }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
-    );
-  });
-});
-
-// ============================================================================
-// PROPERTY 4: 2×2 hints include block highlights
-// **Validates: Requirements 2.2**
-// ============================================================================
-
-describe('Property 4: 2×2 hints include block highlights', () => {
-  it('should include all 4 cells of the 2x2 block in highlights', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
-        const hint = findTwoByTwoHint(state);
-        
-        if (hint) {
-          expect(hint.highlights).toBeDefined();
-          expect(hint.highlights?.cells).toBeDefined();
-          expect(hint.highlights!.cells!.length).toBe(4);
         }
       }),
       { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
@@ -970,7 +899,6 @@ describe('Property 19: All hints have required fields', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findTwoByTwoHint,
           findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
@@ -1009,7 +937,6 @@ describe('Property 20: All hints include highlights', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findTwoByTwoHint,
           findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
@@ -1046,7 +973,6 @@ describe('Property 21: Hints are sound', () => {
       fc.property(validPuzzleStateArb, (state) => {
         const techniques = [
           findTrivialMarksHint,
-          findTwoByTwoHint,
           findExactFillHint,
           findExclusionHint,
           findSimpleShapesHint,
