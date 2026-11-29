@@ -15,18 +15,23 @@
  *   - `commonDeductions` keeps a fact forced in every surviving case, which the
  *     technique could not report at all: with both cases alive it stayed silent.
  *
- * What the port does *not* keep: the deleted `techniques/byAThread.ts` decided
- * by counting solutions — one hypothesis completing to exactly one solution and
- * the other to none or to several. A schema may not run that search; the
- * verifier is the one caller allowed to `countSolutions`
- * (`helpers/packingCapacity.ts` states the rule, `verification/
- * schemaHintVerifier.ts` is the implementation). So the ported rule is the
- * propagation half of the old body, which is also the half that gives a *reason*
- * the explanation can spell out: the propagation trace ends at a named
- * contradiction. Uniqueness-only hints (a case that completes to two solutions
- * with no propagation contradiction) are gone with the technique. Measured on
- * the published example board: the technique never fired there (see the port
- * report), so the hint sequence is unchanged.
+ * What the port does *not* keep on its own: the deleted
+ * `techniques/byAThread.ts` also decided by counting solutions — one hypothesis
+ * completing to exactly one solution and the other to none or to several. A
+ * schema may not run that search; the verifier is the one caller allowed to
+ * `countSolutions` (`helpers/packingCapacity.ts` states the rule,
+ * `verification/schemaHintVerifier.ts` is the implementation). So the schema
+ * reports cases only, and the counting half lives in the branch pass instead:
+ * `verification/branchCompletion.ts` counts each surviving case of this split,
+ * and `runtime.ts` turns a case with no completion into a dead case exactly
+ * like the ones below (a sound deduction even with no propagation
+ * contradiction), while a case that leaves exactly one completion against
+ * several is reported and left alone. The propagation half stays here, and it is
+ * the half that gives a *reason* the explanation can spell out: the propagation
+ * trace ends at a named contradiction.
+ *
+ * Measured on the published example board: the technique never fired there (see
+ * the port report), so the hint sequence is unchanged.
  *
  * Cost bound, carried from `techniques/forcingChains.ts`: only cells that sit in
  * a unit with at most `CONSTRAINT_THRESHOLD` empty cells are tested, cheapest

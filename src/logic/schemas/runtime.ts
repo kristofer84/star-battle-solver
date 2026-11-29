@@ -9,6 +9,7 @@ import { puzzleStateToBoardState } from './model/state';
 import { getAllSchemas, getBranchSchemas } from './registry';
 import type { Deduction, ExplanationInstance, SchemaApplication, SchemaBranch, SchemaContext, SchemaDeduction } from './types';
 import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
+import { judgeCellSplit } from './verification/branchCompletion';
 import { renderExplanation } from './explanations/templates';
 import { clearPackingCache } from './helpers/blockPacking';
 import { store } from '../../store/puzzleStore';
@@ -33,6 +34,21 @@ export const BRANCH_SCHEMAS_ENABLED = true;
 
 /** Budget for the branch pass, same order of magnitude as the plain pass. */
 const BRANCH_BUDGET_MS = 500;
+
+/**
+ * Extra wall time one branch pass may spend on completion verdicts
+ * (`verification/branchCompletion.ts`), on top of what the schema spent
+ * propagating its cases. Separate from {@link BRANCH_BUDGET_MS} because it is
+ * search time, not schema time: the schema is done when this starts, and the
+ * cap keeps a hard position from turning a 500 ms miss into a multi-second one.
+ */
+const VERDICT_BUDGET_MS = 400;
+
+/**
+ * Ceiling for one completion count. A count that hits it is `unknown`, never
+ * evidence, so this trades hints on hard positions for a bounded pass.
+ */
+const VERDICT_CHECK_TIMEOUT_MS = 120;
 
 /**
  * Wall-clock budget for one plain pass over the schema list. The pass checks it
@@ -279,6 +295,33 @@ export const lastSchemaPass: {
   hit: string | null;
 } = { totalMs: 0, schemasChecked: 0, stoppedByBudget: false, hit: null };
 
+/**
+ * How the last branch pass ended, including what the completion verdicts said.
+ *
+ * `outcomes` is the only place a `unique-case` verdict is visible: the branch
+ * pass does not turn that reading into a mark (see
+ * `verification/branchCompletion.ts`), so without this record there would be no
+ * trace that the counting half of the old by-a-thread technique ran and what it
+ * found. Read by the tests and by `SCHEMA_DEBUG=1`.
+ */
+export const lastBranchPass: {
+  totalMs: number;
+  /** Cases counted by the completion verdicts in this pass. */
+  counted: number;
+  /** Per-schema verdict outcomes, e.g. `G16_byAThread:no-completion`. */
+  outcomes: string[];
+  stoppedByBudget: boolean;
+  hit: string | null;
+} = { totalMs: 0, counted: 0, outcomes: [], stoppedByBudget: false, hit: null };
+
+function resetBranchPass(): void {
+  lastBranchPass.totalMs = 0;
+  lastBranchPass.counted = 0;
+  lastBranchPass.outcomes = [];
+  lastBranchPass.stoppedByBudget = false;
+  lastBranchPass.hit = null;
+}
+
 function resetSchemaTimings(): void {
   for (const key of Object.keys(lastSchemaTimings)) delete lastSchemaTimings[key];
 }
@@ -437,6 +480,17 @@ export async function findBestSchemaApplication(
  * to the caller as a `SchemaApplication`, so the existing verifier
  * (`verifyAndBuildSchemaHint`) checks them exactly like a plain schema's.
  *
+ * Between resolving and emitting, the split goes through
+ * {@link judgeCellSplit}: for a two-case split of one cell it asks the verifier
+ * layer how many completions each case has. A case with none becomes a dead
+ * case here, so `deadHypothesisDeductions` negates it exactly as it does for a
+ * case that died in propagation — that is the counting half of the deleted
+ * `techniques/byAThread.ts`, and it is the reason the pass asks at all. A split
+ * where one case completes to exactly one board and the other to more is
+ * recorded in {@link lastBranchPass} and *not* turned into a mark: that reading
+ * assumes the board is unique, and `verifyForcedCell` (which proves a mark only
+ * from an opposite case with no completion) would decline it anyway.
+ *
  * First application with marks wins, mirroring the plain loop's ordering
  * (`getBranchSchemas()` is tier-then-priority sorted).
  */
@@ -448,35 +502,59 @@ export async function findBranchSchemaApplication(
   const signal = options.signal ?? null;
   const budgetMs = options.budgetMs ?? BRANCH_BUDGET_MS;
   const startTime = performance.now();
-  const size = state.def.size;
+
+  // Reset the telemetry for this pass; the fields are read by the tests and by
+  // `SCHEMA_DEBUG=1`, and they are the only place a `unique-case` verdict lands
+  // because it deliberately produces no mark.
+  resetBranchPass();
 
   for (const schema of getBranchSchemas()) {
-    if (signal?.aborted) return null;
+    if (signal?.aborted) break;
 
     try {
       const branches = await schema.branch(ctx);
       if (branches.length === 0) continue;
 
+      const judged = await judgeCellSplit(state, branches, {
+        // The verdicts belong to this pass, so they share its remaining budget
+        // and never push the pass past its own deadline.
+        budgetMs: Math.max(0, Math.min(VERDICT_BUDGET_MS, budgetMs - (performance.now() - startTime))),
+        perCheckTimeoutMs: VERDICT_CHECK_TIMEOUT_MS,
+        signal,
+      });
+      lastBranchPass.counted += judged.counted;
+      if (judged.outcome) lastBranchPass.outcomes.push(`${schema.id}:${judged.outcome}`);
+
       const resolved: SchemaDeduction[] = [
-        ...commonDeductions(branches),
-        ...deadHypothesisDeductions(branches),
+        ...commonDeductions(judged.branches),
+        ...deadHypothesisDeductions(judged.branches),
       ];
       const deductions = cellMarks(resolved, state);
       if (deductions.length === 0) continue;
 
+      lastBranchPass.hit = schema.id;
+      lastBranchPass.totalMs = performance.now() - startTime;
       return {
         schemaId: schema.id,
-        params: { branches: branches.length },
+        params: {
+          branches: branches.length,
+          completionStatuses: judged.statuses,
+          completionOutcome: judged.outcome,
+        },
         deductions,
-        explanation: branchExplanation(schema.id, branches),
+        explanation: branchExplanation(schema.id, judged.branches),
       };
     } catch (error) {
       console.warn(`Error branching schema ${schema.id}:`, error);
     }
 
-    if (performance.now() - startTime > budgetMs) break;
+    if (performance.now() - startTime > budgetMs) {
+      lastBranchPass.stoppedByBudget = true;
+      break;
+    }
   }
 
+  lastBranchPass.totalMs = performance.now() - startTime;
   return null;
 }
 

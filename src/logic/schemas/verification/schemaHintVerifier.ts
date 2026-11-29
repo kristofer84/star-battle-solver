@@ -54,7 +54,14 @@ function cloneCells(cells: PuzzleState['cells']): PuzzleState['cells'] {
   return cells.map(row => [...row]);
 }
 
-function applyAssumption(
+/**
+ * The board with one cell assumed to hold `assumed`, or `null` when the cell is
+ * already marked with the other value. `null` means the assumption contradicts
+ * the current marks, which is a proof of the opposite mark without any search.
+ * Exported for `branchCompletion.ts`, which needs the same clone-and-mark step
+ * for a hypothesis it is about to count.
+ */
+export function applyAssumption(
   state: PuzzleState,
   cell: { row: number; col: number },
   assumed: 'star' | 'cross'
