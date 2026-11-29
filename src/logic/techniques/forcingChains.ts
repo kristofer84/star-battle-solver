@@ -1,5 +1,4 @@
 import type { PuzzleState } from '../../types/puzzle';
-import type { Hint } from '../../types/hints';
 import type { TechniqueResult, CellDeduction } from '../../types/deductions';
 import { describeChain, propagateFixedPoint, type Propagation } from '../propagation';
 
@@ -17,10 +16,6 @@ import { describeChain, propagateFixedPoint, type Propagation } from '../propaga
  * Only tests cells in constrained units (few empty cells remain) to
  * keep runtime manageable.
  */
-export function findForcingChainsHint(_state: PuzzleState): Hint | null {
-  return null;
-}
-
 const MAX_ITER = 10;
 
 function propagate(

@@ -349,15 +349,6 @@ export function findLineCaseSplitResult(state: PuzzleState): TechniqueResult {
 }
 
 /**
- * Convenience hint wrapper. line-case-split's primary output is deductions;
- * it occasionally finds a direct cross via the contradiction branch, which
- * is surfaced through the main solver's cell-deduction resolver.
- */
-export function findLineCaseSplitHint(_state: PuzzleState): Hint | null {
-  return null;
-}
-
-/**
  * Enumerate every valid combination of `remaining` non-adjacent stars that
  * could fill the empties of a line. Respects current state's adjacency to
  * existing stars and the simple per-cell quota constraints.

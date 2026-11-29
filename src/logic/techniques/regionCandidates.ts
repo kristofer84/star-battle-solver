@@ -1,5 +1,4 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
-import type { Hint } from '../../types/hints';
 import type { TechniqueResult, CellDeduction } from '../../types/deductions';
 import { regionCells, countStars, neighbors8, idToLetter, cellLabel } from '../helpers';
 
@@ -15,10 +14,6 @@ import { regionCells, countStars, neighbors8, idToLetter, cellLabel } from '../h
  * If a candidate cell appears in 0 valid placements → must be cross.
  * If a candidate cell appears in ALL valid placements → must be star.
  */
-export function findRegionCandidatesHint(_state: PuzzleState): Hint | null {
-  return null;
-}
-
 export function findRegionCandidatesResult(state: PuzzleState): TechniqueResult {
   const { size, starsPerUnit, regions } = state.def;
   const deductions: CellDeduction[] = [];

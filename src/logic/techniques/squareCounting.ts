@@ -452,15 +452,6 @@ function computeSquareCounting(state: PuzzleState): { hint: Hint | null; deducti
 }
 
 /**
- * 2x2 Square Counting technique (sound / exhaustive, optimized):
- * Uses linear band DFS (no subset enumeration), single-cell feasibility precompute,
- * bitmask caching, and no arrangement object allocation.
- */
-export function findSquareCountingHint(state: PuzzleState): Hint | null {
-  return computeSquareCounting(state).hint;
-}
-
-/**
  * Find result with deductions support (optimized, no duplicate work).
  */
 export function findSquareCountingResult(state: PuzzleState): TechniqueResult {
