@@ -3,6 +3,7 @@ import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { findNextHint } from '../../src/logic/techniques';
 import { validateState } from '../../src/logic/validation';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: every hint the solver produces on the published 10x10 example board
@@ -71,6 +72,7 @@ describe('example board: hint sequence stays consistent with the solution', () =
       const hint = await findNextHint(state);
       if (!hint) break;
       applied += 1;
+      expectQuotaRespected(state, hint);
 
       for (const cell of hint.resultCells) {
         const value = hintValue(hint, cell);

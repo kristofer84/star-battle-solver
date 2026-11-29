@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import { findUndercountingHint } from '../../src/logic/techniques/undercounting';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: undercounting must not fill row 0 ∩ region 3 with stars just because
@@ -58,6 +59,7 @@ describe('undercounting at step 8 of the example board', () => {
   it('does not star the row 0 / region 3 intersection', () => {
     const state = boardAfterStepSeven();
     const hint = findUndercountingHint(state);
+    if (hint) expectQuotaRespected(state, hint);
 
     // (0,8) and (0,9) are the two empty cells of row 0 ∩ region 3, and both
     // are crosses in the solution.

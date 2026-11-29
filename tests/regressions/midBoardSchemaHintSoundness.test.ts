@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { findNextHint } from '../../src/logic/techniques';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: on the user's mid-solve board, the next hint must agree with that
@@ -77,6 +78,7 @@ describe('mid-solve board: next hint stays consistent with the solution', () => 
 
     expect(hint).not.toBeNull();
     if (!hint) return;
+    expectQuotaRespected(state, hint);
     expect(hint.resultCells.length).toBeGreaterThan(0);
 
     const placed = hint.resultCells.map((cell) => ({

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import { findLShapes } from '../../src/logic/helpers';
 import { findSimpleShapesHint } from '../../src/logic/techniques/simpleShapes';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: region 7 of the example board is the four-cell L
@@ -47,6 +48,7 @@ describe('region 7 L-shape of the example board', () => {
     expect(hint).not.toBeNull();
     if (!hint) return;
     expect(hint.kind).toBe('place-star');
+    expectQuotaRespected(state, hint);
 
     const cells = hint.resultCells.map((cell) => `${cell.row},${cell.col}`);
     // (6,5) is forced once (4,5) and (5,5) are seen as an adjacent pair.

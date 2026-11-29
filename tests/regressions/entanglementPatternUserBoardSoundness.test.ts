@@ -3,6 +3,7 @@ import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { findEntanglementPatternHint } from '../../src/logic/techniques/entanglementPatterns';
 import { getRuleViolations, validateState } from '../../src/logic/validation';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: entanglement-pattern deductions on the user's board must not cross a
@@ -92,6 +93,7 @@ describe('user board: entanglement-pattern deductions', () => {
     const hint = findEntanglementPatternHint(state);
     expect(hint).not.toBeNull();
     if (!hint) return;
+    expectQuotaRespected(state, hint);
 
     const contradictions = hint.resultCells
       .filter((cell) => hintValue(hint, cell) !== completed.cells[cell.row][cell.col])
@@ -105,6 +107,7 @@ describe('user board: entanglement-pattern deductions', () => {
     const hint = findEntanglementPatternHint(state);
     expect(hint).not.toBeNull();
     if (!hint) return;
+    expectQuotaRespected(state, hint);
 
     const keys = hint.resultCells.map((cell) => `${cell.row},${cell.col}`);
     expect(keys).toEqual([...new Set(keys)]);

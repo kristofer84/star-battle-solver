@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import { findPressuredExclusionHint } from '../../src/logic/techniques/pressuredExclusion';
 import { regionCells } from '../../src/logic/helpers';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: pressured-exclusion must keep rejecting (5,5), and must reject it as a
@@ -67,6 +68,7 @@ describe('pressured-exclusion on the example board', () => {
 
     expect(hint).not.toBeNull();
     if (!hint) return;
+    expectQuotaRespected(state, hint);
     expect(hint.technique).toBe('pressured-exclusion');
     expect(hint.kind).toBe('place-cross');
     expect(hint.resultCells).toContainEqual({ row: 5, col: 5 });

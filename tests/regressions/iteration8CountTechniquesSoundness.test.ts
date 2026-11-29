@@ -4,6 +4,7 @@ import type { PuzzleState } from '../../src/types/puzzle';
 import { findNextHint } from '../../src/logic/techniques';
 import { findFinnedCountsHint } from '../../src/logic/techniques/finnedCounts';
 import { findSqueezeHint } from '../../src/logic/techniques/squeeze';
+import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
  * Guard: after the first eight hints on the published example board, the
@@ -69,6 +70,7 @@ async function buildStateAfterEightHints(): Promise<PuzzleState> {
     const hint = await findNextHint(state);
     expect(hint, 'solver stopped before eight hints').not.toBeNull();
     if (!hint) return state;
+    expectQuotaRespected(state, hint);
     for (const cell of hint.resultCells) {
       state.cells[cell.row][cell.col] = hintValue(hint, cell);
     }
@@ -87,6 +89,7 @@ describe('iteration 8 of the example board: counting techniques stay sound', () 
   it('finned-counts does not force a star on a solution cross', async () => {
     const state = await stateAfterEightHints();
     const hint = findFinnedCountsHint(state);
+    if (hint) expectQuotaRespected(state, hint);
 
     const cells = hint ? hint.resultCells.map((c) => `${c.row},${c.col}`) : [];
     // (0,5): row 0 / region 1 finned pattern that motivated the original debug file.
@@ -99,6 +102,7 @@ describe('iteration 8 of the example board: counting techniques stay sound', () 
   it('squeeze does not force a star on a solution cross in row 4', async () => {
     const state = await stateAfterEightHints();
     const hint = findSqueezeHint(state);
+    if (hint) expectQuotaRespected(state, hint);
 
     const cells = hint ? hint.resultCells.map((c) => `${c.row},${c.col}`) : [];
     // (4,1) and (4,3) are region-10 cells that squeeze used to promote; the
