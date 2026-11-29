@@ -63,7 +63,7 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     // region constraints), so forced-placement is returned instead.
     const cheapTechniques: TechniqueId[] = [
       'trivial-marks',
-      'simple-shapes', 'exclusion',
+      'simple-shapes',
       'adjacent-exclusion', 'band-block-deficit',
       'shared-row-column', 'cross-empty-patterns',
       'forced-placement',
@@ -103,14 +103,11 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes',
-      'exclusion',
     ];
     
     const countingTechniques: TechniqueId[] = [
       'finned-counts',
       'composite-shapes',
-      'squeeze',
-      'set-differentials',
     ];
     
     // If we see any counting technique, we should have seen basic techniques first
@@ -244,7 +241,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
     const basicTechniques: TechniqueId[] = [
       'trivial-marks',
       'simple-shapes',
-      'exclusion',
     ];
     
     const usedBasicTechniques = techniquesUsed.filter(t => basicTechniques.includes(t));
@@ -289,7 +285,6 @@ describe('Integration Tests: Guide Example Sequences', () => {
       const basicTechniques: TechniqueId[] = [
         'trivial-marks',
         'simple-shapes',
-        'exclusion',
         'adjacent-exclusion',
         'band-block-deficit',
         'shared-row-column',

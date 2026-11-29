@@ -3,7 +3,9 @@ import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { findNextHint } from '../../src/logic/techniques';
 import { findFinnedCountsHint } from '../../src/logic/techniques/finnedCounts';
-import { findSqueezeHint } from '../../src/logic/techniques/squeeze';
+import { G10Schema } from '../../src/logic/schemas/schemas/G10_squeeze';
+import { puzzleStateToBoardState } from '../../src/logic/schemas/model/state';
+import type { SchemaApplication } from '../../src/logic/schemas/types';
 import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
 /**
@@ -49,7 +51,7 @@ function hintValue(
   return hint.kind === 'place-star' ? 'star' : 'cross';
 }
 
-type AnyHint = { kind: string; technique: string; resultCells: Array<{ row: number; col: number }>; schemaCellTypes?: Map<string, 'star' | 'cross'> };
+type AnyHint = { kind: 'place-star' | 'place-cross'; technique: string; resultCells: Array<{ row: number; col: number }>; schemaCellTypes?: Map<string, 'star' | 'cross'> };
 
 function contradictions(hint: AnyHint | null): string[] {
   if (!hint) return [];
@@ -62,6 +64,39 @@ function contradictions(hint: AnyHint | null): string[] {
     }
   }
   return bad;
+}
+
+/**
+ * Every cell a batch of schema applications would mark, in hint shape, so the
+ * shared quota assertion can read one object. `schemaCellTypes` carries the
+ * per-cell value the way a `schema-based` hint does.
+ */
+function schemaMarksAsHint(apps: SchemaApplication[], size: number): AnyHint | null {
+  const resultCells: Array<{ row: number; col: number }> = [];
+  const schemaCellTypes = new Map<string, 'star' | 'cross'>();
+  let starCount = 0;
+
+  for (const app of apps) {
+    for (const deduction of app.deductions) {
+      if ('kind' in deduction) continue;
+      const row = Math.floor(deduction.cell / size);
+      const col = deduction.cell % size;
+      const key = `${row},${col}`;
+      if (schemaCellTypes.has(key)) continue;
+      const value = deduction.type === 'forceStar' ? 'star' : 'cross';
+      if (value === 'star') starCount += 1;
+      schemaCellTypes.set(key, value);
+      resultCells.push({ row, col });
+    }
+  }
+
+  if (resultCells.length === 0) return null;
+  return {
+    kind: starCount > 0 ? 'place-star' : 'place-cross',
+    technique: 'schema-based',
+    resultCells,
+    schemaCellTypes,
+  };
 }
 
 async function buildStateAfterEightHints(): Promise<PuzzleState> {
@@ -100,8 +135,12 @@ describe('iteration 8 of the example board: counting techniques stay sound', () 
   });
 
   it('squeeze does not force a star on a solution cross in row 4', async () => {
+    // squeeze is G10_squeeze since port 10 of specs/schema-engine.md; the
+    // technique body and its findSqueezeHint are gone. Read the same question
+    // off the schema: every mark it would make on this state.
     const state = await stateAfterEightHints();
-    const hint = findSqueezeHint(state);
+    const apps = await G10Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+    const hint = schemaMarksAsHint(apps, state.def.size);
     if (hint) expectQuotaRespected(state, hint);
 
     const cells = hint ? hint.resultCells.map((c) => `${c.row},${c.col}`) : [];
