@@ -11,6 +11,7 @@ import type { TechniqueResult, Deduction, CellDeduction } from '../../types/dedu
 import type { SchemaApplication } from '../schemas/types';
 import { findBestSchemaApplication, getAllSchemaApplications, buildSchemaNarrative } from '../schemas/runtime';
 import { verifyAndBuildSchemaHint, verifyForcedCell } from '../schemas/verification/schemaHintVerifier';
+import { toCanonicalDeductions } from '../schemas/deductionBridge';
 import { validateState } from '../validation';
 import { getSolveSignal } from '../../store/puzzleStore';
 // Ensure schemas are registered when this technique is loaded
@@ -37,8 +38,17 @@ initSchemas();
  * is proof-checked by `verifyAndBuildSchemaHint` or `verifyForcedCell` before a
  * hint is shown, so a truncated pass can find nothing where a full one would
  * have found something, but cannot emit a mark that is not forced.
+ *
+ * Raised from 5000 to 9000 with port 35. Until that port the cheap rows
+ * (`trivial-marks`, `cross-empty-patterns`) answered most positions without a
+ * search, so a truncated attempt usually cost a hint the walk could get another
+ * way. The schema pass is the only live row now, so a truncated attempt is a
+ * dropped hint and the app shows "no technique applies" on a position that has
+ * work in it. The 10 s per-technique cap in `techniques.ts` is the ceiling this
+ * number can be raised to; measured under a full `tests/regressions` run on four
+ * cores, a starved attempt reached 6.5 s.
  */
-const SCHEMA_ATTEMPT_BUDGET_MS = 5000;
+const SCHEMA_ATTEMPT_BUDGET_MS = 9000;
 
 /**
  * Find hint using schema-based system
@@ -180,11 +190,45 @@ export async function findSchemaBasedResult(state: PuzzleState): Promise<Techniq
 
   // Verify up to 10 deductions (main solver has a limit of 10 cells per hint)
   const verifiedDeductions = await verifySchemaDeductions(state, applications, 10, deadline);
-  
-  if (verifiedDeductions.length > 0) {
-    return { type: 'deductions', deductions: verifiedDeductions };
+
+  // Projections join the pool beside them: bounds over cells are not marks, so
+  // the verifier has nothing to prove for them, and `mainSolver` is what turns
+  // them into one. See `projectionDeductions`.
+  const projections = projectionDeductions(state, applications);
+  const deductions = [...verifiedDeductions, ...projections];
+
+  if (deductions.length > 0) {
+    return { type: 'deductions', deductions };
   }
 
   return { type: 'none' };
+}
+
+/**
+ * Wide facts from the applications that state nothing else, in the solver's
+ * canonical deduction vocabulary.
+ *
+ * `techniques/forcedPlacement.ts` used to put its row and column projections
+ * into this pool, where `mainSolver`'s line saturation resolved them into
+ * crosses. Port 35 moved the rule to `G35_forcedPlacement`, which emits the same
+ * facts as `area` deductions — but this pass forwarded cell marks only, so the
+ * projections silently left the pool and strategy 8 stopped seeing them. They
+ * come back here through `deductionBridge`, which is the boundary the migration
+ * documents (`specs/schema-engine.md` §2.1).
+ *
+ * The filter is "this application states no cell". A schema that states cells
+ * already reaches the user through the verified-hint path, and re-reading its
+ * wide facts here would be a second interpretation of one rule. Only projection
+ * rules (G35 today) are cell-free, and their bounds are sound by construction:
+ * every quota-respecting placement of the region's stars satisfies them, which
+ * is the direction both resolvers use.
+ */
+function projectionDeductions(state: PuzzleState, applications: SchemaApplication[]): Deduction[] {
+  const out: Deduction[] = [];
+  for (const app of applications) {
+    if (app.deductions.some((deduction) => !('kind' in deduction))) continue;
+    out.push(...toCanonicalDeductions(app.deductions, state, 'schema-based'));
+  }
+  return out;
 }
 

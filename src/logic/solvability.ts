@@ -1,10 +1,13 @@
 /**
  * Is the board still completable?
  *
- * `findNextHint` never says no on an impossible board: one wrong cross leaves
- * plenty of trivial-marks work, so the solver keeps producing confident hints
- * for a position that has zero completions. This module asks the one question
- * the techniques cannot: how many ways are there to finish these marks?
+ * `findNextHint` answers within the constraints it can see. A wrong *cross* is one
+ * the rules cannot falsify: it leaves plenty of trivial-marks work, so the solver
+ * keeps producing confident hints for a position whose completion count is still
+ * zero. (A mark that breaks a rule is different: `mainSolver` validates the board
+ * after every proposed move and `findNextHint` returns null there, which the
+ * `inconsistent` verdict below covers.) This module asks the one question the
+ * techniques cannot: how many ways are there to finish these marks?
  *
  * The check is bounded (`maxCount: 1`, short timeout) and cached per board
  * signature, so it can run after a mark change without a visible cost.

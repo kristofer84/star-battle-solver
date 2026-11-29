@@ -119,14 +119,21 @@ describe('Technique Priority Property Tests', () => {
     const def = createEmptyPuzzleDef();
     const state = createEmptyPuzzleState(def);
 
+    // Two stars, not three, and not touching. `createEmptyPuzzleDef` makes the
+    // whole board one region, so a third star would break the region quota and,
+    // since port 35, the solver declines to mark a board that breaks a rule
+    // (`mainSolver` validates the board after every proposed move). These two
+    // stars still put two rules in play: row 0 is saturated (a quota case) and
+    // both stars have empty neighbours (the adjacency case).
     state.cells[0][0] = 'star';
-    state.cells[0][1] = 'star';
-    state.cells[5][5] = 'star';
+    state.cells[0][5] = 'star';
 
     const hint = await findNextHint(state);
 
     expect(hint).not.toBeNull();
-    expect(hint?.technique).toBe('trivial-marks');
+    // trivial-marks is G34_trivialMarks since port 34, so the mark arrives
+    // through the schema pass; it is still the first rule asked.
+    expect(hint?.technique).toBe('schema-based');
   });
 
   it('should handle empty puzzle state without throwing', async () => {

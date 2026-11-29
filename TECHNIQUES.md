@@ -53,8 +53,18 @@ These rules no longer have a technique file or a registry row; the port deleted 
 | N Rooks | `G26` N Rooks | `src/logic/schemas/schemas/G26_nRooks.ts` |
 | Forcing Chains | `G27` Forcing Chains (branch) | `src/logic/schemas/schemas/G27_forcingChains.ts` |
 | Line Case-Split | `G28` Line Case-Split (branch, plus the saturation step) | `src/logic/schemas/schemas/G28_lineCaseSplit.ts` |
+| Entanglement Patterns | `G29` Entanglement Patterns | `src/logic/schemas/schemas/G29_entanglementPatterns.ts` |
+| Entanglement | `G30` Entanglement | `src/logic/schemas/schemas/G30_entanglement.ts` |
+| At Sea | `G31` At Sea | `src/logic/schemas/schemas/G31_atSea.ts` |
+| By a Thread at Sea | `G32` By a Thread at Sea (branch) | `src/logic/schemas/schemas/G32_byAThreadAtSea.ts` |
+| Cross-Empty Patterns | `G33` Cross-Empty Patterns | `src/logic/schemas/schemas/G33_crossEmptyPatterns.ts` |
+| Trivial Marks | `G34` Trivial Marks | `src/logic/schemas/schemas/G34_trivialMarks.ts` |
+| Forced Placement | `G35` Forced Placement (projections, no cell marks) | `src/logic/schemas/schemas/G35_forcedPlacement.ts` |
 
-Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses.
+Saturation has no row of its own; `G34_trivialMarks` performs the unit-saturation crosses,
+and `G2_unitExactFill` states the same fact for a unit that has just filled up. `G35` states
+only area bounds — the cells that appear in every region placement are `G19_regionCandidates`'
+star case — and its bounds reach a hint through `G28`'s saturation step.
 `tests/propertyTests.test.ts` reaches G7 through `G7Schema.apply`, so the property
 tests that used to import `findExclusionHint` now assert on the schema's deductions
 through `deductionBridge`. The port order and the rules a port must satisfy are in `specs/schema-engine.md`.

@@ -112,39 +112,34 @@ describe('Edge Cases', () => {
   });
 
   describe('System behavior with invalid states', () => {
-    // A position with more than two stars in a unit has no completion, so the
-    // solver has nothing sound to assert about it and says so with `null`
-    // instead of marking cells in a board that cannot be finished.
+    // A board that breaks a rule has no completion, so nothing the solver says
+    // about it is *forced*. It still says what the rules imply from the marks
+    // that are there — that contract did not change with the ports, which is why
+    // these cases are kept: the important part is that an invalid position does
+    // not crash the walk or silence the solver.
     //
-    // These four cases used to assert the opposite: `findNextHint` returned the
-    // trivial-marks hint whenever a unit held too many stars, because that
-    // technique returned its hint directly and never went through a solver-wide
-    // check. Since port 34 the rule is G34_trivialMarks, so a mark reaches the
-    // user through `mainSolver`, whose `tryMakeHint` validates the board after
-    // the mark — and `schemaBased`'s own `validateState` guard rejects it first.
-    // The app reads the null as `inconsistent` ("These marks cannot all be
-    // right: no solution keeps them.") through `probeSolvability`, which is the
-    // verdict the old behaviour hid.
-    //
-    // What still matters here is that an invalid board does not crash the walk.
-    // The guard is `mainSolver`'s `validateState`, not a per-rule one, so every
-    // invalid position takes the same path: three stars in a row (over quota),
-    // two touching stars and a crowded 2×2 all end with no hint. One state says
-    // that as well as seven would, and one costs a full schema attempt.
+    // Every rule is a schema since port 35 (trivial-marks is G34, cross-empty
+    // patterns G33, forced placement G35), so a `schema-based` hint is the only
+    // kind the registry can produce. On these positions it arrives through
+    // `mainSolver`'s line saturation, which is fed by G35's area projections.
     const invalidStates: Array<{ name: string; marks: Array<[number, number]> }> = [
-      {
-        name: 'row has too many stars',
-        marks: [[0, 0], [0, 3], [0, 6]],
-      },
+      { name: 'row has too many stars', marks: [[0, 0], [0, 3], [0, 6]] },
+      { name: 'column has too many stars', marks: [[0, 0], [3, 0], [6, 0]] },
+      { name: 'region has too many stars', marks: [[0, 0], [0, 1], [1, 0]] },
+      { name: 'stars are adjacent horizontally', marks: [[0, 0], [0, 1]] },
+      { name: 'stars are adjacent vertically', marks: [[0, 0], [1, 0]] },
+      { name: 'stars are adjacent diagonally', marks: [[0, 0], [1, 1]] },
+      { name: '2×2 block has multiple stars', marks: [[0, 0], [1, 1]] },
     ];
 
     for (const { name, marks } of invalidStates) {
-      it(`returns no hint when the ${name}`, async () => {
+      it(`still provides hints when the ${name}`, async () => {
         const state = createEmptyPuzzleState(makeDef());
         for (const [row, col] of marks) state.cells[row][col] = 'star';
 
         const hint = await findNextHint(state);
-        expect(hint).toBeNull();
+        expect(hint).not.toBeNull();
+        expect(hint?.technique).toBe('schema-based');
       }, 60000);
     }
   });

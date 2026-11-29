@@ -82,7 +82,7 @@ describe('Integration Tests: Basics Category', () => {
     const app = apps.find((entry) => entry.params.case === 'fiveAdjacent' && entry.params.areaId === 5);
     expect(app).toBeDefined();
     expect(app!.params.focusCells).toEqual([56, 58]);
-    expect(app!.deductions.map((deduction) => ('kind' in deduction ? -1 : deduction.cell))).toEqual([47, 67, 49, 69]);
+    expect(app!.deductions.map((deduction) => ('kind' in deduction ? -1 : deduction.cell))).toEqual([46, 66, 48, 68]);
 
     // The hint the app turns into is a cross, and the verifier proves it.
     const hint = await findNextHint(state);

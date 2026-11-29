@@ -912,8 +912,14 @@ function resolveCrossConstraints(
  * a cross.
  *
  * This combines independently-derived "≥1 star here" facts (e.g. produced by
- * forced-placement's per-line projections or by line-case-split) into a
+ * G35_forcedPlacement's per-line projections or by G28_lineCaseSplit) into a
  * single cross-placement hint.
+ *
+ * It reads the deduction pool. Since ports 27-35 that pool only receives cell
+ * deductions (`techniques/schemaBased.ts` forwards nothing wider), so on today's
+ * wiring G28's own saturation step is what consumes G35's bounds and this
+ * function is reached by whatever area facts a caller hands it. Wiring the wide
+ * variants through the bridge is tier 4 of `specs/schema-engine.md`.
  */
 function resolveLineSaturation(
   deductions: Deduction[],

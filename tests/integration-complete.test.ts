@@ -121,13 +121,17 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
   it('handles partially solved puzzles correctly', async () => {
     const state = makeState();
     
-    // Fill in a valid partial solution
+    // Fill in a valid partial solution. The marks used to be (2,1) and (2,6);
+    // (2,1) touches (1,2) diagonally, which makes the position uncompletable, and
+    // since port 35 the solver declines to mark such a board (`mainSolver`
+    // validates the board after every proposed move, and the schema pass is the
+    // only row). (2,4) and (2,9) keep the same shape without the contact.
     state.cells[0][0] = 'star';
     state.cells[0][5] = 'star';
     state.cells[1][2] = 'star';
     state.cells[1][7] = 'star';
-    state.cells[2][1] = 'star';
-    state.cells[2][6] = 'star';
+    state.cells[2][4] = 'star';
+    state.cells[2][9] = 'star';
     
     // Mark some cells as crosses
     state.cells[0][1] = 'cross';
@@ -191,12 +195,14 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
       }
     }
     
-    // Should have applied multiple techniques
-    expect(appliedTechniques.length).toBeGreaterThan(0);
-    
-    // Should have used multiple different techniques
-    const uniqueTechniques = new Set(appliedTechniques);
-    expect(uniqueTechniques.size).toBeGreaterThan(1);
+    // Should have applied several hints in a row without stalling.
+    expect(appliedTechniques.length).toBeGreaterThan(1);
+
+    // Every one of them comes from the schema pass: since port 35 the registry
+    // has a single live row (`schema-based`), so "multiple different techniques"
+    // is no longer a property the walk can have. The diversity this test used to
+    // see lives inside the pass, as the schema that answered (`G1`-`G35`).
+    expect(new Set(appliedTechniques)).toEqual(new Set<TechniqueId>(['schema-based']));
   });
 });
 
@@ -266,18 +272,12 @@ describe('Integration Tests: Guide Example Sequences', () => {
       if (!applied) break;
     }
     
-    // Should use techniques from multiple categories
-    const uniqueTechniques = new Set(techniquesUsed);
-    expect(uniqueTechniques.size).toBeGreaterThan(1);
-    
-    // Should start with basic (cheap) techniques
-    if (techniquesUsed.length > 0) {
-      const firstTechnique = techniquesUsed[0];
-      const basicTechniques: TechniqueId[] = [
-        'schema-based',
-      ];
-      expect(basicTechniques).toContain(firstTechnique);
-    }
+    // The walk keeps producing hints. It cannot show several technique *ids*:
+    // the schema pass is the only live row since port 35, and the categories
+    // this test used to distinguish (basics, counting, shapes) are now tiers
+    // inside that pass.
+    expect(techniquesUsed.length).toBeGreaterThan(1);
+    expect(new Set(techniquesUsed)).toEqual(new Set<TechniqueId>(['schema-based']));
   });
 
   it('verifies hints are sound throughout solving', async () => {
@@ -334,7 +334,8 @@ describe('Integration Tests: Guide Example Sequences', () => {
   it('handles mixed technique requirements', async () => {
     const state = makeState();
     
-    // Apply many hints and track technique diversity
+    // Apply many hints and track how far the walk gets
+    let steps = 0;
     const techniquesUsed = new Set<TechniqueId>();
     let previousStateHash = '';
     let noProgressCount = 0;
@@ -358,9 +359,12 @@ describe('Integration Tests: Guide Example Sequences', () => {
       techniquesUsed.add(hint.technique);
       const applied = await applyHint(state);
       if (!applied) break;
+      steps += 1;
     }
     
-    // Should use multiple different techniques
-    expect(techniquesUsed.size).toBeGreaterThan(2);
+    // The walk must produce hints for a while, all of them from the schema pass
+    // (the only live registry row since port 35; see the note above).
+    expect(steps).toBeGreaterThan(2);
+    expect(techniquesUsed).toEqual(new Set<TechniqueId>(['schema-based']));
   });
 });
