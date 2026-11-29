@@ -92,6 +92,9 @@ async function verifySchemaDeductions(
     for (const ded of app.deductions) {
       if (verifiedDeductions.length >= maxDeductions) break;
       if (signal?.aborted) break;
+      // Only cell deductions become marks here; wider facts travel through the
+      // deduction bridge once the resolver consumes them.
+      if ('kind' in ded) continue;
 
       const row = Math.floor(ded.cell / state.def.size);
       const col = ded.cell % state.def.size;

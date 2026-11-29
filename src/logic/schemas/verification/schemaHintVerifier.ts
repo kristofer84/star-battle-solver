@@ -175,11 +175,13 @@ export async function verifyAndBuildSchemaHint(
   const size = state.def.size;
 
   // Convert schema deductions to row/col + proposed value
-  const proposed: VerifiedCellAssignment[] = app.deductions.map(d => {
-    const row = Math.floor(d.cell / size);
-    const col = d.cell % size;
-    return { row, col, value: d.type === 'forceStar' ? 'star' : 'cross' };
-  });
+  const proposed: VerifiedCellAssignment[] = app.deductions
+    .filter((d): d is Extract<typeof d, { cell: number }> => !('kind' in d))
+    .map(d => {
+      const row = Math.floor(d.cell / size);
+      const col = d.cell % size;
+      return { row, col, value: d.type === 'forceStar' ? 'star' : 'cross' };
+    });
 
   // Deduplicate identical assignments and drop anything that conflicts with current state.
   const key = (a: VerifiedCellAssignment) => `${a.row},${a.col}:${a.value}`;

@@ -95,6 +95,7 @@ describe('C2 schema-based technique - specific case', () => {
     const applications = (await getAllSchemaApplications(state)).filter(app => app.schemaId === C2Schema.id);
     const forcedEmptyCells = applications.flatMap(app =>
       app.deductions
+        .filter((ded): ded is Extract<typeof ded, { cell: number }> => !('kind' in ded))
         .filter(ded => ded.type === 'forceEmpty')
         .map(ded => ded.cell)
     );

@@ -33,10 +33,13 @@ describe('E1_candidateDeficit', () => {
     expect(app).toBeDefined();
     if (app) {
       expect(app.deductions.length).toBe(1);
-      expect(app.deductions[0].type).toBe('forceStar');
+      const [deduction] = app.deductions;
+      expect('kind' in deduction).toBe(false);
+      if ('kind' in deduction) return;
+      expect(deduction.type).toBe('forceStar');
       // Cell at row 0, col 2 should be forced star
       const cellId = 0 * 5 + 2;
-      expect(app.deductions[0].cell).toBe(cellId);
+      expect(deduction.cell).toBe(cellId);
     }
   });
 

@@ -122,6 +122,8 @@ describe('C3_regionLocalCages', () => {
       
       // All deductions should be forceEmpty (crosses)
       for (const deduction of app.deductions) {
+        expect('kind' in deduction).toBe(false);
+        if ('kind' in deduction) continue;
         expect(deduction.type).toBe('forceEmpty');
         expect(typeof deduction.cell).toBe('number');
       }

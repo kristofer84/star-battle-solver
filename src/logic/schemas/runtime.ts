@@ -25,11 +25,16 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
 } {
   const { def } = state;
 
+
   // Convert deductions to hint format
   const forcedStars: Array<{ row: number; col: number }> = [];
   const forcedCrosses: Array<{ row: number; col: number }> = [];
 
   for (const deduction of app.deductions) {
+    // Only cell deductions turn into marks here. Area, block, exclusive-set and
+    // area-relation facts need the deduction pool, and mainSolver reads them
+    // through src/logic/schemas/deductionBridge.ts.
+    if ('kind' in deduction) continue;
     const row = Math.floor(deduction.cell / def.size);
     const col = deduction.cell % def.size;
 
@@ -74,8 +79,10 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
     }
   }
 
-  // Add deduction cells to highlights
+  // Add deduction cells to highlights (cell deductions only; wider facts carry
+  // their own candidate lists through the deduction bridge).
   for (const deduction of app.deductions) {
+    if ('kind' in deduction) continue;
     const row = Math.floor(deduction.cell / def.size);
     const col = deduction.cell % def.size;
     highlights.cells?.push({ row, col });
@@ -204,6 +211,7 @@ export async function findBestSchemaApplication(
         .map(app => ({
           ...app,
           deductions: app.deductions.filter(ded => {
+            if ('kind' in ded) return true;
             const row = Math.floor(ded.cell / state.def.size);
             const col = ded.cell % state.def.size;
             const cur = state.cells[row][col];
@@ -289,6 +297,7 @@ export async function getAllSchemaApplications(state: PuzzleState): Promise<Sche
   // Filter out applications with no valid deductions
   return allApplications.map(app => {
     const validDeductions = app.deductions.filter(ded => {
+      if ('kind' in ded) return true;
       const row = Math.floor(ded.cell / state.def.size);
       const col = ded.cell % state.def.size;
       const currentValue = state.cells[row][col];
@@ -320,6 +329,7 @@ export function applySchemaDeductions(
 
   for (const app of applications) {
     for (const deduction of app.deductions) {
+      if ('kind' in deduction) continue;
       const row = Math.floor(deduction.cell / state.def.size);
       const col = deduction.cell % state.def.size;
 
