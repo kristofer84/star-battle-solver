@@ -3,7 +3,7 @@ import { G16Schema } from '../src/logic/schemas/schemas/G16_byAThread';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
 import { renderExplanation } from '../src/logic/schemas/explanations/templates';
-import { findBranchSchemaApplication } from '../src/logic/schemas/runtime';
+import { branchExplanation } from '../src/logic/schemas/runtime';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -87,14 +87,19 @@ describe('G16_byAThread', () => {
 
   it('feeds the dead case into the runtime branch pass as a star', async () => {
     const state = splitState();
-    const app = await findBranchSchemaApplication(state, ctxOf(state));
-    expect(app).not.toBeNull();
-    if (!app) return;
+    // Resolved from this schema's own split, not from the global branch pass:
+    // `G27_forcingChains` (the port of the rule that used to run before
+    // by-a-thread) answers the same split and is asked first, so the pass is
+    // not a stable way to address G16. The wiring under test here — dead case
+    // in, negation out, explained by the `branchCase` template — is G16's.
+    const branches = await G16Schema.branch(ctxOf(state));
+    const marks = deadHypothesisDeductions(branches);
+    expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
 
-    expect(app.schemaId).toBe('G16_byAThread');
-    expect(app.deductions).toEqual([{ cell: 23, type: 'forceStar' }]);
-
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
+    const text = renderExplanation(
+      branchExplanation('G16_byAThread', branches, marks),
+      ctxOf(state),
+    ).join(' ');
     expect(text).toContain('Assuming C4 is a cross is impossible');
     expect(text).toContain('must be a star');
   });

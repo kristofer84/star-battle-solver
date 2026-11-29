@@ -12,12 +12,12 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 11 | `techniquesInOrder` |
-| Live rows | 10 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Registry rows | 5 | `techniquesInOrder` |
+| Live rows | 4 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
 | Technique modules | 12 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 46 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 26 rows, 27 rules | `G1`-`G26` below |
+| Registered schemas | 52 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 32 rows, 33 rules | `G1`-`G32` below |
 
 ### Ported into the schema engine
 
@@ -51,6 +51,8 @@ These rules no longer have a technique file or a registry row; the port deleted 
 | Pressured Ts | `G24` Pressured Ts | `src/logic/schemas/schemas/G24_pressuredTs.ts` |
 | Fish | `G25` Fish | `src/logic/schemas/schemas/G25_fish.ts` |
 | N Rooks | `G26` N Rooks | `src/logic/schemas/schemas/G26_nRooks.ts` |
+| Forcing Chains | `G27` Forcing Chains (branch) | `src/logic/schemas/schemas/G27_forcingChains.ts` |
+| Line Case-Split | `G28` Line Case-Split (branch, plus the saturation step) | `src/logic/schemas/schemas/G28_lineCaseSplit.ts` |
 
 Saturation has no row of its own; `trivial-marks` performs the unit-saturation crosses.
 `tests/propertyTests.test.ts` reaches G7 through `G7Schema.apply`, so the property
@@ -272,10 +274,11 @@ Two overlapping composites of one unit and their difference: an upper bound on t
 
 These handle special regional shapes and spatial patterns that arise in practice.
 
-#### At Sea
-Identifies isolated cell sets where stars must be placed due to complete isolation from other regions. When a connected region component is "stranded," placement is forced.
-- **Output**: direct `hint`
-- **Benchmark**: 9 wins/1000
+#### At Sea (`G31_atSea` schema, tier 3)
+A unit whose remaining cells are all claimed by tight units, i.e. units that have exactly as many empty cells left as stars still to place, must put its stars in those cells. Rows, columns and regions are all checked, in that order. The rule is a schema now, not a registry row.
+The old body's `place-cross` arm is not ported: it crossed the unclaimed cells of a unit that had exactly as many empties as stars left, which contradicts the count it reasoned from, so it was unsound whenever it fired. Nothing observable was lost; the rule never won a hint on the example board or the regression positions.
+- **Output**: `AreaDeduction` for each claiming unit and an `ExclusiveSetDeduction` over the isolated cells, beside the forced-star cell marks
+- **Benchmark**: 9 wins/1000 as a technique; 0 on the example-board walk, where G2 reaches the same cells first
 
 #### Kissing Ls
 When two L-shaped regions share a corner (they "kiss"), the geometric constraints from both needing 2 stars each force specific placements. Hard-coded for the L+L kissing configuration.
@@ -315,7 +318,8 @@ A rule-based engine that applies pre-coded logical schemas (patterns of band/reg
 
 #### Entanglement Patterns (14 wins/1000)
 Uses pre-computed JSON pattern specs that describe geometric relationships between placed stars. Matches the current board against the pattern library and fires when a known entanglement configuration is detected.
-- **Output**: direct `hint`
+- **Schema**: `G29_entanglementPatterns`, tier 3, priority 29
+- **Output**: `CellDeduction` (forced crosses), each proved by `verifyForcedCells` before it is emitted
 - **Cost**: expensive (pattern matching across board)
 
 ---
@@ -326,8 +330,9 @@ These are last-resort techniques that rely on backtracking search or solution co
 
 #### Entanglement
 When multiple units have limited placements with complex interdependencies, analyzes constraint interactions through constrained enumeration. More thorough than Entanglement Patterns but slower.
-- **Output**: direct `hint`
-- **Cost**: O(n³+), expensive
+- **Schema**: `G30_entanglement`, tier 3, priority 30
+- **Output**: `CellDeduction` (forced stars or crosses), verified by the runtime before it is shown
+- **Cost**: O(n³+) over constrained units, expensive
 
 #### By a Thread (209 wins/1000)
 For each empty cell, counts solutions under the "star here" and "cross here" hypotheses. If one hypothesis produces 0 solutions, the other must be true. If one hypothesis produces a unique solution and the other has ≥2, the forced move is the one that leads to the unique solution.
@@ -336,9 +341,10 @@ This is essentially a backtracking solver called per cell. It is correct for any
 - **Output**: direct `hint (place-star or place-cross)`
 - **Benchmark**: 209 wins/1000 (~0.4%)
 
-#### By a Thread at Sea
-Combines By a Thread's uniqueness reasoning with At Sea's isolation logic. Tests hypotheses specifically for cells that are candidates for "stranded" placement scenarios.
-- **Output**: direct `hint`
+#### By a Thread at Sea (`G32_byAThreadAtSea` schema, tier 3)
+Combines By a Thread's hypothesis split with At Sea's isolation condition: only cells that sit in a tight unit are split, and a cross there breaks the unit's quota outright. A branch schema now: `branch()` reports the star case and the cross case with the propagation contradiction that kills one of them, and the counting half lives in the branch pass (`verification/branchCompletion.ts`).
+It answers on "no completion" instead of the technique's "exactly one against more", so it is sound without assuming the board has a unique solution, and it fires on some states where the technique waited for its count to line up. On a consistent board G16_byAThread reaches the same dead case first, so the pass resolves it there.
+- **Output**: the two cases; the pass negates the dead one into a cell mark
 - **Benchmark**: 0 direct wins, rarely fires
 
 ---

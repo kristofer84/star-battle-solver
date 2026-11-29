@@ -470,9 +470,14 @@ export async function findBestSchemaApplication(
  * Each `SchemaBranch[]` goes through the two resolvers in `branchResolver.ts`:
  *
  * - `commonDeductions` — a fact forced in every surviving case; here the
- *   technique-independent version of `lineCaseSplit`'s cross-line intersection.
+ *   technique-independent version of `G28_lineCaseSplit`'s cross-case
+ *   intersection.
  * - `deadHypothesisDeductions` — the negation of a case that only dies; here
- *   the technique-independent version of `forcingChains`' cell mark.
+ *   the technique-independent version of `G27_forcingChains`' cell mark.
+ *
+ * A case may also carry the prose it was reasoned with (`SchemaBranch.explanation`,
+ * set by G27/G28 from the `describeChain` formatter); {@link branchExplanation}
+ * renders it instead of the generic `branchCase` sentence.
  *
  * Only cell deductions become marks. Block, area, exclusive-set and
  * area-relation facts need the deduction pool that tier 4 installs; emitting
@@ -542,7 +547,7 @@ export async function findBranchSchemaApplication(
           completionOutcome: judged.outcome,
         },
         deductions,
-        explanation: branchExplanation(schema.id, judged.branches),
+        explanation: branchExplanation(schema.id, judged.branches, deductions),
       };
     } catch (error) {
       console.warn(`Error branching schema ${schema.id}:`, error);
@@ -559,23 +564,52 @@ export async function findBranchSchemaApplication(
 }
 
 /**
- * Explanation for a resolved split: one step per dead case, naming what was
- * assumed and the contradiction that killed it. A split where every case
- * survives has nothing to report here; its intersection facts come with the
- * verifier's proof line, which names the cell it proved.
+ * Explanation for a resolved split.
+ *
+ * A case that carries prose (G27/G28, where the chain rule assembled it from the
+ * propagation trace) contributes that sentence verbatim through a `branchChain`
+ * step. Every other dead case keeps the `branchCase` template, which names the
+ * assumption and the contradiction.
+ *
+ * Only the cases that produced an emitted mark are explained when prose is
+ * available: a split can kill several placements and the ones whose crosses are
+ * already on the board, or that resolve to the same cell, would pad the
+ * explanation with reasoning the hint does not act on. When no dead case
+ * produced a mark (the mark came from the cross-case intersection), every dead
+ * case is kept, which is what the pass did before prose existed.
  */
-function branchExplanation(schemaId: string, branches: SchemaBranch[]): ExplanationInstance {
+export function branchExplanation(
+  schemaId: string,
+  branches: SchemaBranch[],
+  marks: Deduction[] = [],
+): ExplanationInstance {
+  const dead = branches.filter((branch) => branch.contradiction);
+  const markKeys = new Set(marks.map((mark) => `${mark.cell}|${mark.type}`));
+  const actedOn = dead.filter((branch) =>
+    branch.hypothesis.some((hypothesis) => {
+      if ('kind' in hypothesis) return false;
+      const negation = hypothesis.type === 'forceStar' ? 'forceEmpty' : 'forceStar';
+      return markKeys.has(`${hypothesis.cell}|${negation}`);
+    }),
+  );
+  const explained = actedOn.length > 0 ? actedOn : dead;
+
   return {
     schemaId,
-    steps: branches
-      .filter((branch) => branch.contradiction)
-      .map((branch) => ({
-        kind: 'branchCase' as const,
-        entities: {
-          hypothesis: branch.hypothesis,
-          contradiction: branch.contradiction,
-        },
-      })),
+    steps: explained.map((branch) =>
+      branch.explanation
+        ? {
+            kind: 'branchChain' as const,
+            entities: { text: branch.explanation },
+          }
+        : {
+            kind: 'branchCase' as const,
+            entities: {
+              hypothesis: branch.hypothesis,
+              contradiction: branch.contradiction,
+            },
+          },
+    ),
   };
 }
 

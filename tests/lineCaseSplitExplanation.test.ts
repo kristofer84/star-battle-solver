@@ -1,12 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
-import { findLineCaseSplitResult } from '../src/logic/techniques/lineCaseSplit';
-import type { CellDeduction } from '../src/types/deductions';
+import { G28Schema } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
+import { branchExplanation } from '../src/logic/schemas/runtime';
+import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 
 /**
  * A mid-solve state (68 of 100 cells decided) in which line-case-split kills a
  * column-10 branch: with that placement, column 1 is left without enough cells
  * for its stars.
+ *
+ * Ported to `G28_lineCaseSplit`: the dead-branch cross is now the branch
+ * resolver's negation of the dead placement, and the chain prose is carried by
+ * the case itself (`SchemaBranch.explanation`) instead of a technique deduction.
  */
 const REGIONS: number[][] = [
   [0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
@@ -43,27 +50,25 @@ function state(): PuzzleState {
   return state;
 }
 
-function cellDeductions(deds: unknown[]): CellDeduction[] {
-  return deds.filter((d): d is CellDeduction => (d as CellDeduction).kind === 'cell');
-}
+const ctxOf = (puzzleState: PuzzleState) => ({
+  state: puzzleStateToBoardState(puzzleState),
+  puzzleState,
+});
 
 describe('line-case-split dead-branch explanation', () => {
-  it('spells out the forced marks and the rule that broke', () => {
-    const result = findLineCaseSplitResult(state());
+  it('spells out the forced marks and the rule that broke', async () => {
+    const puzzleState = state();
+    const branches = await G28Schema.branch(ctxOf(puzzleState));
+    const dead = branches.find((branch) => branch.contradiction);
 
-    // The saturation hint wins here, and the cross it derives is surfaced
-    // together with the branch contradictions that were found on the way.
-    expect(result.type).toBe('hint');
-    if (result.type !== 'hint') return;
+    // The dead column-10 placement crosses (4,9): no surviving placement uses it.
+    expect(dead).toBeDefined();
+    expect(deadHypothesisDeductions(branches)).toContainEqual({
+      cell: 49,
+      type: 'forceEmpty',
+    });
 
-    const ded = cellDeductions(result.deductions ?? []).find(
-      (d) => d.cell.row === 4 && d.cell.col === 9,
-    );
-
-    expect(ded).toBeDefined();
-    expect(ded!.type).toBe('forceEmpty');
-
-    const text = ded!.explanation!;
+    const text = dead?.explanation ?? '';
     // Hypothesis, named with 1-based coordinates.
     expect(text).toContain('Placing the column 10 stars at R5C10');
     // An early consequence of the hypothesis.
@@ -79,18 +84,14 @@ describe('line-case-split dead-branch explanation', () => {
 
 describe('line-case-split hint headline', () => {
   it('makes the chain the hint explanation instead of the generic one-liner', async () => {
-    const { analyzeDeductionsWithContext } = await import('../src/logic/mainSolver');
-    const state0 = state();
-    const result = findLineCaseSplitResult(state0);
-    expect(result.type).toBe('hint');
-    if (result.type !== 'hint') return;
+    const puzzleState = state();
+    const branches = await G28Schema.branch(ctxOf(puzzleState));
+    const text = renderExplanation(
+      branchExplanation('G28_lineCaseSplit', branches, deadHypothesisDeductions(branches)),
+      ctxOf(puzzleState),
+    ).join(' ');
 
-    const analysis = analyzeDeductionsWithContext(cellDeductions(result.deductions ?? []), state0);
-
-    expect(analysis.hint).not.toBeNull();
-    expect(analysis.hint!.technique).toBe('line-case-split');
-    expect(analysis.hint!.resultCells).toHaveLength(1);
-    expect(analysis.hint!.explanation).toContain('Placing the column 10 stars at R5C10');
-    expect(analysis.hint!.explanation).not.toContain('technique determines');
+    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).not.toContain('technique determines');
   });
 });

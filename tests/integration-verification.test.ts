@@ -8,17 +8,12 @@ describe('Integration Tests: Technique Verification', () => {
       'trivial-marks',
       'cross-empty-patterns',
       'forced-placement',
-      'line-case-split',
       'finned-counts',
-      'at-sea',
       'schema-based',
-      'entanglement-patterns',
-      'entanglement',
-      'by-a-thread-at-sea',
     ];
 
-    expect(techniquesInOrder.length).toBe(11);
-    expect(liveTechniques.length).toBe(10);
+    expect(techniquesInOrder.length).toBe(5);
+    expect(liveTechniques.length).toBe(4);
 
     const registeredIds = techniquesInOrder.map(t => t.id);
 
@@ -37,7 +32,11 @@ describe('Integration Tests: Technique Verification', () => {
     // G7, G8, G17, G21 and G18 (see specs/schema-engine.md §3), so the first
     // rows are the basics and the counting row they used to precede.
     expect(index('cross-empty-patterns')).toBeLessThan(index('finned-counts'));
-    expect(index('schema-based')).toBeLessThan(index('by-a-thread-at-sea'));
+    // The uniqueness and entanglement searches are tier-3 schemas now (G29-G32),
+    // so the registry ends with the schema entry.
+    const idsWithoutSchema = ids.filter((id) => id !== 'schema-based');
+    expect(index('schema-based')).toBe(ids.length - 1);
+    for (const id of idsWithoutSchema) expect(index(id)).toBeLessThan(index('schema-based'));
     // Every id is unique and named.
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(techniqueNameById[id]).toBeTruthy();

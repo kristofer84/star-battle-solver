@@ -256,9 +256,11 @@ Using the above formats, the “Entanglements” view should:
     * Candidate cell at `canonical_candidate`.
     * Highlight constrained vs unconstrained rules, show `constraint_features` and `occurrences`.
 
-### 5.3. Solver technique integration
+### 5.3. Solver integration
 
-The entanglement technique module must:
+The matcher below is `src/logic/entanglements/matcher.ts`, called by the schema
+`src/logic/schemas/schemas/G29_entanglementPatterns.ts` (it was a technique before
+`specs/schema-engine.md` §3). The schema must, for every candidate cell it obtains:
 
 1. For the current puzzle (boardSize N, stars per row/col S), filter entanglement specs to those with:
 

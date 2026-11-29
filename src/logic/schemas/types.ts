@@ -94,6 +94,7 @@ export type ExplanationStepKind =
   | 'setDifferential'
   | 'lockedFootprint'
   | 'branchCase'
+  | 'branchChain'
   | 'squareCountingBand'
   | 'smallShape'
   | 'compositeShape'
@@ -103,7 +104,10 @@ export type ExplanationStepKind =
   | 'regionPlacements'
   | 'bandBlockDeficit'
   | 'fishPattern'
-  | 'blockLattice';
+  | 'blockLattice'
+  | 'seaIsolation'
+  | 'entanglementPattern'
+  | 'entanglement';
 
 
 /**
@@ -185,6 +189,18 @@ export interface SchemaBranch {
   forced: SchemaDeduction[];
   /** Why this case is impossible, when it is. */
   contradiction?: string;
+  /**
+   * Prose for this case, when the case is the one the resolution acts on.
+   *
+   * The chain rules assemble their sentence from the propagation trace with
+   * `describeChain` (hypothesis, forced marks, the rule that broke,
+   * conclusion). Re-deriving that sentence inside an explanation template would
+   * be a second formatter for one fact, so the case carries the finished
+   * sentence and the `branchChain` explanation step only renders it. A case
+   * without prose falls back to the `branchCase` template, which reads the
+   * hypothesis and the contradiction alone.
+   */
+  explanation?: string;
 }
 
 /**

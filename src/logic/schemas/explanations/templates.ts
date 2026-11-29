@@ -22,6 +22,13 @@ function formatCellList(cells: number[], size: number): string {
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }
 
+/** "a", "a and b", "a, b and c". */
+function joinPhrases(items: string[]): string {
+  if (items.length === 0) return 'no unit';
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 /**
  * A band of rows or columns. Contiguous bands read as "rows 3–5"; a band picked
  * as an arbitrary subset (G5/G6 enumerate those) has to name each unit.
@@ -774,6 +781,29 @@ export function renderExplanation(
         break;
       }
 
+      case 'seaIsolation': {
+        // G31: a unit whose remaining cells are all claimed by tight units
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const remaining = (step.entities.remainingStars ?? 0) as number;
+        const isolated = (step.entities.isolatedCells ?? []) as number[];
+        const claimants = ((step.entities.claimingUnits ?? []) as Array<{ kind: string; id: string }>);
+        const claimantNames = claimants.map((claimant) => groupLabel(claimant.kind, claimant.id));
+        const claimantText = claimantNames.length === 1
+          ? claimantNames[0]
+          : `${claimantNames.slice(0, -1).join(', ')} and ${claimantNames[claimantNames.length - 1]}`;
+        const verb = claimantNames.length === 1 ? 'has' : 'have';
+        const pronoun = claimantNames.length === 1 ? 'it has' : 'they have';
+        const starWord = remaining === 1 ? 'star' : 'stars';
+        lines.push(
+          `${unitName} needs ${remaining} more ${starWord}. ${claimantText} ${verb} only as many empty cells left as ${pronoun} stars to place, so every one of those cells is a star.`
+        );
+        lines.push(
+          `That accounts for exactly the ${remaining} ${starWord} ${unitName} still needs, so ${formatCellList(isolated, size)} must be ${isolated.length === 1 ? 'a star' : 'stars'}.`
+        );
+        break;
+      }
+
       case 'blockLattice': {
         // G26: the empty-block permutation of a 10×10 two-star board
         const blockRow = (step.entities.blockRow ?? 0) as number;
@@ -782,6 +812,85 @@ export function renderExplanation(
         lines.push(
           `Every block row and every block column of a 10×10 two-star board holds exactly one empty 2×2 block. Block column ${blockCol + 1} has no empty block yet and no other block left to spend one on, and block row ${blockRow + 1} is in the same position, so ${formatCellList(forcedEmpty, size)} must be ${forcedEmpty.length !== 1 ? 'crosses' : 'a cross'}.`
         );
+        break;
+      }
+
+      case 'entanglementPattern': {
+        // G29: a mined pattern, translated onto this board, whose cells a
+        // solution count proved. The pattern id stays inside `[...]` because
+        // HintPanel.vue renders it as a link into the pattern viewer.
+        const patternId = (step.entities.patternId ?? '') as string;
+        const family = (step.entities.family ?? 'triple') as 'triple' | 'constrained' | 'pair';
+        const occurrences = (step.entities.occurrences ?? 0) as number;
+        const features = (step.entities.features ?? []) as string[];
+        const stars = (step.entities.stars ?? []) as number[];
+        const starCount = (step.entities.starCount ?? stars.length) as number;
+        const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
+        const moreStars = starCount - stars.length;
+        const starsText =
+          stars.length > 0
+            ? `the stars at ${formatCellList(stars, size)}${moreStars > 0 ? ` and ${moreStars} more` : ''}`
+            : 'the stars already on the board';
+        const cellsText = formatCellList(forcedEmpty, size);
+
+        if (family === 'pair') {
+          lines.push(
+            `Mined pair pattern [${patternId}]: of the boards that keep ${starsText}, all ${occurrences} leave ${cellsText} empty.`
+          );
+        } else {
+          const featuresText =
+            features.length > 0 ? `, provided the board met ${features.join(' and ')}` : '';
+          lines.push(
+            `Mined pattern [${patternId}]: in the ${occurrences} boards it was mined from, ${starsText} always left ${cellsText} empty${featuresText}.`
+          );
+        }
+        lines.push(
+          `That configuration occurs on this board, so ${cellsText} must be ${forcedEmpty.length === 1 ? 'a cross' : 'crosses'}.`
+        );
+        break;
+      }
+
+      case 'entanglement': {
+        // G30: constrained units that share candidate cells, and the unit that
+        // would be left short if the opposite value were assumed.
+        const units = (step.entities.units ?? []) as Array<{
+          kind: string;
+          id: string;
+          areaId?: number;
+        }>;
+        const cells = (step.entities.cells ?? []) as number[];
+        const forced = (step.entities.forced ?? []) as number[];
+        const forcedType = (step.entities.type ?? 'star') as 'star' | 'cross';
+        const reasons = (step.entities.reasons ?? []) as Array<{
+          cell: number;
+          unit: { kind: string; id: string };
+          viable: number;
+          needed: number;
+          type: 'star' | 'cross';
+        }>;
+
+        const unitNames = units.map((unit) => formatGroup(unit.kind, unit.id));
+        const unitPhrase = joinPhrases(unitNames);
+        const unitHead = unitPhrase.charAt(0).toUpperCase() + unitPhrase.slice(1);
+        lines.push(
+          `${unitHead} still need stars and their remaining candidate cells overlap at ${formatCellList(cells, size)}, so they cannot place them independently.`
+        );
+
+        for (const reason of reasons) {
+          const unitName = formatGroup(reason.unit.kind, reason.unit.id);
+          const assumed = reason.type === 'star' ? 'A cross' : 'A star';
+          const starWord = reason.needed === 1 ? 'star' : 'stars';
+          const cellWord = reason.viable === 1 ? 'cell' : 'cells';
+          lines.push(
+            `${assumed} at ${formatCell(reason.cell, size)} would leave ${unitName} only ${reason.viable} ${cellWord} for the ${reason.needed} ${starWord} it still needs.`
+          );
+        }
+
+        const cellsText = formatCellList(forced, size);
+        const verb = forcedType === 'star'
+          ? forced.length === 1 ? 'a star' : 'stars'
+          : forced.length === 1 ? 'a cross' : 'crosses';
+        lines.push(`So ${cellsText} must be ${verb}.`);
         break;
       }
 
@@ -826,6 +935,15 @@ export function renderExplanation(
         lines.push(
           `Assuming ${subject} is ${assumed} is impossible: ${contradiction}. So ${subject} must be ${opposite}.`,
         );
+        break;
+      }
+
+      case 'branchChain': {
+        // G27/G28: the chain prose the case already assembled with
+        // `describeChain`. The step carries it; the formatter lives in
+        // `src/logic/propagation.ts`, not here, so there is one.
+        const text = (step.entities.text ?? '') as string;
+        if (text) lines.push(text);
         break;
       }
 

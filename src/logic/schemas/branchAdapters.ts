@@ -1,23 +1,25 @@
 /**
- * Adapters from the two case-split techniques to the schema branch shape.
+ * Adapters from the two case-split rules to the schema branch shape.
  *
- * `line-case-split` and `forcing-chains` already reason by cases, but they
- * report their result as technique deductions (`src/types/deductions.ts`) and
- * `Hint`s. The schema engine reads cases in `CellId` space (`SchemaBranch` in
- * `./types.ts`). This file is the conversion and nothing else: it does not
+ * The two rule modules that used to live here, `line-case-split` and
+ * `forcing-chains`, reasoned by cases already but reported their result as
+ * technique deductions (`src/types/deductions.ts`) and `Hint`s. They are
+ * `G28_lineCaseSplit` and `G27_forcingChains` now; the schema engine reads cases
+ * in `CellId` space (`SchemaBranch` in `./types.ts`). This file is the
+ * conversion and nothing else: it does not
  * enumerate cases, it does not propagate, and it does not decide soundness. A
  * caller that has already run `propagateFixedPoint` over a hypothesis hands the
  * hypothesis plus the propagation result here.
  *
- * Faithfulness notes, both of which the technique bodies already rely on:
+ * Faithfulness notes, both of which the two rules rely on:
  *
- * - `lineCaseSplit`: the hypothesis is a whole placement of the line's
+ * - `G28_lineCaseSplit`: the hypothesis is a whole placement of the line's
  *   remaining stars, so it is several cell assumptions at once. Negating a
  *   single cell of a dead placement is only sound because the placements are
  *   exhaustive and mutually exclusive (`enumerateLinePlacements`), which is why
  *   `deadHypothesisDeductions` reproduces the technique's own
  *   "cross every candidate that only dead branches use" step.
- * - `forcingChains`: the hypothesis is one cell and one value, exactly the
+ * - `G27_forcingChains`: the hypothesis is one cell and one value, exactly the
  *   shape `deadHypothesisDeductions` negates. A hypothesis cell that is
  *   already filled propagates to `{ ok: true, steps: [] }`, which becomes an
  *   empty surviving branch, matching the technique skipping that cell.

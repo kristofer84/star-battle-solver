@@ -31,10 +31,10 @@ describe('Technique Ordering', () => {
     const index = (id: TechniqueId) => ids.indexOf(id);
     expect(index('cross-empty-patterns')).toBeLessThan(index('finned-counts'));
 
-    // Search-shaped techniques come last, after the cheap pattern rules.
-    for (const id of ['by-a-thread-at-sea', 'entanglement'] as TechniqueId[]) {
-      expect(index(id)).toBeGreaterThan(index('schema-based'));
-    }
+    // The search-shaped rules (by-a-thread-at-sea, at-sea, by-a-thread,
+    // entanglement-patterns, entanglement) are tier-3 schemas now, so the schema
+    // entry is the last row.
+    expect(index('schema-based')).toBe(ids.length - 1);
 
     // Registered-but-disabled rows are named, and liveTechniques excludes them.
     const disabled = techniquesInOrder.filter((t) => t.disabled).map((t) => t.id).sort();
@@ -66,10 +66,11 @@ describe('Technique Ordering', () => {
       expect(rows).toEqual([...rows].sort((a, b) => a - b));
     }
 
-    // The first row is the baseline rule and the last is the uniqueness search:
-    // no hoist, no reordering by expected hint quality.
+    // The first row is the baseline rule and the last is the schema pass, which
+    // runs the tier-3 search rules: no hoist, no reordering by expected hint
+    // quality.
     expect(selection[0]).toBe('trivial-marks');
-    expect(selection[selection.length - 1]).toBe('by-a-thread-at-sea');
+    expect(selection[selection.length - 1]).toBe('schema-based');
   });
 
   it('returns the first hint of any kind, without holding a cross back for a star', async () => {
@@ -106,13 +107,8 @@ describe('Technique Ordering', () => {
       'square-counting',
       'cross-empty-patterns',
       'forced-placement',
-      'line-case-split',
       'finned-counts',
-      'at-sea',
       'schema-based',
-      'entanglement-patterns',
-      'entanglement',
-      'by-a-thread-at-sea',
     ];
 
     for (const id of allTechniqueIds) {
@@ -132,11 +128,13 @@ describe('Technique Ordering', () => {
     // square-counting, simple-shapes and composite-shapes, which are G12, G13
     // and G14, minus adjacent-exclusion and shared-row-column, which are G17 and
     // G18, and minus kissing-ls, the-m, pressured-ts, fish and n-rooks, which
-    // are G22-G26, and minus region-candidates, partial-undercounting and
-    // band-block-deficit, which are G19-G21.
-    expect(techniquesInOrder).toHaveLength(11);
+    // are G22-G26, minus region-candidates, partial-undercounting and
+    // band-block-deficit, which are G19-G21, minus line-case-split and
+    // forcing-chains, which are G28 and G27 branch schemas, and minus
+    // entanglement-patterns and entanglement, which are G29 and G30.
+    expect(techniquesInOrder).toHaveLength(5);
     // finned-counts is the one registered body that still returns null.
-    expect(liveTechniques).toHaveLength(10);
+    expect(liveTechniques).toHaveLength(4);
   });
 
   it('should have unique technique IDs', () => {

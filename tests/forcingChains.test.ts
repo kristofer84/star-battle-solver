@@ -1,12 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
-import { findForcingChainsResult } from '../src/logic/techniques/forcingChains';
-import { analyzeDeductionsWithContext } from '../src/logic/mainSolver';
-import type { CellDeduction } from '../src/types/deductions';
+import { G27Schema } from '../src/logic/schemas/schemas/G27_forcingChains';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
+import { branchExplanation } from '../src/logic/schemas/runtime';
+import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 
 /**
  * Region layout where every row is its own region, so row rules fire first
  * and the propagated chain stays easy to read.
+ *
+ * Ported to `G27_forcingChains`: the technique's cell deductions are the branch
+ * resolver's negations of the dead cases, and the chain sentence is carried by
+ * the case itself (`SchemaBranch.explanation`).
  */
 function rowRegionsState(): PuzzleState {
   const regions: number[][] = [];
@@ -16,15 +22,24 @@ function rowRegionsState(): PuzzleState {
   return createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
 }
 
-function cellDeductions(state: PuzzleState): CellDeduction[] {
-  const result = findForcingChainsResult(state);
-  if (result.type === 'none') return [];
-  const list = result.type === 'deductions' ? result.deductions : result.deductions ?? [];
-  return list.filter((d): d is CellDeduction => d.kind === 'cell');
+const ctxOf = (state: PuzzleState) => ({
+  state: puzzleStateToBoardState(state),
+  puzzleState: state,
+});
+
+/** The dead case's prose, as the runtime would render it for a hint. */
+async function deadCaseProse(state: PuzzleState): Promise<{ prose: string; marks: unknown[] }> {
+  const branches = await G27Schema.branch(ctxOf(state));
+  const marks = deadHypothesisDeductions(branches);
+  const prose = renderExplanation(
+    branchExplanation('G27_forcingChains', branches, marks),
+    ctxOf(state),
+  ).join(' ');
+  return { prose, marks };
 }
 
 describe('forcing chains explanation', () => {
-  it('spells out the forced marks and the rule that breaks', () => {
+  it('spells out the forced marks and the rule that breaks', async () => {
     const state = rowRegionsState();
     // Row 3 (index 2) has three empty cells left for two stars:
     // (2,3), (2,7) and (2,8). (2,7) and (2,8) are adjacent.
@@ -32,62 +47,55 @@ describe('forcing chains explanation', () => {
       state.cells[2][c] = 'cross';
     }
 
-    const ded = cellDeductions(state).find(
-      (d) => d.cell.row === 2 && d.cell.col === 3,
-    );
+    const { prose, marks } = await deadCaseProse(state);
 
-    expect(ded).toBeDefined();
-    expect(ded!.type).toBe('forceStar');
-    expect(ded!.explanation).toBeDefined();
+    // A cross at (2,3) dies, so the cell is a star.
+    expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
 
-    const text = ded!.explanation!;
     // Hypothesis is named with 1-based coordinates.
-    expect(text).toContain('Placing a cross at R3C4');
+    expect(prose).toContain('Placing a cross at R3C4');
     // The forced marks in the chain are named.
-    expect(text).toContain('R3C8 and R3C9 to be stars');
+    expect(prose).toContain('R3C8 and R3C9 to be stars');
     // The reason for those forced marks is given.
-    expect(text).toContain('row 3 has only 2 empty cells for 2 stars');
+    expect(prose).toContain('row 3 has only 2 empty cells for 2 stars');
     // The contradiction that kills the hypothesis is given.
-    expect(text).toContain('the stars at R3C8 and R3C9 are adjacent');
+    expect(prose).toContain('the stars at R3C8 and R3C9 are adjacent');
     // And the conclusion.
-    expect(text).toContain('R3C4 cannot be a cross');
+    expect(prose).toContain('R3C4 cannot be a cross');
   });
 
-  it('names the hypothesis alone when it contradicts immediately', () => {
+  it('names the hypothesis alone when it contradicts immediately', async () => {
     const state = rowRegionsState();
-    // (2,4) is a star, so a star at the empty (2,3) is adjacent to it.
+    // (2,4) is a star, so a star at the empty (2,3) is adjacent to it. (2,2) is
+    // crossed as well, so (2,3) is the first cell whose case dies.
     state.cells[2][4] = 'star';
-    for (const c of [0, 1, 5, 6, 7, 8, 9]) {
+    for (const c of [0, 1, 2, 5, 6, 7, 8, 9]) {
       state.cells[2][c] = 'cross';
     }
 
-    const ded = cellDeductions(state).find(
-      (d) => d.cell.row === 2 && d.cell.col === 3,
-    );
+    const { prose, marks } = await deadCaseProse(state);
 
-    expect(ded).toBeDefined();
-    expect(ded!.type).toBe('forceEmpty');
-    expect(ded!.explanation).toBe(
+    expect(marks).toEqual([{ cell: 23, type: 'forceEmpty' }]);
+    expect(prose.trim()).toBe(
       'Placing a star at R3C4 is impossible: the stars at R3C4 and R3C5 are adjacent.',
     );
   });
 
-  it('returns nothing on a wide open board', () => {
+  it('returns nothing on a wide open board', async () => {
     const state = rowRegionsState();
-    expect(cellDeductions(state)).toHaveLength(0);
+    expect(await G27Schema.branch(ctxOf(state))).toEqual([]);
   });
 
-  it('promotes the chain to the hint explanation for a single cell', () => {
+  it('promotes the chain to the hint explanation for a single cell', async () => {
     const state = rowRegionsState();
     for (const c of [0, 1, 2, 4, 5, 6, 9]) {
       state.cells[2][c] = 'cross';
     }
 
-    const analysis = analyzeDeductionsWithContext(cellDeductions(state), state);
+    const { prose, marks } = await deadCaseProse(state);
 
-    expect(analysis.hint).not.toBeNull();
-    expect(analysis.hint!.technique).toBe('forcing-chains');
-    expect(analysis.hint!.explanation).toContain('Placing a cross at R3C4 forces');
-    expect(analysis.hint!.explanation).not.toContain('technique determines');
+    expect(marks).toHaveLength(1);
+    expect(prose).toContain('Placing a cross at R3C4 forces');
+    expect(prose).not.toContain('technique determines');
   });
 });

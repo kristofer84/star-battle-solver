@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
-import { findEntanglementPatternHint } from '../../src/logic/techniques/entanglementPatterns';
+import { G29Schema } from '../../src/logic/schemas/schemas/G29_entanglementPatterns';
+import { puzzleStateToBoardState } from '../../src/logic/schemas/model/state';
+import type { SchemaApplication } from '../../src/logic/schemas/types';
 import { getRuleViolations, validateState } from '../../src/logic/validation';
 import { expectQuotaRespected } from '../helpers/techniqueAssertions';
 
@@ -16,8 +18,12 @@ import { expectQuotaRespected } from '../helpers/techniqueAssertions';
  * forcing a cross on a cell the completed puzzle shows as a star. The pattern id
  * in play today is [161030], and it still emits a cross on a solution star: (8,3).
  *
- * KNOWN OPEN DEFECT: both tests below currently fail. They are kept red on
- * purpose - see tests/regressions/README-entanglement.md.
+ * Was red, then green: see tests/regressions/README-entanglement.md. The rule is
+ * `G29_entanglementPatterns` since `techniques/entanglementPatterns.ts` was
+ * deleted (specs/schema-engine.md §3, tier 3). The assertions are unchanged; only
+ * the source of the cells moved, from a ready hint to the schema application
+ * that hint was built from. Every cell it reports is still one
+ * `verifyForcedCells` proved, because the schema cannot emit an unproved cell.
  */
 
 const USER_BOARD = `0x 0x 0x 0x 0s 1x 1 1 1 1x
@@ -66,6 +72,28 @@ function parseBoard(board: string): PuzzleState {
   return state;
 }
 
+/**
+ * The schema application as a hint-shaped object, so the quota guard can read it
+ * exactly as it read the old hint. Every application here forces crosses.
+ */
+function applicationAsHint(state: PuzzleState, app: SchemaApplication) {
+  const size = state.def.size;
+  const resultCells = app.deductions
+    .filter((deduction): deduction is { cell: number; type: 'forceStar' | 'forceEmpty' } => !('kind' in deduction))
+    .map((deduction) => ({
+      row: Math.floor(deduction.cell / size),
+      col: deduction.cell % size,
+      type: deduction.type,
+    }));
+  return {
+    technique: 'schema-based',
+    kind: 'place-cross' as const,
+    resultCells: resultCells.map(({ row, col }) => ({ row, col })),
+    cellTypes: resultCells,
+    patternId: app.params.patternId as string,
+  };
+}
+
 function hintValue(
   hint: { kind: string; schemaCellTypes?: Map<string, 'star' | 'cross'> },
   cell: { row: number; col: number },
@@ -75,8 +103,17 @@ function hintValue(
   return hint.kind === 'place-star' ? 'star' : 'cross';
 }
 
+async function applicationFor(state: PuzzleState): Promise<SchemaApplication> {
+  const apps = await G29Schema.apply({
+    state: puzzleStateToBoardState(state),
+    puzzleState: state,
+  });
+  expect(apps).toHaveLength(1);
+  return apps[0];
+}
+
 describe('user board: entanglement-pattern deductions', () => {
-  it('never forces a value that contradicts the completed solution', () => {
+  it('never forces a value that contradicts the completed solution', async () => {
     const state = parseBoard(USER_BOARD);
     const completed = parseBoard(COMPLETED_BOARD);
 
@@ -90,23 +127,34 @@ describe('user board: entanglement-pattern deductions', () => {
       ...violations.adjacentCells,
     ]).toEqual([]);
 
-    const hint = findEntanglementPatternHint(state);
-    expect(hint).not.toBeNull();
-    if (!hint) return;
+    const app = await applicationFor(state);
+    const hint = applicationAsHint(state, app);
+    expect(hint.resultCells.length).toBeGreaterThan(0);
     expectQuotaRespected(state, hint);
 
+    // Every deduction the schema emits is a cross, so the only contradiction it
+    // can make is a cross on a cell the completed solution fills with a star.
+    expect(hint.cellTypes.every((cell) => cell.type === 'forceEmpty')).toBe(true);
     const contradictions = hint.resultCells
-      .filter((cell) => hintValue(hint, cell) !== completed.cells[cell.row][cell.col])
-      .map((cell) => `pattern [${hint.patternId}] forced ${hintValue(hint, cell)} at (${cell.row},${cell.col}), solution has ${completed.cells[cell.row][cell.col]}`);
+      .map((cell) => ({
+        cell,
+        value: hintValue(hint, cell),
+        solution: completed.cells[cell.row][cell.col],
+      }))
+      .filter(({ value, solution }) => value !== solution)
+      .map(
+        ({ cell, value, solution }) =>
+          `pattern [${hint.patternId}] forced ${value} at (${cell.row},${cell.col}), solution has ${solution}`,
+      );
 
     expect(contradictions).toEqual([]);
   });
 
-  it('lists each result cell only once', () => {
+  it('lists each result cell only once', async () => {
     const state = parseBoard(USER_BOARD);
-    const hint = findEntanglementPatternHint(state);
-    expect(hint).not.toBeNull();
-    if (!hint) return;
+    const app = await applicationFor(state);
+    const hint = applicationAsHint(state, app);
+    expect(hint.resultCells.length).toBeGreaterThan(0);
     expectQuotaRespected(state, hint);
 
     const keys = hint.resultCells.map((cell) => `${cell.row},${cell.col}`);

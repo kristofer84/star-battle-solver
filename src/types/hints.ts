@@ -9,19 +9,20 @@ export type TechniqueId =
   | 'square-counting'
   | 'cross-empty-patterns'
   | 'forced-placement'
-  | 'line-case-split'
   // 2. Counting
   | 'finned-counts'
   // 3. Uniqueness
-  | 'at-sea'
-  | 'by-a-thread-at-sea'
+  // `at-sea` is G31_atSea and `by-a-thread-at-sea` is G32_byAThreadAtSea now;
+  // no technique emits either id.
   // 4. Idiosyncrasies
-  | 'entanglement'
-  | 'entanglement-patterns'
+  //    `entanglement` is G30_entanglement and `entanglement-patterns` is
+  //    G29_entanglementPatterns now; no technique emits either id.
   // 5. Schema-based (new)
   | 'schema-based'
   // 6. New techniques
-  | 'forcing-chains';
+  //    `line-case-split` and `forcing-chains` were G28/G27 branch schemas after
+  //    port 27; no technique emits either id.
+  ;
 
 export type HintKind = 'place-star' | 'place-cross';
 
@@ -40,7 +41,6 @@ export interface Hint {
   explanation: string;
   highlights?: HintHighlight;
   details?: string[];
-  patternId?: string; // For entanglement hints: the pattern ID that was matched
   // For schema-based hints: maps cell coordinates to their type when both stars and crosses are present
   schemaCellTypes?: Map<string, 'star' | 'cross'>; // key: "row,col"
 }

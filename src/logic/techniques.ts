@@ -8,14 +8,8 @@ import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from '
 import { findTrivialMarksResult } from './techniques/trivialMarks';
 import { findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
 import { findForcedPlacementResult } from './techniques/forcedPlacement';
-import { findLineCaseSplitResult } from './techniques/lineCaseSplit';
 import { findFinnedCountsResult } from './techniques/finnedCounts';
-import { findAtSeaResult } from './techniques/atSea';
-import { findByAThreadAtSeaResult } from './techniques/byAThreadAtSea';
-import { findEntanglementResult } from './techniques/entanglement';
-import { findEntanglementPatternResult } from './techniques/entanglementPatterns';
 import { findSchemaBasedResult } from './techniques/schemaBased';
-import { findForcingChainsResult } from './techniques/forcingChains';
 import { techniqueNameById } from './techniqueNames';
 
 export interface Technique {
@@ -44,11 +38,11 @@ export interface Technique {
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
  *   3. Counting techniques (finned-counts) in the middle.
  *   4. Shape/pattern idiosyncrasies after counting.
- *   5. Expensive search techniques (entanglement, by-a-thread-at-sea) last.
+ *   5. The schema engine last, which by now carries every search-shaped rule.
  *
- * entanglement was previously at position 9, before the exclusion family. That was wrong:
- * the exclusion-family rules are O(n²) and must-fire first; entanglement is O(n³+) and
- * should only run when simpler deductions are exhausted.
+ * The entanglement rules were previously at position 9, before the exclusion family.
+ * That was wrong: the exclusion-family rules are O(n²) and must-fire first; entanglement
+ * is O(n³+) and should only run when simpler deductions are exhausted.
  */
 export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
@@ -73,19 +67,9 @@ export const techniquesInOrder: Technique[] = [
     name: techniqueNameById['forced-placement'],
     findResult: findForcedPlacementResult,
   },
-  {
-    id: 'line-case-split',
-    name: techniqueNameById['line-case-split'],
-    expensive: true,
-    findResult: findLineCaseSplitResult,
-  },
+  //    line-case-split is G28_lineCaseSplit, a branch schema with a plain-pass
+  //    saturation step; forcing-chains is G27_forcingChains, a branch schema.
   //    region-candidates is G19_regionCandidates; see src/logic/schemas/schemas/.
-  {
-    id: 'forcing-chains',
-    name: techniqueNameById['forcing-chains'],
-    expensive: true,
-    findResult: findForcingChainsResult,
-  },
   // ── Counting (ordered by win rate from benchmark; locked-outside-footprint,
   //    square-counting, undercounting and overcounting are G15/G12/G5/G6
   //    schemas now) ──────────────────────────────────────────────────────────
@@ -98,40 +82,18 @@ export const techniquesInOrder: Technique[] = [
     findResult: findFinnedCountsResult,
   },
   //    composite-shapes is G14_compositeShapes, a tier-3 schema now.
+  //    at-sea is G31_atSea, a tier-3 schema now.
   // ── Shape / pattern idiosyncrasies ──────────────────────────────────────────
-  {
-    id: 'at-sea',
-    name: techniqueNameById['at-sea'],
-    expensive: true,
-    findResult: findAtSeaResult,
-  },
   {
     id: 'schema-based',
     name: techniqueNameById['schema-based'],
     expensive: true,
     findResult: findSchemaBasedResult,
   },
-  {
-    id: 'entanglement-patterns',
-    name: techniqueNameById['entanglement-patterns'],
-    expensive: true,
-    findResult: findEntanglementPatternResult,
-  },
-  // ── Expensive search (moved from position 9 to here) ────────────────────────
-  {
-    id: 'entanglement',
-    name: techniqueNameById['entanglement'],
-    expensive: true,
-    findResult: findEntanglementResult,
-  },
   // ── Uniqueness (most expensive — backtracking solvers) ──────────────────────
-  //    by-a-thread is G16_byAThread, a branch schema now.
-  {
-    id: 'by-a-thread-at-sea',
-    name: techniqueNameById['by-a-thread-at-sea'],
-    expensive: true,
-    findResult: findByAThreadAtSeaResult,
-  },
+  //    by-a-thread is G16_byAThread and by-a-thread-at-sea is
+  //    G32_byAThreadAtSea, branch schemas now. The two entanglement rules are
+  //    G29_entanglementPatterns and G30_entanglement, the last tier-3 schemas.
 ];
 
 /** Single requestAnimationFrame yield — lets the browser paint one frame. */
