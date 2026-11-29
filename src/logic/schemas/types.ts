@@ -85,7 +85,10 @@ export type ExplanationStepKind =
   | 'projectRegionOntoLine'
   | 'runInUnit'
   | 'countIntersectionStars'
-  | 'saturateBand';
+  | 'saturateBand'
+  | 'pressuredStar'
+  | 'twoOfThreeInUnit'
+  | 'oneOfTwoInUnit';
 
 /**
  * Explanation step

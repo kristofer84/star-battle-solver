@@ -117,6 +117,12 @@ function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
         highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
       }
     }
+    // G9 names the unit cells it reasons about; highlight those too.
+    if (Array.isArray(step.entities.unitCells)) {
+      for (const cellId of step.entities.unitCells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
+      }
+    }
     if (step.entities.regions) {
       const regionIds = (step.entities.regions as any[])
         .map((r: any) => r.regionId)
@@ -179,6 +185,12 @@ export function buildSchemaNarrative(
     // G4 names the contiguous run it reasons about; highlight those cells too.
     if (Array.isArray(step.entities.runCells)) {
       for (const cellId of step.entities.runCells as number[]) {
+        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
+      }
+    }
+    // G9 names the unit cells it reasons about; highlight those too.
+    if (Array.isArray(step.entities.unitCells)) {
+      for (const cellId of step.entities.unitCells as number[]) {
         highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
       }
     }

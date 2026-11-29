@@ -32,6 +32,8 @@ export * from './schemas/G3_lockedLine';
 export * from './schemas/G4_adjacentUnits';
 export * from './schemas/G5_undercount';
 export * from './schemas/G6_overcount';
+export * from './schemas/G8_pressuredExclusion';
+export * from './schemas/G9_crossPressure';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -61,6 +63,8 @@ import { G3Schema } from './schemas/G3_lockedLine';
 import { G4Schema } from './schemas/G4_adjacentUnits';
 import { G5Schema } from './schemas/G5_undercount';
 import { G6Schema } from './schemas/G6_overcount';
+import { G8Schema } from './schemas/G8_pressuredExclusion';
+import { G9Schema } from './schemas/G9_crossPressure';
 
 
 let initialized = false;
@@ -123,4 +127,8 @@ export function initSchemas() {
     console.log('[DEBUG] G5Schema registered', performance.now() - start)
     registerSchema(G6Schema);
     console.log('[DEBUG] G6Schema registered', performance.now() - start)
+    registerSchema(G8Schema);
+    console.log('[DEBUG] G8Schema registered', performance.now() - start)
+    registerSchema(G9Schema);
+    console.log('[DEBUG] G9Schema registered', performance.now() - start)
 }

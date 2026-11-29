@@ -419,6 +419,66 @@ export function renderExplanation(
         break;
       }
 
+      case 'pressuredStar': {
+        // G8: a hypothetical star that would leave a unit short of cells
+        const cellId = step.entities.cell as number;
+        const unit = step.entities.unit as { kind: string; id: string };
+        const needed = (step.entities.neededStars ?? 0) as number;
+        const candidateCells = (step.entities.candidateCells ?? []) as number[];
+        const blockedCount = ((step.entities.blockedCells ?? []) as number[]).length;
+        const cellName = formatCell(cellId, size);
+        const unitName = groupLabel(unit.kind, unit.id);
+
+        if (blockedCount > 0) {
+          lines.push(
+            `A star at ${cellName} would rule out the ${blockedCount} cell${blockedCount !== 1 ? 's' : ''} touching it.`
+          );
+        }
+        lines.push(
+          `${unitName} would then have ${candidateCells.length} cell${candidateCells.length !== 1 ? 's' : ''} left for the ${needed} star${needed !== 1 ? 's' : ''} it still needs, so ${cellName} must be a cross.`
+        );
+        break;
+      }
+
+      case 'twoOfThreeInUnit': {
+        // G9: a unit that needs two stars in exactly three cells
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const cells = (step.entities.unitCells ?? []) as number[];
+        const stars = (step.entities.forcedStars ?? []) as number[];
+        const crosses = (step.entities.forcedEmpty ?? []) as number[];
+        const pair = (step.entities.pair ?? []) as number[];
+
+        if (step.entities.case === 'ends') {
+          lines.push(
+            `${unitName} needs 2 stars and its 3 empty cells are consecutive, ${formatCellList(cells, size)}. Two stars cannot touch, so only the two ends are far enough apart: ${formatCellList(stars, size)} must be stars.`
+          );
+        } else {
+          lines.push(
+            `${unitName} needs 2 stars and has 3 empty cells, ${formatCellList(cells, size)}. ${formatCellList(pair, size)} touch each other, so at most one of them can be a star and ${formatCellList(stars, size)} must be the other.`
+          );
+        }
+        if (crosses.length > 0) {
+          lines.push(
+            `That also rules out the cells next to the star${stars.length !== 1 ? 's' : ''}: ${formatCellList(crosses, size)} must be crosses.`
+          );
+        }
+        break;
+      }
+
+      case 'oneOfTwoInUnit': {
+        // G9: a unit that needs one star in exactly two touching cells
+        const unit = step.entities.unit as { kind: string; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const cells = (step.entities.unitCells ?? []) as number[];
+        const crosses = (step.entities.forcedEmpty ?? []) as number[];
+        const direction = unit.kind === 'row' ? 'above and below' : 'to the left and right of';
+        lines.push(
+          `${unitName} needs 1 more star and its only 2 empty cells are next to each other, ${formatCellList(cells, size)}. Whichever of them holds it, every cell ${direction} the pair touches one of them, so ${formatCellList(crosses, size)} must be ${crosses.length === 1 ? 'a cross' : 'crosses'}.`
+        );
+        break;
+      }
+
       case 'eliminateOtherRegionCells': {
         if (step.entities.note) {
           const note: string = step.entities.note;
