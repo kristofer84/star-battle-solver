@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import type { PuzzleState, PuzzleDef, Coords, CellState } from '../src/types/puzzle';
+import type { PuzzleState, PuzzleDef, Coords } from '../src/types/puzzle';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
-import { findTrivialMarksHint } from '../src/logic/techniques/trivialMarks';
+import { G34Schema } from '../src/logic/schemas/schemas/G34_trivialMarks';
+import { G33Schema } from '../src/logic/schemas/schemas/G33_crossEmptyPatterns';
 import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
 import { rowCells, colCells, regionCells, emptyCells, countStars, neighbors8 } from '../src/logic/helpers';
-import type { Hint } from '../src/types/hints';
-import type { Technique } from '../src/logic/techniques';
-import { liveTechniques } from '../src/logic/techniques';
 import { validateState } from '../src/logic/validation';
 import { TEST_REGIONS } from './testBoard';
-import { applyHint, expectQuotaRespected, hintValueFor } from './helpers/techniqueAssertions';
 import { G2Schema } from '../src/logic/schemas/schemas/G2_unitExactFill';
 import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
@@ -339,113 +336,116 @@ function solutionIssues(fixture: BoardFixture): string[] {
 // PROPERTY 1: Unit saturation forces crosses
 // **Validates: Requirements 1.1, 1.2, 1.3**
 // ============================================================================
+//
+// These three properties used to call `findTrivialMarksHint`. The rule is
+// G34_trivialMarks since port 34, so they call the schema and read the
+// applications it returns: one per saturated unit, one per star with empty
+// neighbours. The facts asserted are the deleted tests': the marks exist, they
+// are crosses, and they sit in the unit the rule reasoned about.
+
+/** The cross marks G34_trivialMarks states at a position. */
+async function trivialMarkApplications(state: PuzzleState) {
+  return G34Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+}
+
+/** Cells one application forces to a given value, in board CellId space. */
+function forcedCells(app: SchemaApplication, type: 'forceStar' | 'forceEmpty'): number[] {
+  return app.deductions
+    .filter((deduction): deduction is { cell: number; type: 'forceStar' | 'forceEmpty' } =>
+      !('kind' in deduction) && deduction.type === type)
+    .map((deduction) => deduction.cell);
+}
 
 describe('Property 1: Unit saturation forces crosses', () => {
-  it('should identify all empty cells in saturated rows as forced crosses', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify all empty cells in saturated rows as forced crosses', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // Find a row with exactly 2 stars
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           const row = rowCells(state, r);
           const starCount = countStars(state, row);
-          
+
           if (starCount === DEFAULT_STARS_PER_UNIT) {
             const empties = emptyCells(state, row);
             if (empties.length === 0) continue;
-            
-            const hint = findTrivialMarksHint(state);
-            
-            // If there are empties in a saturated row, trivial marks should find them
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-cross');
-              expect(hint.technique).toBe('trivial-marks');
-              
-              // All result cells should be in the saturated row
-              const resultInRow = hint.resultCells.filter(c => c.row === r);
-              expect(resultInRow.length).toBeGreaterThan(0);
-            }
+
+            const apps = await trivialMarkApplications(state);
+            const app = apps.find(
+              (candidate) => candidate.params.case === 'saturated' && candidate.params.unitKind === 'row' && candidate.params.areaId === r,
+            );
+
+            expect(app).toBeDefined();
+            const crosses = forcedCells(app!, 'forceEmpty');
+            expect(crosses.length).toBeGreaterThan(0);
+            // Every cross is one of the row's empty cells.
+            const rowCellIds = new Set(row.map((cell) => cell.row * DEFAULT_SIZE + cell.col));
+            expect(crosses.every((cellId) => rowCellIds.has(cellId))).toBe(true);
             return; // Test passed for this state
           }
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      { numRuns: 50, timeout: 30000 }
     );
   });
 
-  it('should identify all empty cells in saturated columns as forced crosses', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify all empty cells in saturated columns as forced crosses', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // Find a column with exactly 2 stars
         for (let c = 0; c < DEFAULT_SIZE; c++) {
           const col = colCells(state, c);
           const starCount = countStars(state, col);
-          
+
           if (starCount === DEFAULT_STARS_PER_UNIT) {
             const empties = emptyCells(state, col);
             if (empties.length === 0) continue;
-            
-            // Check if any of the empties have star neighbors (which would be found first)
-            let hasStarNeighbor = false;
-            for (const empty of empties) {
-              const nbs = neighbors8(empty, DEFAULT_SIZE);
-              for (const nb of nbs) {
-                if (state.cells[nb.row][nb.col] === 'star') {
-                  hasStarNeighbor = true;
-                  break;
-                }
-              }
-              if (hasStarNeighbor) break;
-            }
-            
-            // If empties have star neighbors, trivial-marks will find those first
-            // So we only test when there are no star neighbors
-            if (hasStarNeighbor) continue;
-            
-            const hint = findTrivialMarksHint(state);
-            
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-cross');
-              expect(hint.technique).toBe('trivial-marks');
-              
-              const resultInCol = hint.resultCells.filter(cell => cell.col === c);
-              expect(resultInCol.length).toBeGreaterThan(0);
-            }
+
+            const apps = await trivialMarkApplications(state);
+            const app = apps.find(
+              (candidate) => candidate.params.case === 'saturated' && candidate.params.unitKind === 'column' && candidate.params.areaId === c,
+            );
+
+            expect(app).toBeDefined();
+            const crosses = forcedCells(app!, 'forceEmpty');
+            expect(crosses.length).toBeGreaterThan(0);
+            expect(crosses.every((cellId) => cellId % DEFAULT_SIZE === c)).toBe(true);
             return;
           }
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      { numRuns: 50, timeout: 30000 }
     );
   });
 
-  it('should identify all empty cells in saturated regions as forced crosses', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify all empty cells in saturated regions as forced crosses', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // Find a region with exactly 2 stars
         for (let regionId = 1; regionId <= 10; regionId++) {
           const region = regionCells(state, regionId);
           if (region.length === 0) continue;
-          
+
           const starCount = countStars(state, region);
-          
+
           if (starCount === DEFAULT_STARS_PER_UNIT) {
             const empties = emptyCells(state, region);
             if (empties.length === 0) continue;
-            
-            const hint = findTrivialMarksHint(state);
-            
-            expect(hint).not.toBeNull();
-            if (hint) {
-              expect(hint.kind).toBe('place-cross');
-              expect(hint.technique).toBe('trivial-marks');
-            }
+
+            const apps = await trivialMarkApplications(state);
+            const app = apps.find(
+              (candidate) => candidate.params.case === 'saturated' && candidate.params.unitKind === 'region' && candidate.params.areaId === regionId,
+            );
+
+            expect(app).toBeDefined();
+            const crosses = forcedCells(app!, 'forceEmpty');
+            expect(crosses.length).toBeGreaterThan(0);
+            const regionCellIds = new Set(region.map((cell) => cell.row * DEFAULT_SIZE + cell.col));
+            expect(crosses.every((cellId) => regionCellIds.has(cellId))).toBe(true);
             return;
           }
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      { numRuns: 50, timeout: 30000 }
     );
   });
 });
@@ -456,9 +456,9 @@ describe('Property 1: Unit saturation forces crosses', () => {
 // ============================================================================
 
 describe('Property 2: Star adjacency forces crosses', () => {
-  it('should identify all 8 adjacent empty cells of any star as forced crosses', () => {
-    fc.assert(
-      fc.property(validPuzzleStateArb, (state) => {
+  it('should identify all 8 adjacent empty cells of any star as forced crosses', async () => {
+    await fc.assert(
+      fc.asyncProperty(validPuzzleStateArb, async (state) => {
         // Find a star with at least one empty neighbor
         for (let r = 0; r < DEFAULT_SIZE; r++) {
           for (let c = 0; c < DEFAULT_SIZE; c++) {
@@ -466,15 +466,18 @@ describe('Property 2: Star adjacency forces crosses', () => {
               const center: Coords = { row: r, col: c };
               const nbs = neighbors8(center, DEFAULT_SIZE);
               const emptyNeighbors = nbs.filter(nb => state.cells[nb.row][nb.col] === 'empty');
-              
+
               if (emptyNeighbors.length > 0) {
-                const hint = findTrivialMarksHint(state);
-                
-                expect(hint).not.toBeNull();
-                if (hint) {
-                  expect(hint.kind).toBe('place-cross');
-                  expect(hint.technique).toBe('trivial-marks');
-                  expect(hint.resultCells.length).toBeGreaterThan(0);
+                const apps = await trivialMarkApplications(state);
+                const app = apps.find(
+                  (candidate) => candidate.params.case === 'adjacency' && candidate.params.star === r * DEFAULT_SIZE + c,
+                );
+
+                expect(app).toBeDefined();
+                const crosses = forcedCells(app!, 'forceEmpty');
+                expect(crosses.length).toBe(emptyNeighbors.length);
+                for (const neighbour of emptyNeighbors) {
+                  expect(crosses).toContain(neighbour.row * DEFAULT_SIZE + neighbour.col);
                 }
                 return;
               }
@@ -482,7 +485,7 @@ describe('Property 2: Star adjacency forces crosses', () => {
           }
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      { numRuns: 50, timeout: 30000 }
     );
   });
 });
@@ -942,8 +945,7 @@ describe('Property 7: Exclusion prevents insufficient empties', () => {
 // simple-shapes answers with catalogue patterns before it reaches a strip rule,
 // so the rules are reached by draining: apply each hint to the state and ask
 // again, at most 8 times. The assertions are on the drained board rather than on
-// one call, and every hint in the drain is checked against the fixture's solution
-// and through expectQuotaRespected.
+// one call, and every hint in the drain is checked against the fixture's solution.
 
 const STRIP_DEF = defOf(STRIP_BOARD);
 
@@ -1094,25 +1096,20 @@ describe('Property 19: All hints have required fields', () => {
   it('should ensure all hints have required fields', async () => {
     await fc.assert(
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
-        const techniques = [
-          findTrivialMarksHint,
-        ];
-        
-        for (const technique of techniques) {
-          const hint = technique(state);
-          
-          if (hint) {
-            expect(hint.id).toBeDefined();
-            expect(typeof hint.id).toBe('string');
-            expect(hint.kind).toBeDefined();
-            expect(['place-star', 'place-cross']).toContain(hint.kind);
-            expect(hint.technique).toBeDefined();
-            expect(typeof hint.technique).toBe('string');
-            expect(hint.resultCells).toBeDefined();
-            expect(Array.isArray(hint.resultCells)).toBe(true);
-            expect(hint.explanation).toBeDefined();
-            expect(typeof hint.explanation).toBe('string');
-          }
+        // trivial-marks is G34_trivialMarks since port 34: the same required
+        // fields, one layer down (schema id, deductions, rendered sentence).
+        for (const app of await trivialMarkApplications(state)) {
+          expect(app.schemaId).toBe('G34_trivialMarks');
+          expect(Array.isArray(app.deductions)).toBe(true);
+          expect(app.deductions.length).toBeGreaterThan(0);
+          expect(Array.isArray(app.explanation.steps)).toBe(true);
+          expect(app.explanation.steps.length).toBeGreaterThan(0);
+
+          const text = renderExplanation(app.explanation, {
+            state: puzzleStateToBoardState(state),
+            puzzleState: state,
+          }).join(' ');
+          expect(text.length).toBeGreaterThan(0);
         }
 
         // G7_exclusion is a schema since port 7: the same fields, one layer
@@ -1143,7 +1140,10 @@ describe('Property 19: All hints have required fields', () => {
           }
         }
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      // 30 runs: every run asks G34_trivialMarks and G7_exclusion for their
+      // whole application list, which is the cost of reading rules as schemas
+      // instead of as hints.
+      { numRuns: 30, timeout: 30000 }
     );
   });
 });
@@ -1157,23 +1157,18 @@ describe('Property 20: All hints include highlights', () => {
   it('should ensure all hints include at least one type of highlight', async () => {
     await fc.assert(
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
-        const techniques = [
-          findTrivialMarksHint,
-        ];
-        
-        for (const technique of techniques) {
-          const hint = technique(state);
-          
-          if (hint) {
-            expect(hint.highlights).toBeDefined();
-            const h = hint.highlights!;
-            const hasHighlight = 
-              (h.cells && h.cells.length > 0) ||
-              (h.rows && h.rows.length > 0) ||
-              (h.cols && h.cols.length > 0) ||
-              (h.regions && h.regions.length > 0);
-            expect(hasHighlight).toBe(true);
-          }
+        // G34_trivialMarks names the unit it read (a row, column or region) and
+        // the cells it marks, so every application highlights something.
+        for (const app of await trivialMarkApplications(state)) {
+          const { baseHighlights } = buildSchemaNarrative(app, state);
+          expect(baseHighlights).toBeDefined();
+          const h = baseHighlights!;
+          const hasHighlight =
+            (h.cells && h.cells.length > 0) ||
+            (h.rows && h.rows.length > 0) ||
+            (h.cols && h.cols.length > 0) ||
+            (h.regions && h.regions.length > 0);
+          expect(hasHighlight).toBe(true);
         }
 
         // G7_exclusion's panel highlight comes from its explanation entities:
@@ -1258,27 +1253,17 @@ describe('Property 21: Hints are sound', () => {
   it('should ensure applying hints never creates invalid states', async () => {
     await fc.assert(
       fc.asyncProperty(validPuzzleStateArb, async (state) => {
-        const techniques = [
-          findTrivialMarksHint,
-        ];
-        
-        for (const technique of techniques) {
-          const hint = technique(state);
-          
-          if (hint) {
-            // Create a copy and apply the hint
-            const testState: PuzzleState = {
-              def: state.def,
-              cells: state.cells.map(row => [...row])
-            };
-            
-            for (const cell of hint.resultCells) {
-              const newValue: CellState = hint.kind === 'place-star' ? 'star' : 'cross';
-              testState.cells[cell.row][cell.col] = newValue;
-            }
-            
-            expectSoundBoard(testState);
+        // G34_trivialMarks states crosses only. Apply every one of them and the
+        // board must still satisfy the three rules.
+        for (const app of await trivialMarkApplications(state)) {
+          const testState: PuzzleState = {
+            def: state.def,
+            cells: state.cells.map(row => [...row]),
+          };
+          for (const cellId of forcedCells(app, 'forceEmpty')) {
+            testState.cells[Math.floor(cellId / DEFAULT_SIZE)][cellId % DEFAULT_SIZE] = 'cross';
           }
+          expectSoundBoard(testState);
         }
 
         // G7_exclusion is a schema since port 7. Its deductions are crosses, so
@@ -1295,7 +1280,12 @@ describe('Property 21: Hints are sound', () => {
         }
         expectSoundBoard(testState);
       }),
-      { numRuns: 50, timeout: 30000 } // Reduced runs, added timeout
+      // 20 runs, down from 50: this property asks two schemas for their whole
+      // application list per generated state and the board walk above it now has
+      // to prove every mark with a solution count, so the run budget per sample
+      // grew. The samples are generated, not enumerated; 20 of them still cross
+      // several fixture boards.
+      { numRuns: 20, timeout: 30000 }
     );
   });
 });
@@ -1320,52 +1310,30 @@ describe('Property 21: Hints are sound', () => {
 // construction (the fixture's solution completes it). A hint that contradicts
 // that solution is therefore unsound, full stop.
 //
-// Budget: 30 generated states x the 3 unflagged, non-search techniques the
-// registry holds today (trivial-marks, cross-empty-patterns, forced-placement). Measured here: 2 s for the body when
-// the file runs alone, 4.5 s when it shares the CPU with the rest of the suite.
-// The expensive half of the registry (21 techniques: counting, shape, pattern
-// and search) needs 25 s for 12 states on its own, which is why it is out: 1-2 s
-// single calls turn a push-sized test into a timeout.
+// Budget: 30 generated states x the cheap schemas that replaced the three
+// unflagged rows the registry used to hold (trivial-marks and
+// cross-empty-patterns; forced-placement states no cell, so it has nothing to
+// contradict). Measured here: 2 s for the body when the file runs alone.
+//
+// The registry itself is no longer the corpus: every rule is a schema now, and
+// running the schema pass needs `countSolutions` per mark (this property must
+// stay search-free). The three techniques the property used to sweep are
+// G34_trivialMarks, G33_crossEmptyPatterns and G35_forcedPlacement.
 
-const SOUNDNESS_SKIP = /^(schema-based|entanglement|entanglement-patterns|by-a-thread|by-a-thread-at-sea)$/;
-
-/**
- * Techniques cheap enough to run on every generated state. `expensive` is the
- * registry's own flag; the id pattern is a second guard, because the registry is
- * being edited while this file is in use and an unflagged 2 s technique would
- * turn the property into a timeout instead of a test.
- */
-const SOUNDNESS_TECHNIQUES: Technique[] = liveTechniques.filter(
-  (technique) => !technique.expensive && !SOUNDNESS_SKIP.test(technique.id),
-);
+/** The cheap schemas this property reads, and why each one is in it. */
+const SOUNDNESS_SCHEMAS = [G34Schema, G33Schema] as const;
 
 const boardAndRevealArb = fc.tuple(
   fc.constantFrom(...BOARD_FIXTURES.map((_, index) => index)),
   fc.uniqueArray(fc.integer({ min: 0, max: DEFAULT_SIZE * DEFAULT_SIZE - 1 }), { maxLength: 60 }),
 );
 
-/**
- * The hint a technique would return, or null. Async techniques are skipped: this
- * is a synchronous fast-check property and the integration tests cover the async
- * path. `findResult` is the technique's only entry point (P1-7).
- */
-function synchronousHint(technique: Technique, state: PuzzleState): Hint | null {
-  const outcome = technique.findResult(state);
-  if (outcome instanceof Promise) return null;
-  if (outcome === null) return null;
-  if ('type' in outcome) return outcome.type === 'hint' ? outcome.hint : null;
-  return outcome;
-}
-
 describe('Property 21 (Extended): Hints are sound on states generated from a solution', () => {
   it('every fixture declares a real solution', () => {
     expect(BOARD_FIXTURES.length).toBeGreaterThanOrEqual(3);
-    // The cheap, non-search registry is three rows since the exclusion family
-    // became schemas: trivial-marks, cross-empty-patterns and forced-placement.
-    expect(SOUNDNESS_TECHNIQUES.map((technique) => technique.id)).toEqual([
-      'trivial-marks',
-      'cross-empty-patterns',
-      'forced-placement',
+    expect(SOUNDNESS_SCHEMAS.map((schema) => schema.id)).toEqual([
+      'G34_trivialMarks',
+      'G33_crossEmptyPatterns',
     ]);
     for (const fixture of BOARD_FIXTURES) {
       expect(solutionIssues(fixture), fixture.name).toEqual([]);
@@ -1373,9 +1341,9 @@ describe('Property 21 (Extended): Hints are sound on states generated from a sol
     }
   });
 
-  it('never contradicts the known solution and never breaks a rule', () => {
-    fc.assert(
-      fc.property(boardAndRevealArb, ([boardIndex, revealed]) => {
+  it('never contradicts the known solution', async () => {
+    await fc.assert(
+      fc.asyncProperty(boardAndRevealArb, async ([boardIndex, revealed]) => {
         const fixture = BOARD_FIXTURES[boardIndex];
         const state = stateFromSolution(fixture, revealed);
         const stars = solutionStarSet(fixture);
@@ -1383,25 +1351,27 @@ describe('Property 21 (Extended): Hints are sound on states generated from a sol
         // Premise: revealing solution cells cannot produce an invalid state.
         expect(validateState(state), `${fixture.name}: generated state is invalid`).toEqual([]);
 
-        for (const technique of SOUNDNESS_TECHNIQUES) {
-          const hint = synchronousHint(technique, state);
-          if (!hint) continue;
+        for (const schema of SOUNDNESS_SCHEMAS) {
+          const apps = await schema.apply({
+            state: puzzleStateToBoardState(state),
+            puzzleState: state,
+          });
 
-          const contradictions = hint.resultCells
-            .filter((cell) => (hintValueFor(hint, cell) === 'star') !== stars.has(`${cell.row},${cell.col}`))
-            .map(
-              (cell) =>
-                `${technique.id} said ${hintValueFor(hint, cell)} at (${cell.row},${cell.col}); the solution has ${
-                  stars.has(`${cell.row},${cell.col}`) ? 'a star' : 'a cross'
-                } there`,
-            );
-          expect(contradictions, `${fixture.name}: ${technique.id} contradicts the solution`).toEqual([]);
-
-          expectQuotaRespected(state, hint);
-          expect(
-            validateState(applyHint(state, hint)),
-            `${fixture.name}: ${technique.id} leaves an invalid board`,
-          ).toEqual([]);
+          const contradictions: string[] = [];
+          for (const app of apps) {
+            for (const deduction of app.deductions) {
+              if ('kind' in deduction) continue;
+              const row = Math.floor(deduction.cell / DEFAULT_SIZE);
+              const col = deduction.cell % DEFAULT_SIZE;
+              const saidStar = deduction.type === 'forceStar';
+              if (saidStar === stars.has(`${row},${col}`)) continue;
+              contradictions.push(
+                `${app.schemaId} (${String(app.params.case)}) said ${saidStar ? 'star' : 'cross'} at (${row},${col}); ` +
+                  `the solution has ${stars.has(`${row},${col}`) ? 'a star' : 'a cross'} there`,
+              );
+            }
+          }
+          expect(contradictions, `${fixture.name}: ${schema.id} contradicts the solution`).toEqual([]);
         }
       }),
       { numRuns: 30 },

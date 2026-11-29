@@ -432,7 +432,17 @@ export async function findBestSchemaApplication(
             return true;
           }),
         }))
-        .filter(app => app.deductions.length > 0);
+        .filter(app => app.deductions.length > 0)
+        // This pass exists to produce one verified cell mark, and the verifier
+        // can only prove a cell. An application that states bounds over cells
+        // and no cell mark (G3_lockedLine's area relation, G4_adjacentUnits'
+        // exclusive set, G35_forcedPlacement's projections) cannot become a
+        // hint here, so it must not stop the pass: before this guard such a
+        // schema shadowed every later schema *and* the tier-3 branch pass,
+        // which is where its facts get used (G28_lineCaseSplit reads G35's
+        // projections directly). Those applications still reach the collection
+        // pass, `getAllSchemaApplications`, unfiltered.
+        .filter(app => app.deductions.some(ded => !('kind' in ded)));
 
       if (applications.length > 0) {
         const app = applications[0];

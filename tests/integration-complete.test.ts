@@ -58,15 +58,9 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
 
-    // Star placements take priority over crosses. trivial-marks finds crosses
-    // (row/adjacency saturation) but forced-placement finds a star (forced by
-    // region constraints), so forced-placement is returned instead.
-    const cheapTechniques: TechniqueId[] = [
-      'trivial-marks',
-      'cross-empty-patterns',
-      'forced-placement',
-    ];
-    expect(cheapTechniques).toContain(hint?.technique);
+    // Every rule is a schema since port 35 (trivial-marks G34, cross-empty
+    // patterns G33, forced placement G35), so the schema pass answers.
+    expect(hint?.technique).toBe('schema-based');
   });
 
   it('respects technique priority ordering', async () => {
@@ -97,14 +91,13 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
       if (!applied) break;
     }
     
-    // Verify that earlier techniques appear before later ones
+    // Verify that earlier techniques appear before later ones. The basics and
+    // the counting rules are schemas now (trivial-marks G34, square-counting
+    // G12, composite-shapes G14), so the only live row is the schema pass.
     const basicTechniques: TechniqueId[] = [
-      'trivial-marks',
+      'schema-based',
     ];
-    
-    // The counting rules that used to sit here are schemas now (square-counting
-    // is G12, composite-shapes G14), so finned-counts is the last registry row
-    // of that family.
+
     const countingTechniques: TechniqueId[] = [
       'finned-counts',
     ];
@@ -236,9 +229,9 @@ describe('Integration Tests: Guide Example Sequences', () => {
       if (!applied) break;
     }
     
-    // Should use basic techniques
+    // Should use basic techniques (the schema pass carries them since port 35)
     const basicTechniques: TechniqueId[] = [
-      'trivial-marks',
+      'schema-based',
     ];
     
     const usedBasicTechniques = techniquesUsed.filter(t => basicTechniques.includes(t));
@@ -281,9 +274,7 @@ describe('Integration Tests: Guide Example Sequences', () => {
     if (techniquesUsed.length > 0) {
       const firstTechnique = techniquesUsed[0];
       const basicTechniques: TechniqueId[] = [
-        'trivial-marks',
-        'cross-empty-patterns',
-        'forced-placement',
+        'schema-based',
       ];
       expect(basicTechniques).toContain(firstTechnique);
     }

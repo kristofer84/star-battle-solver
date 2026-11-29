@@ -19,17 +19,16 @@ describe('Technique Ordering', () => {
     // No duplicates, and nothing silently missing from the name table.
     expect(new Set(ids).size).toBe(ids.length);
 
-    // Basics first: the cheapest always-applicable rules lead. `simple-shapes`
-    // is G13_simpleShapes since port 13 of specs/schema-engine.md.
-    expect(ids[0]).toBe('trivial-marks');
-    // The whole exclusion family is schemas now (exclusion G7, pressured
-    // exclusion G8, adjacent exclusion G17, shared row/column G18, band block
-    // deficit G21), so the basics are followed by the pattern rows.
-    expect(ids[1]).toBe('cross-empty-patterns');
+    // The basics and the whole exclusion family are schemas now (trivial-marks
+    // G34, cross-empty-patterns G33, forced-placement G35, exclusion G7,
+    // pressured exclusion G8, adjacent exclusion G17, shared row/column G18,
+    // band block deficit G21), so the counting row is the first registry row and
+    // the schema pass is the last.
+    expect(ids[0]).toBe('finned-counts');
+    expect(ids[1]).toBe('schema-based');
 
-    // Cheap rules come before the counting rules.
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('cross-empty-patterns')).toBeLessThan(index('finned-counts'));
+    expect(index('finned-counts')).toBeLessThan(index('schema-based'));
 
     // The search-shaped rules (by-a-thread-at-sea, at-sea, by-a-thread,
     // entanglement-patterns, entanglement) are tier-3 schemas now, so the schema
@@ -66,18 +65,18 @@ describe('Technique Ordering', () => {
       expect(rows).toEqual([...rows].sort((a, b) => a - b));
     }
 
-    // The first row is the baseline rule and the last is the schema pass, which
-    // runs the tier-3 search rules: no hoist, no reordering by expected hint
-    // quality.
-    expect(selection[0]).toBe('trivial-marks');
-    expect(selection[selection.length - 1]).toBe('schema-based');
+    // The schema pass is the only live row since port 35, so it is both the
+    // first and the last of the selection order: no hoist, no reordering by
+    // expected hint quality.
+    expect(selection).toEqual(['schema-based']);
   });
 
   it('returns the first hint of any kind, without holding a cross back for a star', async () => {
-    // Regression for review P1-5. On this state the first registry row
-    // (trivial-marks) yields five crosses while a later row yields a star at
-    // R10C10. The old star hoist returned the star, a kind preference the
-    // documented ordering does not have.
+    // Regression for review P1-5. This state used to show the first registry row
+    // (trivial-marks, now G34_trivialMarks) yielding five crosses while a later
+    // row yielded a star. The old star hoist returned the star, a kind
+    // preference the documented ordering does not have; after port 35 the schema
+    // pass is the only row, so the hint is a verified trivial-marks cross.
     const def = createEmptyPuzzleDef();
     def.regions = TEST_REGIONS;
     const state = createEmptyPuzzleState(def);
@@ -91,11 +90,12 @@ describe('Technique Ordering', () => {
 
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    expect(hint?.technique).toBe('trivial-marks');
+    expect(hint?.technique).toBe('schema-based');
     expect(hint?.kind).toBe('place-cross');
-    expect(
-      hint!.resultCells.map((c) => `${c.row},${c.col}`).sort(),
-    ).toEqual(['1,3', '1,4', '2,5', '3,3', '3,5']);
+    // G34_trivialMarks states one application per star, nearest first: the star
+    // at (2,4) contributes the crosses around it, and the verifier proves one of
+    // them per hint — (1,3), the first cell of that application.
+    expect(hint!.resultCells.map((c) => `${c.row},${c.col}`)).toEqual(['1,3']);
   });
 
   it('should have all technique IDs mapped to names', () => {
@@ -103,10 +103,7 @@ describe('Technique Ordering', () => {
     // compares against it) but is no longer a registry row: G12_squareCounting
     // is the rule now.
     const allTechniqueIds: TechniqueId[] = [
-      'trivial-marks',
       'square-counting',
-      'cross-empty-patterns',
-      'forced-placement',
       'finned-counts',
       'schema-based',
     ];
@@ -132,9 +129,9 @@ describe('Technique Ordering', () => {
     // band-block-deficit, which are G19-G21, minus line-case-split and
     // forcing-chains, which are G28 and G27 branch schemas, and minus
     // entanglement-patterns and entanglement, which are G29 and G30.
-    expect(techniquesInOrder).toHaveLength(5);
+    expect(techniquesInOrder).toHaveLength(2);
     // finned-counts is the one registered body that still returns null.
-    expect(liveTechniques).toHaveLength(4);
+    expect(liveTechniques).toHaveLength(1);
   });
 
   it('should have unique technique IDs', () => {
@@ -166,12 +163,9 @@ describe('Technique Ordering', () => {
     // Selection is monotone: the first row that yields a hint of any kind wins,
     // and that row is in the cheap tier. A star from a later row does not
     // outrank an earlier cross (see the hoist regression below).
-    const cheapTechniques: TechniqueId[] = [
-      'trivial-marks',
-      'cross-empty-patterns',
-      'forced-placement',
-    ];
-    expect(cheapTechniques).toContain(hint?.technique);
+    // The cheap tier is empty; the schema pass runs in the expensive tier and
+    // answers with a verified mark.
+    expect(hint?.technique).toBe('schema-based');
   });
 
   it('should verify technique ordering with specific example', async () => {
@@ -179,13 +173,13 @@ describe('Technique Ordering', () => {
     def.regions = TEST_REGIONS;
     const state = createEmptyPuzzleState(def);
 
-    // One star placed — row not yet saturated, so trivial-marks only marks
-    // adjacency crosses. forced-placement won't fire (no unit is that tight).
+    // One star placed — row not yet saturated, so G34_trivialMarks only states
+    // adjacency crosses, and the schema pass returns one of them.
     state.cells[5][5] = 'star';
 
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    expect(hint?.technique).toBe('trivial-marks');
+    expect(hint?.technique).toBe('schema-based');
     expect(hint?.kind).toBe('place-cross');
   });
 

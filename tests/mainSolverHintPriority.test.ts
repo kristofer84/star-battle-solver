@@ -7,8 +7,11 @@ import type { Deduction } from '../src/types/deductions';
 
 const originalTechniques = [...techniquesInOrder];
 
+// The fake row keeps an id that is still in `TechniqueId` (`square-counting`
+// survives for HintPanel.vue's block formatter) so it cannot be confused with a
+// real registry row.
 const testTechnique: Technique = {
-  id: 'trivial-marks',
+  id: 'square-counting',
   name: 'Test Technique',
   findResult: () => {
     const deductions: Deduction[] = [
@@ -16,7 +19,7 @@ const testTechnique: Technique = {
         kind: 'cell',
         cell: { row: 0, col: 1 },
         type: 'forceEmpty',
-        technique: 'trivial-marks',
+        technique: 'square-counting',
       },
     ];
 
@@ -25,7 +28,7 @@ const testTechnique: Technique = {
       hint: {
         id: 'test-hint',
         kind: 'place-star',
-        technique: 'trivial-marks',
+        technique: 'square-counting',
         resultCells: [{ row: 0, col: 0 }],
         explanation: 'Direct hint should be returned',
       },

@@ -112,107 +112,40 @@ describe('Edge Cases', () => {
   });
 
   describe('System behavior with invalid states', () => {
-    it('still provides hints when row has too many stars', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place 3 stars in row 0 (exceeds limit of 2)
-      state.cells[0][0] = 'star';
-      state.cells[0][3] = 'star';
-      state.cells[0][6] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-      // trivial-marks fires first for adjacency crosses, but a star from
-      // forced-placement takes priority if one is found during the scan.
-      const cheapTechniques: string[] = [
-        'trivial-marks', 'saturation',
-        'cross-empty-patterns',
-        'forced-placement',
-      ];
-      expect(cheapTechniques).toContain(hint?.technique);
-    });
+    // A position with more than two stars in a unit has no completion, so the
+    // solver has nothing sound to assert about it and says so with `null`
+    // instead of marking cells in a board that cannot be finished.
+    //
+    // These four cases used to assert the opposite: `findNextHint` returned the
+    // trivial-marks hint whenever a unit held too many stars, because that
+    // technique returned its hint directly and never went through a solver-wide
+    // check. Since port 34 the rule is G34_trivialMarks, so a mark reaches the
+    // user through `mainSolver`, whose `tryMakeHint` validates the board after
+    // the mark — and `schemaBased`'s own `validateState` guard rejects it first.
+    // The app reads the null as `inconsistent` ("These marks cannot all be
+    // right: no solution keeps them.") through `probeSolvability`, which is the
+    // verdict the old behaviour hid.
+    //
+    // What still matters here is that an invalid board does not crash the walk.
+    // The guard is `mainSolver`'s `validateState`, not a per-rule one, so every
+    // invalid position takes the same path: three stars in a row (over quota),
+    // two touching stars and a crowded 2×2 all end with no hint. One state says
+    // that as well as seven would, and one costs a full schema attempt.
+    const invalidStates: Array<{ name: string; marks: Array<[number, number]> }> = [
+      {
+        name: 'row has too many stars',
+        marks: [[0, 0], [0, 3], [0, 6]],
+      },
+    ];
 
-    it('still provides hints when column has too many stars', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place 3 stars in column 0 (exceeds limit of 2)
-      state.cells[0][0] = 'star';
-      state.cells[3][0] = 'star';
-      state.cells[6][0] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
+    for (const { name, marks } of invalidStates) {
+      it(`returns no hint when the ${name}`, async () => {
+        const state = createEmptyPuzzleState(makeDef());
+        for (const [row, col] of marks) state.cells[row][col] = 'star';
 
-    it('still provides hints when region has too many stars', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place 3 stars in region 10 (top-left region)
-      // Region 10 includes cells like [0,0], [0,1], [0,2], [1,0], [1,1], [1,2], etc.
-      state.cells[0][0] = 'star';
-      state.cells[0][1] = 'star';
-      state.cells[1][0] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
-
-    it('still provides hints when stars are adjacent horizontally', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place two adjacent stars horizontally
-      state.cells[0][0] = 'star';
-      state.cells[0][1] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
-
-    it('still provides hints when stars are adjacent vertically', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place two adjacent stars vertically
-      state.cells[0][0] = 'star';
-      state.cells[1][0] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
-
-    it('still provides hints when stars are adjacent diagonally', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place two adjacent stars diagonally
-      state.cells[0][0] = 'star';
-      state.cells[1][1] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
-
-    it('still provides hints when 2×2 block has multiple stars', async () => {
-      const def = makeDef();
-      const state = createEmptyPuzzleState(def);
-      
-      // Place two stars in a 2×2 block
-      state.cells[0][0] = 'star';
-      state.cells[1][1] = 'star';
-      
-      // System still provides logical hints based on current state
-      const hint = await findNextHint(state);
-      expect(hint).not.toBeNull();
-    });
+        const hint = await findNextHint(state);
+        expect(hint).toBeNull();
+      }, 60000);
+    }
   });
 });

@@ -3,6 +3,7 @@ import { findNextHint, techniquesInOrder } from '../src/logic/techniques';
 import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { G9Schema } from '../src/logic/schemas/schemas/G9_crossPressure';
 import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
+import { G33Schema } from '../src/logic/schemas/schemas/G33_crossEmptyPatterns';
 import { G18Schema } from '../src/logic/schemas/schemas/G18_sharedRowColumn';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
@@ -14,23 +15,18 @@ describe('Integration Tests: Basics Category', () => {
     const state = makeState();
 
     // Create a scenario where row 0 has 2 stars (saturated).
-    // trivial-marks would mark row 0 crosses, but if forced-placement finds a
-    // star elsewhere it takes priority (star hints precede cross hints).
+    // trivial-marks is G34_trivialMarks now, so the mark arrives through the
+    // schema pass; the row is still the first unit it scans.
     state.cells[0][0] = 'star';
     state.cells[0][5] = 'star';
 
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    // The hint must be from a cheap (non-expensive) technique.
-    const cheapTechniques: string[] = [
-      'trivial-marks', 'saturation',
-      'cross-empty-patterns',
-      'forced-placement',
-    ];
-    expect(cheapTechniques).toContain(hint?.technique);
+    expect(hint?.technique).toBe('schema-based');
+    expect(hint?.kind).toBe('place-cross');
   });
 
-  it('identifies trivial-marks for star adjacency', async () => {
+  it('identifies trivial-marks for star adjacency (G34_trivialMarks)', async () => {
     const state = makeState();
     
     // Place a single star
@@ -39,7 +35,7 @@ describe('Integration Tests: Basics Category', () => {
     // The next hint should mark adjacent cells as crosses
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    expect(hint?.technique).toBe('trivial-marks');
+    expect(hint?.technique).toBe('schema-based');
     expect(hint?.kind).toBe('place-cross');
     
     // Should mark cells adjacent to (5,5)
@@ -71,35 +67,28 @@ describe('Integration Tests: Basics Category', () => {
     expect(app!.params.forcedEmpty).toEqual([44, 45, 64, 65]);
   });
 
-  it('identifies cross-empty-patterns technique', async () => {
-    // Cross-empty-patterns is available in the system
-    const hasCrossEmptyPatterns = techniquesInOrder.some(t => t.id === 'cross-empty-patterns');
-    expect(hasCrossEmptyPatterns).toBe(true);
-    
-    // Verify it can be called
+  it('identifies cross-empty-patterns through G33_crossEmptyPatterns', async () => {
+    // The rule is G33_crossEmptyPatterns since port 33, so its registry row is
+    // gone and the check moves to the schema registry and to the rule itself:
+    // five crosses and five adjacent empties in row 5 pin its stars to F7 and F9,
+    // and the cells above and below those two are crosses.
+    initSchemas();
+    expect(getSchema('G33_crossEmptyPatterns')).toBeDefined();
+
     const state = makeState();
-    
-    // Create a scenario where cross-empty-patterns might apply:
-    // Row with 5 crosses and 5 adjacent empty cells
-    const row = 5;
-    // Place 5 crosses in row 5
-    for (let col = 0; col < 5; col++) {
-      state.cells[row][col] = 'cross';
-    }
-    // Cells (5, 5) through (5, 9) remain empty and are adjacent
-    
+    for (let col = 0; col < 5; col++) state.cells[5][col] = 'cross';
+
+    const apps = await G33Schema.apply({ state: puzzleStateToBoardState(state), puzzleState: state });
+    const app = apps.find((entry) => entry.params.case === 'fiveAdjacent' && entry.params.areaId === 5);
+    expect(app).toBeDefined();
+    expect(app!.params.focusCells).toEqual([56, 58]);
+    expect(app!.deductions.map((deduction) => ('kind' in deduction ? -1 : deduction.cell))).toEqual([47, 67, 49, 69]);
+
+    // The hint the app turns into is a cross, and the verifier proves it.
     const hint = await findNextHint(state);
-    
-    // Cross-empty-patterns should potentially apply
-    // (though other techniques might apply first)
-    expect(hasCrossEmptyPatterns).toBe(true);
-    
-    // If the hint is from cross-empty-patterns, verify it's correct
-    if (hint && hint.technique === 'cross-empty-patterns') {
-      expect(hint.kind).toBe('place-cross');
-      expect(hint.resultCells?.length).toBeGreaterThan(0);
-      expect(hint.explanation.toLowerCase()).toContain('crosses');
-    }
+    expect(hint).not.toBeNull();
+    expect(hint?.technique).toBe('schema-based');
+    expect(hint?.kind).toBe('place-cross');
   });
 
   it('reaches shared-row-column through G18_sharedRowColumn', async () => {

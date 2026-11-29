@@ -12,12 +12,12 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 5 | `techniquesInOrder` |
-| Live rows | 4 | `liveTechniques` = `cheapTier` + `expensiveTier` |
+| Registry rows | 2 | `techniquesInOrder` |
+| Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
-| Technique modules | 12 | `src/logic/techniques/` (plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 52 | `src/logic/schemas/index.ts` |
-| Techniques ported into the schema engine | 32 rows, 33 rules | `G1`-`G32` below |
+| Technique modules | 4 | `src/logic/techniques/` (`finned-counts`, `schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Registered schemas | 55 | `src/logic/schemas/index.ts` |
+| Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
 
 ### Ported into the schema engine
 

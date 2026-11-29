@@ -192,19 +192,20 @@ describe('hint explanations name the cells they are about', () => {
     }, 120000);
   }
 
-  it('holds for every technique run individually on the corpus', async () => {
+  it('holds for every live technique asked once, off the walk', async () => {
+    // Since port 35 the schema pass is the only live row, and it is flagged
+    // `expensive` because it runs a solution counter per mark. Skipping it
+    // would leave this sweep empty, so it runs — on the mid-solve board only,
+    // where the corpus's distinctive hints come from. The three walks above
+    // already ask it at every position of the other two boards.
+    const state = CORPUS.find((entry) => entry.name === 'mid-solve board')!.state;
     let checked = 0;
-    for (const { name, state } of CORPUS) {
-      for (const technique of liveTechniques) {
-        // `expensive` techniques run a solution counter per hypothesis; the
-        // walk above already covers the ones that reach a user first.
-        if (technique.expensive) continue;
-        const result = await technique.findResult(state);
-        const hint = result.type === 'hint' ? result.hint : null;
-        if (!hint) continue;
-        checked += 1;
-        assertExplanationReadable(hint, `${name} / ${technique.id}`);
-      }
+    for (const technique of liveTechniques) {
+      const result = await technique.findResult(state);
+      const hint = result.type === 'hint' ? result.hint : null;
+      if (!hint) continue;
+      checked += 1;
+      assertExplanationReadable(hint, `mid-solve board / ${technique.id}`);
     }
     expect(checked, 'no technique produced a hint on the corpus').toBeGreaterThan(0);
   }, 120000);

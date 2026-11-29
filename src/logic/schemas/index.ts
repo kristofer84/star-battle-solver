@@ -58,6 +58,9 @@ export * from './schemas/G20_partialUndercount';
 export * from './schemas/G21_bandBlockDeficit';
 export * from './schemas/G31_atSea';
 export * from './schemas/G32_byAThreadAtSea';
+export * from './schemas/G33_crossEmptyPatterns';
+export * from './schemas/G34_trivialMarks';
+export * from './schemas/G35_forcedPlacement';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -113,6 +116,9 @@ import { G20Schema } from './schemas/G20_partialUndercount';
 import { G21Schema } from './schemas/G21_bandBlockDeficit';
 import { G31Schema } from './schemas/G31_atSea';
 import { G32Schema } from './schemas/G32_byAThreadAtSea';
+import { G33Schema } from './schemas/G33_crossEmptyPatterns';
+import { G34Schema } from './schemas/G34_trivialMarks';
+import { G35Schema } from './schemas/G35_forcedPlacement';
 import { prewarmShapeCatalog } from '../techniques/shapePatternCatalog';
 
 
@@ -176,6 +182,9 @@ export function initSchemas() {
     G21Schema,
     G31Schema,
     G32Schema,
+    G33Schema,
+    G34Schema,
+    G35Schema,
   ]) {
     registerSchema(schema);
   }

@@ -35,11 +35,13 @@
  * it is kept as a plain-pass application instead, with the technique's prose
  * (the "Two disjoint subsets" paragraph and its per-subset bullets) verbatim.
  *
- * The same boundary shows up on the input side: the projections it combines come
- * from `techniques/forcedPlacement.ts`, which is tier 2 of the migration and has
- * no schema yet. This schema calls its `findResult` for those facts, exactly as
- * the deleted technique did. When forced-placement's schema lands, that call
- * becomes a read of the deduction pool and nothing else here changes.
+ * The same boundary shows up on the input side: the projections it combines are
+ * `G35_forcedPlacement`'s area facts (tier 2). Until port 35 this schema called
+ * the deleted `techniques/forcedPlacement.ts`; it now calls that schema's
+ * `findForcedPlacementAreaFacts`, so nothing else here changed. When the
+ * deduction pool lands (tier 4 of the migration) the call becomes a read of the
+ * pool; today both schemas are asked in the same hint attempt, and this is the
+ * only consumer that turns the bounds into a mark.
  *
  * Guards carried over unchanged: at least 40 cells decided before any split is
  * tried, at most 30 propagations per call, at most 2 remaining stars, at most 4
@@ -61,7 +63,6 @@ import type {
   SchemaContext,
 } from '../types';
 import type { Coords, PuzzleState } from '../../../types/puzzle';
-import type { AreaDeduction as CanonicalAreaDeduction } from '../../../types/deductions';
 import type { Propagation } from '../../propagation';
 import { describeChain, propagateFixedPoint } from '../../propagation';
 import type { CellId } from '../model/types';
@@ -80,7 +81,7 @@ import {
 } from '../../helpers';
 import { lineCaseSplitBranchesToSchemaBranches } from '../branchAdapters';
 import { commonDeductions } from '../branchResolver';
-import { findForcedPlacementResult } from '../../techniques/forcedPlacement';
+import { findForcedPlacementAreaFacts } from './G35_forcedPlacement';
 
 /** Propagation rounds per case; the deleted technique's bound. */
 const MAX_PROPAGATION_ITERATIONS = 8;
@@ -419,24 +420,17 @@ function lineAreaFacts(state: PuzzleState, splits: LineSplit[]): AreaFact[] {
 }
 
 /**
- * `forced-placement`'s region projections, converted to the area fact shape.
- * See the header: that rule is tier 2 and still a technique, so its facts are
- * read from its result. The explanation strings travel with them, because the
- * saturation paragraph names where each contributing bound came from.
+ * `G35_forcedPlacement`'s area facts, in this schema's area fact shape. The
+ * explanation strings travel with them, because the saturation paragraph names
+ * where each contributing bound came from.
  */
 function forcedPlacementFacts(state: PuzzleState): AreaFact[] {
-  const result = findForcedPlacementResult(state);
-  const deductions =
-    result.type === 'none'
-      ? []
-      : (result.deductions ?? []).filter((deduction): deduction is CanonicalAreaDeduction => deduction.kind === 'area');
-
-  return deductions.map((deduction) => ({
-    areaType: deduction.areaType,
-    areaId: deduction.areaId,
-    candidates: deduction.candidateCells.map((cell) => coordToCellId(cell, state.def.size)),
-    minStars: deduction.starsRequired ?? deduction.minStars ?? 0,
-    explanation: deduction.explanation ?? deduction.technique,
+  return findForcedPlacementAreaFacts(state).map((fact) => ({
+    areaType: fact.areaType,
+    areaId: fact.areaId,
+    candidates: fact.candidates,
+    minStars: fact.minStars,
+    explanation: fact.explanation,
   }));
 }
 

@@ -2,13 +2,13 @@ import type { Coords } from './puzzle';
 
 export type TechniqueId =
   // 1. The basics
-  | 'trivial-marks'
+  // `trivial-marks` is G34_trivialMarks, `cross-empty-patterns` is
+  // G33_crossEmptyPatterns and `forced-placement` is G35_forcedPlacement since
+  // port 34/33/35; no technique emits any of those ids.
   // `square-counting` is G12_squareCounting now; no technique emits this id.
   // It stays in the union only because HintPanel.vue's formatBlock still
   // compares a block deduction's technique against it. Delete both together.
   | 'square-counting'
-  | 'cross-empty-patterns'
-  | 'forced-placement'
   // 2. Counting
   | 'finned-counts'
   // 3. Uniqueness

@@ -107,7 +107,10 @@ export type ExplanationStepKind =
   | 'blockLattice'
   | 'seaIsolation'
   | 'entanglementPattern'
-  | 'entanglement';
+  | 'entanglement'
+  | 'crossEmptyPattern'
+  | 'starAdjacency'
+  | 'regionProjection';
 
 
 /**

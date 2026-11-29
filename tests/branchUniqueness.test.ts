@@ -7,6 +7,8 @@ import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { G16Schema } from '../src/logic/schemas/schemas/G16_byAThread';
+import { G27Schema } from '../src/logic/schemas/schemas/G27_forcingChains';
+import { G28Schema } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
 import {
   buildSchemaNarrative,
   findBranchSchemaApplication,
@@ -113,6 +115,17 @@ function completionsWith(state: PuzzleState, row: number, col: number, value: 's
 
 const judgeOptions = { budgetMs: 400, perCheckTimeoutMs: 120 };
 
+/**
+ * Hand the branch pass exactly one split to judge. G28/G27 are the earlier branch
+ * schemas (they are the ports of the rules that ran before by-a-thread), so a
+ * test about G16's counting path has to keep them from answering the split first.
+ */
+function onlyG16Split(split: SchemaBranch[]): void {
+  vi.spyOn(G27Schema, 'branch').mockResolvedValue([]);
+  vi.spyOn(G28Schema, 'branch').mockResolvedValue([]);
+  vi.spyOn(G16Schema, 'branch').mockResolvedValue(split);
+}
+
 describe('completion verdicts for one cell split', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -207,7 +220,7 @@ describe('completion verdicts for one cell split', () => {
     // G16 picks the first cell whose split dies in propagation, which on this
     // board is another cell; the split under test is handed to the pass directly
     // so the counting path is the one that runs.
-    vi.spyOn(G16Schema, 'branch').mockResolvedValue(splitOf(state, 0, 2));
+    onlyG16Split(splitOf(state, 0, 2));
 
     const app = await findBranchSchemaApplication(state);
 
@@ -248,7 +261,7 @@ describe('completion verdicts for one cell split', () => {
   it('records the unique-case verdict without emitting a mark', async () => {
     initSchemas();
     const state = UNIQUE_CASE_STATE();
-    vi.spyOn(G16Schema, 'branch').mockResolvedValue(splitOf(state, 2, 1));
+    onlyG16Split(splitOf(state, 2, 1));
 
     const app = await findBranchSchemaApplication(state);
 

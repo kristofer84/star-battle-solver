@@ -1034,6 +1034,87 @@ export function renderExplanation(
         break;
       }
 
+      case 'regionProjection': {
+        // G35: a region's placements, projected onto one line (or onto the
+        // region's own candidate set)
+        const region = step.entities.region as { regionId: number };
+        const regionName = formatGroup('region', `region_${region.regionId}`);
+        const candidates = (step.entities.candidates ?? []) as number[];
+        const minStars = (step.entities.minStars ?? 0) as number;
+        if (step.entities.mode === 'region') {
+          lines.push(
+            `Region ${idToLetter(region.regionId)} needs ${minStars} star${minStars !== 1 ? 's' : ''} but has only ${candidates.length} candidate cell${candidates.length !== 1 ? 's' : ''} left after filtering out placements that break a quota: ${formatCellList(candidates, size)}.`
+          );
+          break;
+        }
+        const unit = step.entities.unit as { kind: 'row' | 'column'; id: string };
+        const unitName = formatGroup(unit.kind, unit.id);
+        lines.push(
+          `Every quota-respecting placement of ${regionName}'s stars puts at least ${minStars} of them in ${unitName}, among ${formatCellList(candidates, size)}.`
+        );
+        break;
+      }
+
+      case 'crossEmptyPattern': {
+        // G33: the empty cells of a line are pinned to positions by the crosses
+        // already in it, so what sits beside those positions is decided.
+        const unit = step.entities.unit as { kind: 'row' | 'column'; id: string };
+        const unitName = groupLabel(unit.kind, unit.id);
+        const pattern: string = step.entities.pattern ?? '';
+        const empties = (step.entities.emptyCells ?? []) as number[];
+        const focus = (step.entities.focusCells ?? []) as number[];
+        const verdict = (step.entities.verdictCells ?? []) as number[];
+        const direction = unit.kind === 'row' ? 'vertically' : 'horizontally';
+        const emptiesText = formatCellList(empties, size);
+        const verdictText = `${formatCellList(verdict, size)} must be ${verdict.length === 1 ? 'a cross' : 'crosses'}`;
+
+        if (pattern === 'fiveAdjacent') {
+          lines.push(
+            `${unitName} has 5 crosses and 5 adjacent empty cells (${emptiesText}), so its 2 stars sit at the 2nd and 4th of them (${formatCellList(focus, size)}) and the cells ${direction} adjacent to those two are crosses: ${verdictText}.`
+          );
+          break;
+        }
+        if (pattern === 'fiveSplit') {
+          lines.push(
+            `${unitName} has 5 crosses and 5 empty cells split 2+3 (${emptiesText}), so its 2 stars include the middle of the group of 3, ${formatCellList(focus, size)}, and the cells ${direction} adjacent to it are crosses: ${verdictText}.`
+          );
+          break;
+        }
+        if (pattern === 'fourPairs') {
+          lines.push(
+            `${unitName} has 6 crosses and 4 empty cells split 2+2 (${emptiesText}), so each pair holds one star and the cells ${direction} adjacent to either pair are crosses: ${verdictText}.`
+          );
+          break;
+        }
+        if (pattern === 'oneThenTwoStar') {
+          lines.push(
+            `${unitName} has 7 crosses and 3 empty cells split 1+2 (${emptiesText}), so its 2 stars include the lone empty cell and ${formatCellList(focus, size)} must be a star.`
+          );
+          break;
+        }
+        if (pattern === 'oneThenTwoCross') {
+          lines.push(
+            `${unitName} has 7 crosses and 3 empty cells split 1+2 (${emptiesText}), so one star is the lone empty cell and the other is in the pair (${formatCellList(focus, size)}), and the cells ${direction} adjacent to the pair are crosses: ${verdictText}.`
+          );
+          break;
+        }
+        // 'threeWithStar': one star already in the line, three contiguous empties.
+        lines.push(
+          `${unitName} has 1 star, 6 crosses and 3 contiguous empty cells (${emptiesText}); its last star must be at ${formatCellList(focus, size)}, so the cells ${direction} adjacent to it are crosses: ${verdictText}.`
+        );
+        break;
+      }
+
+      case 'starAdjacency': {
+        // G34: two stars may not touch, so a star's empty neighbours are crosses
+        const stars = (step.entities.stars ?? []) as number[];
+        const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
+        lines.push(
+          `Stars cannot touch, not even diagonally, so every empty cell next to ${formatCellList(stars, size)} must be a cross: ${formatCellList(forcedEmpty, size)}.`
+        );
+        break;
+      }
+
       default:
         lines.push(`[${step.kind}]`);
     }

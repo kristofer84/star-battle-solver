@@ -5,9 +5,6 @@ import { addLogEntry, store, updateDeductionStats } from '../store/puzzleStore';
 import { analyzeDeductionsWithContext } from './mainSolver';
 import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
-import { findTrivialMarksResult } from './techniques/trivialMarks';
-import { findCrossEmptyPatternsResult } from './techniques/crossEmptyPatterns';
-import { findForcedPlacementResult } from './techniques/forcedPlacement';
 import { findFinnedCountsResult } from './techniques/finnedCounts';
 import { findSchemaBasedResult } from './techniques/schemaBased';
 import { techniqueNameById } from './techniqueNames';
@@ -43,30 +40,22 @@ export interface Technique {
  * The entanglement rules were previously at position 9, before the exclusion family.
  * That was wrong: the exclusion-family rules are O(n²) and must-fire first; entanglement
  * is O(n³+) and should only run when simpler deductions are exhausted.
+ *
+ * After port 35 the basics, the exclusion family and the projection row are all
+ * schemas, so the registry holds two rows: the disabled `finned-counts` body and
+ * the schema pass, which is every rule.
  */
 export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
-  //    simple-shapes is G13_simpleShapes; see src/logic/schemas/schemas/.
-  {
-    id: 'trivial-marks',
-    name: techniqueNameById['trivial-marks'],
-    findResult: findTrivialMarksResult,
-  },
+  //    trivial-marks is G34_trivialMarks, cross-empty-patterns is
+  //    G33_crossEmptyPatterns and forced-placement is G35_forcedPlacement (a
+  //    projection schema that emits area deductions only); simple-shapes is
+  //    G13_simpleShapes. All of them live in src/logic/schemas/schemas/.
   // ── Exclusion family ────────────────────────────────────────────────────────
   //    exclusion itself is G7_exclusion; see src/logic/schemas/schemas/.
   //    adjacent-exclusion is G17_adjacentExclusion; see src/logic/schemas/schemas/.
   //    band-block-deficit is G21_bandBlockDeficit; see src/logic/schemas/schemas/.
   //    shared-row-column is G18_sharedRowColumn; see src/logic/schemas/schemas/.
-  {
-    id: 'cross-empty-patterns',
-    name: techniqueNameById['cross-empty-patterns'],
-    findResult: findCrossEmptyPatternsResult,
-  },
-  {
-    id: 'forced-placement',
-    name: techniqueNameById['forced-placement'],
-    findResult: findForcedPlacementResult,
-  },
   //    line-case-split is G28_lineCaseSplit, a branch schema with a plain-pass
   //    saturation step; forcing-chains is G27_forcingChains, a branch schema.
   //    region-candidates is G19_regionCandidates; see src/logic/schemas/schemas/.
