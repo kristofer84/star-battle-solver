@@ -7,6 +7,7 @@ import type { Solvability } from '../logic/solvability';
 import { solvabilityMessage } from '../logic/solvability';
 import { techniqueNameById } from '../logic/techniques';
 import { idToLetter, cellLabel } from '../logic/helpers';
+import { hintTierLabel, isCaseAnalysisHint } from './techniqueGuide';
 
 const props = defineProps<{
   hint: Hint | null;
@@ -30,6 +31,18 @@ function onPatternIdClick(patternId: string) {
 function techniqueName(technique: TechniqueId): string {
   return techniqueNameById[technique] ?? technique;
 }
+
+/**
+ * Where this hint sits in the guide (review P2-7). The tier comes from the
+ * schema that produced the hint, so it cannot drift from the registry; the
+ * deduction-path hints name no single schema and keep the technique label.
+ */
+const headerLabel = computed(() =>
+  props.hint ? hintTierLabel(props.hint) ?? techniqueName(props.hint.technique) : '',
+);
+
+/** True when the move was found by trying a case and ruling it out (P2-8). */
+const fromCaseAnalysis = computed(() => isCaseAnalysisHint(props.hint));
 
 /** 2x2 blocks are indexed by block (bRow, bCol); square-counting reuses the
  * field for cell coordinates. Render whichever the technique means. */
@@ -175,8 +188,6 @@ function parseTextWithPatternIds(text: string): Array<{ text: string; isPatternI
   return parts;
 }
 
-const hintDetails = computed(() => props.hint?.details ?? []);
-
 const deductionDisplayLimit = 12;
 // A deduction whose text is already the hint explanation is not repeated below.
 const allDeductionSummaries = computed(() => {
@@ -204,12 +215,16 @@ const hiddenDeductionCount = computed(() =>
           Hint
         </div>
         <div v-if="hint" class="subtle-text">
-          {{ techniqueName(hint.technique) }}
+          {{ headerLabel }}
         </div>
       </div>
       <div class="pill">
         Logical
       </div>
+    </div>
+
+    <div v-if="fromCaseAnalysis" class="hint-case-analysis">
+      This move comes from trying a case and ruling it out, not from counting.
     </div>
 
     <div v-if="solvabilityNotice" class="hint-solvability"
@@ -296,12 +311,6 @@ const hiddenDeductionCount = computed(() =>
         <p class="hint-proof__body">{{ proofText }}</p>
       </details>
 
-      <div v-if="hintDetails.length" class="hint-details">
-        <div class="hint-details__title">Main solver context</div>
-        <ul class="hint-details__list">
-          <li v-for="(detail, idx) in hintDetails" :key="`detail-${idx}`">{{ detail }}</li>
-        </ul>
-      </div>
       <div v-if="deductionSummaries.length" class="hint-details">
         <div class="hint-details__title">Supporting deductions</div>
         <ul class="hint-details__list">
@@ -356,6 +365,16 @@ const hiddenDeductionCount = computed(() =>
   padding-left: 1.4rem;
   font-size: 0.88rem;
   line-height: 1.5;
+}
+
+/* How this hint was found, when it was found by cases (review P2-8). */
+.hint-case-analysis {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #cbd5e1;
+  border-left: 2px solid rgba(167, 139, 250, 0.7);
+  padding-left: 0.5rem;
 }
 
 /* Board-level verdict: about the marks, not about the hint above it. */

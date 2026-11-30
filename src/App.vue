@@ -45,10 +45,16 @@ import {
 } from './store/puzzleStore';
 import { startConsoleCapture, stopConsoleCapture } from './utils/consoleInterceptor';
 import { isDebugEnabled, clearDebugStoredPreference } from './utils/debugFlag';
+import {
+  isCaseAnalysisHint,
+  readAllowCaseAnalysis,
+  schemasByTier,
+  writeAllowCaseAnalysis,
+} from './components/techniqueGuide';
 import type { Coords, CellState } from './types/puzzle';
-import type { TechniqueId } from './types/hints';
+import type { Hint, TechniqueId } from './types/hints';
 import { validateState, validateRegions, getRuleViolations, isPuzzleComplete } from './logic/validation';
-import { findNextHint, techniquesInOrder, techniqueNameById } from './logic/techniques';
+import { findNextHint, techniquesInOrder, techniqueNameById, liveTechniques } from './logic/techniques';
 import {
   probeSolvability,
   clearSolvabilityCache,
@@ -117,7 +123,49 @@ const regionThemeOptions: Array<{ value: RegionTheme; label: string }> = [
   { value: 'cool', label: 'Cool' },
 ];
 
-const enabledTechniqueCount = computed(() => techniquesInOrder.length - store.disabledTechniques.length);
+/**
+ * The registry is one row wide since the last non-schema body was deleted:
+ * `schema-based`, which is every rule. The counter counts what can actually be
+ * switched off, so it reads "1 of 1" rather than claiming a technique list.
+ */
+const enabledTechniqueCount = computed(
+  () => liveTechniques.filter((tech) => !store.disabledTechniques.includes(tech.id)).length,
+);
+
+/** Guide tiers of every registered rule, for the technique manager (P2-7). */
+const tierGroups = computed(() => schemasByTier());
+
+/**
+ * "Allow case analysis" (P2-8). Default on, stored in localStorage because the
+ * store is not where a UI preference belongs and this toggle changes only what
+ * the panel shows. When it is off a branch-schema hint is treated as no hint at
+ * all, which is what the branch pass contributes: it is the last pass, it runs
+ * only after every counting rule has found nothing, and no other rule can
+ * produce its move.
+ */
+const CASE_ANALYSIS_OFF_MESSAGE =
+  'This position needs case analysis, which is turned off. Turn on "Allow case analysis" under Techniques to see the move.';
+
+function uiStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const allowCaseAnalysis = ref(readAllowCaseAnalysis(uiStorage()));
+
+function onToggleCaseAnalysis(event: Event) {
+  const allowed = (event.target as HTMLInputElement).checked;
+  allowCaseAnalysis.value = allowed;
+  writeAllowCaseAnalysis(uiStorage(), allowed);
+}
+
+/** True when this hint may not be shown because it comes from a case split. */
+function caseAnalysisWithheld(hint: Hint | null): boolean {
+  return !!hint && !allowCaseAnalysis.value && isCaseAnalysisHint(hint);
+}
 
 watch(selectedPuzzle, () => {
   loadPredefinedPuzzle();
@@ -277,6 +325,11 @@ async function requestHint() {
 
   // Now call findNextHint (it will manage isThinking from here)
   const hint = await findNextHint(store.puzzle);
+  if (caseAnalysisWithheld(hint)) {
+    store.currentHint = null;
+    store.issues = [CASE_ANALYSIS_OFF_MESSAGE];
+    return;
+  }
   store.currentHint = hint;
   if (!hint) {
     store.issues = signal.aborted
@@ -351,6 +404,14 @@ async function trySolve() {
 
     // Find next hint
     const hint = await findNextHint(store.puzzle);
+
+    // A withheld case-split hint ends the run the same way an exhausted solver
+    // does, and is reported as such: the board is not stuck, the setting is.
+    if (caseAnalysisWithheld(hint)) {
+      store.currentHint = null;
+      store.issues = [CASE_ANALYSIS_OFF_MESSAGE];
+      return;
+    }
 
     if (!hint) {
       const endTime = performance.now();
@@ -1041,12 +1102,12 @@ watch(
               @click="showTechniqueManager = !showTechniqueManager">
               <span class="material-symbols-outlined btn__icon" aria-hidden="true">extension</span>
               <span class="btn__label">{{ showTechniqueManager ? 'Hide' : 'Show' }} techniques ({{ enabledTechniqueCount
-              }}/{{ techniquesInOrder.length }})</span>
+              }}/{{ liveTechniques.length }})</span>
             </button>
             <div v-if="showTechniqueManager" class="panel-after-toggle">
               <div class="technique-manager">
                 <div class="technique-manager__header">
-                  <div class="technique-manager__title">Choose which techniques the solver can use</div>
+                  <div class="technique-manager__title">Which rules the solver may use</div>
                   <div class="technique-manager__actions">
                     <button type="button" class="btn tertiary" @click="onEnableAllTechniques()">
                       <span class="material-symbols-outlined btn__icon" aria-hidden="true">select_all</span>
@@ -1055,13 +1116,43 @@ watch(
                   </div>
                 </div>
                 <div class="technique-grid">
-                  <label v-for="tech in techniquesInOrder" :key="tech.id" class="technique-toggle">
-                    <input type="checkbox" :checked="isTechniqueEnabled(tech.id)"
+                  <label v-for="tech in techniquesInOrder" :key="tech.id" class="technique-toggle"
+                    :class="{ 'technique-toggle--inert': tech.disabled }">
+                    <input v-if="!tech.disabled" type="checkbox" :checked="isTechniqueEnabled(tech.id)"
                       @change="onTechniqueToggle(tech.id, $event)" />
                     <div class="technique-toggle__info">
                       <div class="technique-toggle__name">{{ tech.name }}</div>
+                      <div class="technique-toggle__id">
+                        {{ tech.disabled ? 'Registered, but its body returns nothing' : 'Every rule in the tiers below runs inside it' }}
+                      </div>
                     </div>
                   </label>
+                </div>
+
+                <label class="technique-toggle technique-toggle--case">
+                  <input type="checkbox" :checked="allowCaseAnalysis" @change="onToggleCaseAnalysis" />
+                  <div class="technique-toggle__info">
+                    <div class="technique-toggle__name">Allow case analysis</div>
+                    <div class="technique-toggle__id">
+                      Rules that assume a cell, follow what it forces, and rule the assumption out
+                      (tier 3). Slower than counting, and the move they find is not reachable any
+                      other way. Off means those hints are withheld instead of shown.
+                    </div>
+                  </div>
+                </label>
+
+                <div class="technique-tiers">
+                  <div class="technique-tiers__title">Rules by guide tier</div>
+                  <div v-for="group in tierGroups" :key="group.tier" class="technique-tiers__row">
+                    <span class="technique-tiers__heading">{{ group.heading }}</span>
+                    <span class="technique-tiers__count">
+                      {{ group.schemaIds.length }} rule{{ group.schemaIds.length === 1 ? '' : 's' }}<template
+                        v-if="group.branchCount"> · {{ group.branchCount }} by case analysis</template>
+                    </span>
+                  </div>
+                  <div class="subtle-text">
+                    Named one by one in <code>TECHNIQUES.md</code>, in this order.
+                  </div>
                 </div>
               </div>
             </div>
