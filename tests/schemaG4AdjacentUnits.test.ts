@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G4Schema } from '../src/logic/schemas/schemas/G4_adjacentUnits';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -50,17 +50,31 @@ describe('G4_adjacentUnits', () => {
       type: 'forceEmpty',
     })));
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 5 needs 1 star and its 2 empty cells form one contiguous run, R5C6 to R5C7. Whichever 1 of them holds the star, every cell above and below the run touches one of them, so R4C6, R6C6, R4C7 and R6C7 must be crosses.',
-    ]);
+    // The unit, its need, the run and the four cells it rules out: the same
+    // facts as the step sentence, read off the claim.
+    expect(app.claims).toHaveLength(4);
+    for (const claim of app.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'runCells',
+        unit: { kind: 'row', index: 4 },
+        need: 1,
+        run: [45, 46],
+        cells: [35, 55, 36, 56],
+      });
+    }
+    expect(renderClaims(app.claims!, ctxOf(state).state)).toEqual(
+      'row 5 still needs 1 star and its 2 empty cells form one contiguous run, R5C6 to R5C7. Whichever 1 of them holds the star, every cell above and below the run touches one of them, so R4C6, R6C6, R4C7 and R6C7 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.rows).toContain(4);
-    // The run is highlighted as a whole; the verifier adds the result cell.
-    expect(narrative.baseHighlights?.cells).toEqual([
-      { row: 4, col: 5 },
-      { row: 4, col: 6 },
-    ]);
+    // The run is highlighted as a whole, and so are the cells the claim crosses
+    // out: the sentence names both, so the panel shows both.
+    const highlighted = (narrative.baseHighlights?.cells ?? [])
+      .map((cell) => `${cell.row},${cell.col}`)
+      .sort();
+    expect(highlighted).toEqual(['3,5', '3,6', '4,5', '4,6', '5,5', '5,6']);
   });
 
   it('crosses the cells left and right of a contiguous run in a column', async () => {
@@ -82,9 +96,9 @@ describe('G4_adjacentUnits', () => {
       type: 'forceEmpty',
     })));
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Column 7 needs 1 star and its 2 empty cells form one contiguous run, R6C7 to R7C7. Whichever 1 of them holds the star, every cell to the left and right of the run touches one of them, so R6C6, R6C8, R7C6 and R7C8 must be crosses.',
-    ]);
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toEqual(
+      'column 7 still needs 1 star and its 2 empty cells form one contiguous run, R6C7 to R7C7. Whichever 1 of them holds the star, every cell to the left and right of the run touches one of them, so R6C6, R6C8, R7C6 and R7C8 must all be crosses.',
+    );
   });
 
   it('stars the only empty cell of a unit that needs exactly one more star', async () => {
@@ -104,9 +118,16 @@ describe('G4_adjacentUnits', () => {
       { kind: 'exclusive-set', cells: [47], starsRequired: 1 },
       { cell: 47, type: 'forceStar' },
     ]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 5 needs 1 more star and has exactly one empty cell left, R5C8, so it must be a star.',
-    ]);
+    expect(app!.claims).toHaveLength(1);
+    expect(app!.claims![0].reason).toMatchObject({
+      kind: 'unitQuota',
+      unit: { kind: 'row', index: 4 },
+      need: 1,
+      cells: [47],
+    });
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toEqual(
+      'row 5 still needs 1 star and has only R5C8 left, so R5C8 must be a star.',
+    );
   });
 
   it('does not fire on an empty board', async () => {

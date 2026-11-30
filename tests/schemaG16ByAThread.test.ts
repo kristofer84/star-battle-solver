@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { G16Schema } from '../src/logic/schemas/schemas/G16_byAThread';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
-import { branchExplanation } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import { branchClaims } from '../src/logic/schemas/runtime';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -96,11 +96,8 @@ describe('G16_byAThread', () => {
     const marks = deadHypothesisDeductions(branches);
     expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
 
-    const text = renderExplanation(
-      branchExplanation('G16_byAThread', branches, marks),
-      ctxOf(state),
-    ).join(' ');
-    expect(text).toContain('Assuming R3C4 is a cross is impossible');
+    const text = renderClaims(branchClaims(branches, marks), ctxOf(state).state);
+    expect(text).toContain('Assuming R3C4 as a cross fails');
     expect(text).toContain('must be a star');
   });
 });

@@ -4,7 +4,7 @@ import {
   findForcedPlacementAreaFacts,
 } from '../src/logic/schemas/schemas/G35_forcedPlacement';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -70,15 +70,40 @@ describe('G35_forcedPlacement', () => {
       [{ kind: 'area', areaType: 'column', areaId: 7, candidates: [37], minStars: 1 }],
     ]);
 
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Region C needs 2 stars but has only 2 candidate cells left after filtering out placements that break a quota: R3C6 and R4C8.',
-    ]);
-    expect(renderExplanation(apps[1].explanation, ctxOf(state))).toEqual([
+    // The area facts are not marks, so each application states one context
+    // claim: the region, the quota and the cells that satisfy it.
+    expect(apps[0].claims).toHaveLength(1);
+    expect(apps[0].claims![0].context).toBe(true);
+    expect(apps[0].claims![0].reason).toMatchObject({
+      kind: 'projection',
+      region: 2,
+      area: { kind: 'region', region: 2 },
+      minStars: 2,
+      candidates: [25, 37],
+    });
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'region C needs 2 stars but has only 2 candidate cells left after filtering out placements that break a quota: R3C6 and R4C8.',
+    );
+    expect(apps[1].claims![0].reason).toMatchObject({
+      kind: 'projection',
+      region: 2,
+      area: { kind: 'band', band: { kind: 'rowBand', indices: [2] } },
+      minStars: 1,
+      candidates: [25],
+    });
+    expect(renderClaims(apps[1].claims!, ctxOf(state).state)).toEqual(
       "Every quota-respecting placement of region C's stars puts at least 1 of them in row 3, among R3C6.",
-    ]);
-    expect(renderExplanation(apps[2].explanation, ctxOf(state))).toEqual([
+    );
+    expect(apps[2].claims![0].reason).toMatchObject({
+      kind: 'projection',
+      region: 2,
+      area: { kind: 'band', band: { kind: 'colBand', indices: [7] } },
+      minStars: 1,
+      candidates: [37],
+    });
+    expect(renderClaims(apps[2].claims!, ctxOf(state).state)).toEqual(
       "Every quota-respecting placement of region C's stars puts at least 1 of them in column 8, among R4C8.",
-    ]);
+    );
 
     const narrative = buildSchemaNarrative(apps[1], state);
     expect(narrative.baseHighlights?.rows).toEqual([2]);

@@ -29,7 +29,8 @@
  * Tier 2, priority 6: one pass over the units, no search.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
@@ -41,7 +42,7 @@ interface UnitView {
   kind: UnitKind;
   /** Row index or column index, as the board stores it. */
   index: number;
-  /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -133,30 +134,6 @@ function canTakeAllStars(state: BoardState, cellId: CellId): boolean {
   return true;
 }
 
-function buildExplanation(
-  unit: UnitView,
-  unitCase: 'allStars' | 'neighbourCrosses',
-  remainingStars: number,
-  runCells: CellId[],
-  forced: CellId[],
-): ExplanationInstance {
-  return {
-    schemaId: 'G4_adjacentUnits',
-    steps: [
-      {
-        kind: 'runInUnit',
-        entities: {
-          unit: { kind: unit.kind, id: unit.groupId, areaId: unit.index },
-          case: unitCase,
-          remainingStars,
-          runCells,
-          forced,
-        },
-      },
-    ],
-  };
-}
-
 export const G4Schema: Schema = {
   id: 'G4_adjacentUnits',
   kind: 'core',
@@ -193,7 +170,17 @@ export const G4Schema: Schema = {
           forced: empties,
         },
         deductions,
-        explanation: buildExplanation(unit, 'allStars', remainingStars, empties, empties),
+        claims: empties.map((cellId): CellClaim => ({
+          cell: cellId,
+          value: 'star',
+          reason: {
+            kind: 'unitQuota',
+            unit: { kind: unit.kind, index: unit.index },
+            need: remainingStars,
+            cells: empties,
+            placed: unit.starsRequired - remainingStars,
+          },
+        })),
       });
     }
 
@@ -224,7 +211,17 @@ export const G4Schema: Schema = {
           forced,
         },
         deductions,
-        explanation: buildExplanation(unit, 'neighbourCrosses', remainingStars, empties, forced),
+        claims: forced.map((cellId): CellClaim => ({
+          cell: cellId,
+          value: 'cross',
+          reason: {
+            kind: 'runCells',
+            unit: { kind: unit.kind, index: unit.index },
+            need: remainingStars,
+            run: empties,
+            cells: forced,
+          },
+        })),
       });
     }
 

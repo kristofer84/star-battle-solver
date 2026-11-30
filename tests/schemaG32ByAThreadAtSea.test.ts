@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { G32Schema } from '../src/logic/schemas/schemas/G32_byAThreadAtSea';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { findBranchSchemaApplication } from '../src/logic/schemas/runtime';
 import { getBranchSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
@@ -168,8 +168,8 @@ describe('G32_byAThreadAtSea', () => {
     expect(app.schemaId).toBe('G32_byAThreadAtSea');
     expect(app.deductions).toEqual([{ cell: 9 * 10 + 1, type: 'forceStar' }]);
 
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-    expect(text).toContain('Assuming R10C2 is a cross is impossible');
+    const text = renderClaims(app.claims!, ctxOf(state).state);
+    expect(text).toContain('Assuming R10C2 as a cross fails');
     expect(text).toContain('row 10 could no longer reach 2 stars');
     expect(text).toContain('So R10C2 must be a star');
   });

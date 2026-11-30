@@ -7,52 +7,12 @@
  * Priority: 6
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { CellId, Region, RowBand, ColumnBand } from '../model/types';
 import { CellState } from '../model/types';
 import { computeRemainingStarsInBand, enumerateBands, getRegionBandQuota, exactRegionBandQuota } from '../helpers/bandHelpers';
 import { isStarCandidate } from '../helpers/cellHelpers';
-
-/**
- * Build F1 explanation
- */
-function buildF1Explanation(
-  regionA: Region,
-  regionB: Region,
-  zone: RowBand | ColumnBand,
-  quotaA: number,
-  cellsToCross: number[] = []
-): ExplanationInstance {
-  return {
-    schemaId: 'F1_regionPairExclusion',
-    steps: [
-      {
-        kind: 'countRegionQuota',
-        entities: {
-          regionA: { kind: 'region', regionId: regionA.id },
-          regionB: { kind: 'region', regionId: regionB.id },
-          zone: zone.type === 'rowBand'
-            ? { kind: 'rowBand', rows: zone.rows }
-            : { kind: 'colBand', cols: zone.cols },
-          quotaA,
-        },
-      },
-      {
-        kind: 'eliminateOtherRegionCells',
-        entities: {
-          // Structured, so the sentence can name the regions, the band and the
-          // cells instead of saying "zone".
-          regionA: { kind: 'region', regionId: regionA.id },
-          regionB: { kind: 'region', regionId: regionB.id },
-          zone: zone.type === 'rowBand'
-            ? { kind: 'rowBand', rows: zone.rows }
-            : { kind: 'colBand', cols: zone.cols },
-          cells: cellsToCross,
-        },
-      },
-    ],
-  };
-}
 
 /**
  * F1 Schema implementation
@@ -172,15 +132,15 @@ export const F1Schema: Schema = {
               // Typed reasons: the sentence is rendered from these, so it cannot
               // describe cells the scheme does not mark, nor claim a bound as
               // exact. See explanation/claims.ts.
-              const claims = shared.map((cellId) => ({
+              const claims: CellClaim[] = shared.map((cellId) => ({
                 cell: cellId,
                 value: 'cross' as const,
                 reason: {
-                  kind: 'unitQuota' as const,
-                  unit: { kind: 'region' as const, index: A.id },
-                  need: remainingAInZone,
+                  kind: 'otherUnitStars' as const,
+                  other: { kind: 'region' as const, index: A.id },
+                  otherNeed: remainingAInZone,
+                  otherCells: candA,
                   cells: shared,
-                  placed: infoA.starsIn,
                 },
               }));
               applications.push({
@@ -194,7 +154,6 @@ export const F1Schema: Schema = {
                   quotaA: exactA.quota,
                 },
                 deductions,
-                explanation: buildF1Explanation(A, B, zone, exactA.quota, shared),
               });
             }
           }

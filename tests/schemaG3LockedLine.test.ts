@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G3Schema } from '../src/logic/schemas/schemas/G3_lockedLine';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -53,9 +53,22 @@ describe('G3_lockedLine', () => {
       type: 'forceEmpty',
     })));
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region G must place all 2 of its remaining stars inside row 9, so every other cell in row 9 must be a cross: R9C1, R9C2, R9C6, R9C7, R9C8, R9C9 and R9C10.',
-    ]);
+    // The claim states the region's need and every cell it crosses out, in the
+    // board's own labels.
+    expect(app!.claims).toHaveLength(7);
+    for (const claim of app!.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'lockedLine',
+        region: 6,
+        line: { kind: 'row', index: 8 },
+        need: 2,
+        outside: [80, 81, 85, 86, 87, 88, 89],
+      });
+    }
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toBe(
+      'region G must place all 2 of its remaining stars inside row 9, so every other cell in row 9 cannot hold one: R9C1, R9C2, R9C6, R9C7, R9C8, R9C9 and R9C10 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.rows).toContain(8);
@@ -87,9 +100,10 @@ describe('G3_lockedLine', () => {
       type: 'forceEmpty',
     })));
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region I must place all 2 of its remaining stars inside column 8, so every other cell in column 8 must be a cross: R1C8, R2C8, R3C8, R4C8, R5C8 and R6C8.',
-    ]);
+    expect(app!.claims).toHaveLength(6);
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toBe(
+      'region I must place all 2 of its remaining stars inside column 8, so every other cell in column 8 cannot hold one: R1C8, R2C8, R3C8, R4C8, R5C8 and R6C8 must all be crosses.',
+    );
   });
 
   it('does not fire when the region spreads over several rows and columns', async () => {

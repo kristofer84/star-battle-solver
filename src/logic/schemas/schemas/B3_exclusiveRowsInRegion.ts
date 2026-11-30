@@ -9,53 +9,12 @@
  * Priority: 3
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
-import type { Region } from '../model/types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import { getCandidatesInRegionAndRows } from '../helpers/bandHelpers';
 import { getStarsRemainingInGroup, getCandidatesInGroup } from '../helpers/groupHelpers';
+import type { CellClaim } from '../explanation/claims';
 import { CellState } from '../model/types';
 
-/**
- * Build B3 explanation
- */
-function buildB3Explanation(
-  region: Region,
-  rows: number[],
-  quotas: Map<number, number>,
-  state: any
-): ExplanationInstance {
-  return {
-    schemaId: 'B3_exclusiveRows_region',
-    steps: [
-      {
-        kind: 'countRegionQuota',
-        entities: {
-          region: { kind: 'region', regionId: region.id },
-          remainingStars: getStarsRemainingInGroup(
-            {
-              kind: 'region',
-              id: `region_${region.id}`,
-              cells: region.cells,
-              starsRequired: region.starsRequired,
-            },
-            state
-          ),
-        },
-      },
-      {
-        kind: 'fixRegionBandQuota',
-        entities: {
-          region: { kind: 'region', regionId: region.id },
-          rows,
-          quotas: Array.from(quotas.entries()).map(([row, quota]) => ({
-            row,
-            quota,
-          })),
-        },
-      },
-    ],
-  };
-}
 
 /**
  * B3 Schema implementation
@@ -135,7 +94,21 @@ export const B3Schema: Schema = {
           quotas.set(row, cands.length);
         }
 
-        const explanation = buildB3Explanation(region, rows, quotas, state);
+        // A region whose candidates are exactly the stars it still needs: every
+        // one of them is a star. The legacy explanation split this over two
+        // steps (count the region's quota, then fix it per row); the fact
+        // is one unit quota, stated once with the numbers the gate used.
+        const claims: CellClaim[] = allCandidates.map((cell) => ({
+          cell,
+          value: 'star' as const,
+          reason: {
+            kind: 'unitQuota' as const,
+            unit: { kind: 'region' as const, index: region.id },
+            need: remainingStars,
+            cells: allCandidates,
+            placed: region.starsRequired - remainingStars,
+          },
+        }));
 
         applications.push({
           schemaId: 'B3_exclusiveRows_region',
@@ -145,7 +118,7 @@ export const B3Schema: Schema = {
             quotas: Object.fromEntries(quotas),
           },
           deductions,
-          explanation,
+          claims,
         });
       }
     }

@@ -8,7 +8,8 @@
  * Priority: 4
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { RowBand, Block2x2 } from '../model/types';
 import { CellState } from '../model/types';
 import { enumerateRowBands } from '../helpers/bandHelpers';
@@ -80,33 +81,22 @@ export const C2Schema: Schema = {
           cell,
         }));
 
-        const explanation: ExplanationInstance = {
-          schemaId: 'C2_cages_regionQuota',
-          steps: [
-            {
-              kind: 'countRegionQuota',
-              entities: {
-                region: { kind: 'region', regionId: region.id },
-                band: { kind: 'rowBand', rows: band.rows },
-                quota,
-              },
-            },
-            {
-              kind: 'assignCageStars',
-              entities: {
-                region: { kind: 'region', regionId: region.id },
-                blocks: fullBlocksInRegion.map(b => ({ kind: 'block2x2', blockId: b.id })),
-              },
-            },
-            {
-              kind: 'eliminateOtherRegionCells',
-              entities: {
-                region: { kind: 'region', regionId: region.id },
-                cells: forcedCrossCells,
-              },
-            },
-          ],
-        };
+        // The band's remaining stars are exactly its maximal set of disjoint
+        // 2x2 blocks, and this region wholly covers `quota` of them. Each of
+        // those blocks therefore holds one of the region's stars, and no other
+        // region cell in the band can be a star.
+        const claims: CellClaim[] = forcedCrossCells.map((cell) => ({
+          cell,
+          value: 'cross' as const,
+          reason: {
+            kind: 'cageQuota' as const,
+            unit: { kind: 'region' as const, index: region.id },
+            band: { kind: 'rowBand' as const, indices: band.rows },
+            quota,
+            blocks: fullBlocksInRegion.map((block) => block.cells),
+            cells: forcedCrossCells,
+          },
+        }));
 
         applications.push({
           schemaId: 'C2_cages_regionQuota',
@@ -118,7 +108,7 @@ export const C2Schema: Schema = {
             quotaDB: quota,
           },
           deductions,
-          explanation,
+          claims,
         });
       }
     }

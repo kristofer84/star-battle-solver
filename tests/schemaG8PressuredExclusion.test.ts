@@ -108,7 +108,8 @@ describe('G8_pressuredExclusion', () => {
     // a `CellClaim` carries cells, and the unit is named in `reason.unit`.
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 5, col: 5 }]);
-    expect(narrative.baseHighlights?.regions).toEqual([]);
+    // The reason names the unit the star would starve, so it is highlighted.
+    expect(narrative.baseHighlights?.regions).toEqual([7]);
   });
 
   it('is the first application on the board, as the technique’s row-major scan was', async () => {
@@ -147,7 +148,7 @@ describe('G8_pressuredExclusion', () => {
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 2, col: 2 }]);
-    expect(narrative.baseHighlights?.rows).toEqual([]);
+    expect(narrative.baseHighlights?.rows).toEqual([3]);
   });
 
   it('declines when crossing the cell would leave a unit at exact fill', async () => {

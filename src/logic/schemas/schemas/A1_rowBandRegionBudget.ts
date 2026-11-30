@@ -20,7 +20,7 @@
  * Priority: 2 (after E1)
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, ExplanationStepKind, DeductionType } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, DeductionType } from '../types';
 import type { CellId, Region, RowBand } from '../model/types';
 import { CellState } from '../model/types';
 import {
@@ -45,64 +45,6 @@ function legacyQuotaReason(info: RowBandRegionInfo): QuotaReason {
   if (info.exact?.reason === 'confined') return 'allCandidatesInBand';
   if (info.exact?.reason === 'allCandidatesForced') return 'allGlobalCandidatesForced';
   return 'computed';
-}
-
-/** The legacy step list, kept until every schema is ported to claims. */
-function buildA1Explanation(
-  band: RowBand,
-  fullInside: Region[],
-  otherPartialInfos: BaseRegionBandInfo[],
-  target: Region,
-  starsRemaining: number,
-  starsPerLine: number,
-): ExplanationInstance {
-  const steps: ExplanationInstance['steps'] = [
-    {
-      kind: 'countStarsInBand' as ExplanationStepKind,
-      entities: {
-        band: { kind: 'rowBand', rows: band.rows },
-        starsNeeded: band.rows.length * starsPerLine,
-      },
-    },
-  ];
-
-  if (fullInside.length > 0) {
-    steps.push({
-      kind: 'countRegionQuota' as ExplanationStepKind,
-      entities: {
-        regions: fullInside.map(r => ({ kind: 'region', regionId: r.id })),
-        totalStars: fullInside.reduce((sum, r) => sum + r.starsRequired, 0),
-      },
-    });
-  }
-
-  for (const info of otherPartialInfos) {
-    // A region that puts no stars in the band adds nothing to the sum; saying so
-    // makes the reader check arithmetic that is not part of the argument.
-    if (info.quota === 0 && info.starsInBand === 0) continue;
-    steps.push({
-      kind: 'partialRegionBandQuota' as ExplanationStepKind,
-      entities: {
-        regionId: info.region.id,
-        quota: info.quota,
-        starsInBand: info.starsInBand,
-        quotaReason: legacyQuotaReason(info as RowBandRegionInfo),
-        // Every quota this schema now uses is exact by counting, so the sentence
-        // never has to hedge with "at least".
-        quotaIsLowerBound: false,
-      },
-    });
-  }
-
-  steps.push({
-    kind: 'countRemainingStars' as ExplanationStepKind,
-    entities: {
-      remainingStars: starsRemaining,
-      targetRegion: { kind: 'region', regionId: target.id },
-    },
-  });
-
-  return { schemaId: 'A1_rowBand_regionBudget', steps };
 }
 
 /**
@@ -195,8 +137,8 @@ export const A1Schema: Schema = {
           allCandidatesCount,
           starsInRegion,
           remainingInRegion: region.starsRequired - starsInRegion,
-          // The legacy step list reads `quota`; it is only rendered when the
-          // budget below succeeded, which means this one is exact.
+          // `quota` is only trusted when the budget below succeeds, which
+          // means this one is exact.
           quota: exact?.quota ?? starsInBand,
           candidates,
           exact,
@@ -244,14 +186,6 @@ export const A1Schema: Schema = {
             cell,
             type: (value === 'star' ? 'forceStar' : 'forceEmpty') as DeductionType,
           })),
-          explanation: buildA1Explanation(
-            band,
-            fullInsideInfos.map((info) => info.region),
-            otherPartialInfos,
-            target.region,
-            starsForTarget,
-            starsPerLine,
-          ),
         });
       }
     }

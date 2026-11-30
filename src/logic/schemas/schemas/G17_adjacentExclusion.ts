@@ -59,7 +59,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -82,7 +81,7 @@ interface UnitView {
   areaId: number;
   /** The same unit as the claim model names it. */
   unit: UnitRef;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   remaining: number;
@@ -232,31 +231,6 @@ function witnessFor(
   return null;
 }
 
-function buildExplanation(candidate: Candidate): ExplanationInstance {
-  const { witness } = candidate;
-  return {
-    schemaId: 'G17_adjacentExclusion',
-    steps: [
-      {
-        kind: 'adjacentExclusion',
-        entities: {
-          cell: candidate.cell,
-          unit: {
-            kind: witness.unit.kind,
-            id: witness.unit.groupId,
-            areaId: witness.unit.areaId,
-          },
-          blockedCells: witness.blocked,
-          outsideCells: witness.outside,
-          remainingStars: witness.unit.remaining,
-          // Highlighted by runtime.ts: the cells the rule reads.
-          cells: [candidate.cell, ...witness.blocked, ...witness.outside],
-        },
-      },
-    ],
-  };
-}
-
 export const G17Schema: Schema = {
   id: 'G17_adjacentExclusion',
   kind: 'core',
@@ -310,7 +284,6 @@ export const G17Schema: Schema = {
           outsideCount: witness.outside.length,
         },
         deductions,
-        explanation: buildExplanation(candidate),
       });
     }
 

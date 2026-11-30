@@ -32,7 +32,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -48,7 +47,7 @@ interface UnitView {
   areaId: number;
   /** The same unit as the claim model names it. */
   unit: UnitRef;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -117,29 +116,6 @@ function breaksWithStar(unit: UnitView): BreakCase | null {
   if (remaining < 0) return 'full';
   if (remaining > emptyCount(unit) - 1) return 'short';
   return null;
-}
-
-function buildExplanation(cellId: CellId, broken: BrokenUnit[]): ExplanationInstance {
-  return {
-    schemaId: 'G7_exclusion',
-    steps: [
-      {
-        kind: 'exclusionStar',
-        entities: {
-          cell: cellId,
-          units: broken.map(({ unit, breaks }) => ({
-            kind: unit.kind,
-            id: unit.groupId,
-            areaId: unit.areaId,
-            breaks,
-            starsPlaced: unit.starsPlaced,
-            starsRequired: unit.starsRequired,
-            empties: emptyCount(unit),
-          })),
-        },
-      },
-    ],
-  };
 }
 
 /**
@@ -233,7 +209,6 @@ export const G7Schema: Schema = {
           case: broken[0].breaks,
         },
         deductions,
-        explanation: buildExplanation(cellId, broken),
       });
     }
 

@@ -38,7 +38,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -55,7 +54,7 @@ interface UnitView {
   index: number;
   /** The same unit as the claim model names it. */
   unit: UnitRef;
-  /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -168,43 +167,6 @@ function cellsAcrossPair(state: BoardState, unit: UnitView, pair: CellId[]): Cel
   }
 
   return out.sort((a, b) => a - b);
-}
-
-function buildTwoOfThreeExplanation(candidate: TwoOfThree): ExplanationInstance {
-  return {
-    schemaId: 'G9_crossPressure',
-    steps: [
-      {
-        kind: 'twoOfThreeInUnit',
-        entities: {
-          unit: { kind: candidate.unit.kind, id: candidate.unit.groupId, areaId: candidate.unit.index },
-          case: candidate.case,
-          unitCells: candidate.cells,
-          pair: candidate.pair,
-          forcedStars: candidate.forcedStars,
-          forcedEmpty: candidate.forcedEmpty,
-          neededStars: 2,
-        },
-      },
-    ],
-  };
-}
-
-function buildOneOfTwoExplanation(candidate: OneOfTwo): ExplanationInstance {
-  return {
-    schemaId: 'G9_crossPressure',
-    steps: [
-      {
-        kind: 'oneOfTwoInUnit',
-        entities: {
-          unit: { kind: candidate.unit.kind, id: candidate.unit.groupId, areaId: candidate.unit.index },
-          unitCells: candidate.cells,
-          forcedEmpty: candidate.forcedEmpty,
-          neededStars: 1,
-        },
-      },
-    ],
-  };
 }
 
 /**
@@ -329,7 +291,6 @@ export const G9Schema: Schema = {
           forcedEmpty: forced.forcedEmpty,
         },
         deductions,
-        explanation: buildTwoOfThreeExplanation(forced),
       });
     }
 
@@ -365,7 +326,6 @@ export const G9Schema: Schema = {
           forcedEmpty,
         },
         deductions,
-        explanation: buildOneOfTwoExplanation(candidate),
       });
     }
 

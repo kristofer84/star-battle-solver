@@ -7,33 +7,44 @@
  * Priority: 5
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import { getStarsRemainingInGroup, getCandidatesInGroup } from '../helpers/groupHelpers';
 import type { Group } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
 
 /**
- * Build D1 explanation
+ * The typed reason for one intersection mark.
+ *
+ * Both cases are a unit quota: the intersection cell is a star when one of the
+ * two units has exactly as many candidates as stars left (every candidate is a
+ * star), and a cross when one of them is already full. The row is read first,
+ * matching the order the two conditions were tested in before.
  */
-function buildD1Explanation(
+function buildD1Claims(
   row: Group,
   col: Group,
   cell: number,
-  caseType: 'forcedStar' | 'forcedEmpty'
-): ExplanationInstance {
-  return {
-    schemaId: 'D1_rowColIntersection',
-    steps: [
-      {
-        kind: 'countStarsInBand',
-        entities: {
-          row: { kind: 'row', id: row.id },
-          col: { kind: 'column', id: col.id },
-          cell,
-          case: caseType,
-        },
-      },
-    ],
-  };
+  caseType: 'forcedStar' | 'forcedEmpty',
+  rowNeeds: number,
+  rowCandidates: number[],
+  colNeeds: number,
+  colCandidates: number[]
+): CellClaim[] {
+  const useRow = caseType === 'forcedStar'
+    ? rowCandidates.length === rowNeeds
+    : rowNeeds === 0;
+  const unit = useRow
+    ? { kind: 'row' as const, index: Number(row.id.replace('row_', '')) }
+    : { kind: 'column' as const, index: Number(col.id.replace('col_', '')) };
+  const need = useRow ? rowNeeds : colNeeds;
+  const cells = useRow ? rowCandidates : colCandidates;
+  const placed = (useRow ? row.starsRequired ?? 0 : col.starsRequired ?? 0) - need;
+
+  return [{
+    cell,
+    value: caseType === 'forcedStar' ? 'star' : 'cross',
+    reason: { kind: 'unitQuota', unit, need, cells, placed },
+  }];
 }
 
 /**
@@ -91,7 +102,10 @@ export const D1Schema: Schema = {
               case: 'forcedStar',
             },
             deductions: [{ cell: p, type: 'forceStar' }],
-            explanation: buildD1Explanation(rowGroup, colGroup, p, 'forcedStar'),
+            claims: buildD1Claims(
+              rowGroup, colGroup, p, 'forcedStar',
+              rowNeeds, rowCandidates, colNeeds, colCandidates
+            ),
           });
           continue;
         }
@@ -106,7 +120,10 @@ export const D1Schema: Schema = {
               case: 'forcedEmpty',
             },
             deductions: [{ cell: p, type: 'forceEmpty' }],
-            explanation: buildD1Explanation(rowGroup, colGroup, p, 'forcedEmpty'),
+            claims: buildD1Claims(
+              rowGroup, colGroup, p, 'forcedEmpty',
+              rowNeeds, rowCandidates, colNeeds, colCandidates
+            ),
           });
         }
       }

@@ -104,15 +104,15 @@ describe('G30_entanglement', () => {
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.cells?.length ?? 0).toBeGreaterThan(0);
 
-    // This position's set forces stars, and the star arm of the rule is the
-    // direction `wouldStarve` cannot phrase (it hardcodes a star assumption), so
-    // the application still carries the legacy step list.
-    expect(app.claims).toBeUndefined();
-    expect(app.explanation.steps[0].kind).toBe('entanglement');
+    // Every mark carries a claim; the star arm states the cross assumption it
+    // refutes, so the sentence names the unit the assumption would starve.
+    expect(app.claims).toHaveLength(cells.length);
+    const reasonKinds = app.claims!.map((claim) => claim.reason.kind);
+    expect(reasonKinds.every((kind) => kind === 'wouldStarve' || kind === 'unitQuota')).toBe(true);
     const text = narrative.baseExplanation;
     expect(text).toMatch(/(row|column|region) [A-J\d]+/);
     expect(text).toMatch(/\bR(?:10|[1-9])C(?:10|[1-9])\b/);
-    expect(text).toMatch(/must be stars/);
+    expect(text).toMatch(/must be (a star|stars)/);
   });
 
   it('detects entanglement with multiple interacting units', async () => {
@@ -165,18 +165,19 @@ describe('G30_entanglement', () => {
 
     const apps = await G30Schema.apply(ctxOf(state));
     if (apps.length > 0) {
-      expect(marks(apps[0]).length).toBeGreaterThan(0);
-      expect(apps[0].explanation.steps[0].kind).toBe('entanglement');
-      // The cross arm is the direction the claim model can phrase: a star here
-      // would leave the named unit short. The star arm is not, so it stays on
-      // the legacy step list.
-      const crossOnly = marks(apps[0]).every((mark) => mark.type === 'cross');
-      if (crossOnly) {
-        expect(apps[0].claims?.map((claim) => claim.reason.kind))
-          .toEqual(new Array(marks(apps[0]).length).fill('wouldStarve'));
-      } else {
-        expect(apps[0].claims).toBeUndefined();
-      }
+      const cells = marks(apps[0]);
+      expect(cells.length).toBeGreaterThan(0);
+      expect(apps[0].claims).toHaveLength(cells.length);
+      // Each claim states the assumption its mark refutes: a star for the cross
+      // arm, a cross for the star arm, or the unit's own exhausted quota.
+      apps[0].claims!.forEach((claim) => {
+        const reason = claim.reason;
+        if (reason.kind === 'wouldStarve') {
+          expect(reason.assumed).toBe(claim.value === 'cross' ? 'star' : 'cross');
+        } else {
+          expect(reason.kind).toBe('unitQuota');
+        }
+      });
     }
   });
 

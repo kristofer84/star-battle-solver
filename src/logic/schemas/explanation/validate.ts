@@ -21,7 +21,28 @@ function cellsOf(reason: Reason): number[] | null {
     case 'confinement':
     case 'saturation':
     case 'lastSharedCandidate':
+    case 'areaQuota':
+    case 'cageQuota':
+    case 'packing':
+    case 'intersectionCap':
+    case 'bandFill':
+    case 'windows':
+    case 'runCells':
+    case 'adjacency':
+    case 'sharedQuota':
+    case 'differential':
+    case 'composite':
+    case 'seaIsolation':
+    case 'caseCommon':
+    case 'lineSaturation':
+    case 'otherUnitStars':
       return reason.cells;
+    case 'linePattern':
+      return reason.verdict;
+    case 'projection':
+      return reason.candidates;
+    case 'lockedLine':
+      return reason.outside;
     case 'pattern':
       return reason.proved;
     case 'wouldStarve':

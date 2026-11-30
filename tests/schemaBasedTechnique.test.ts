@@ -47,7 +47,6 @@ describe('schema-based technique (verified, single-cell)', () => {
       schemaId: 'test',
       params: {},
       deductions: [{ cell: 0, type: 'forceStar' }],
-      explanation: { schemaId: 'test', steps: [] },
     };
 
     findBestSpy.mockResolvedValue({
@@ -81,7 +80,6 @@ describe('schema-based technique (verified, single-cell)', () => {
       schemaId: 'test',
       params: {},
       deductions: [{ cell: 0, type: 'forceStar' }],
-      explanation: { schemaId: 'test', steps: [] },
     };
 
     findBestSpy.mockResolvedValue({
@@ -106,7 +104,6 @@ describe('schema-based technique (verified, single-cell)', () => {
       schemaId: 'test',
       params: {},
       deductions: [{ cell: 0, type: 'forceStar' }],
-      explanation: { schemaId: 'test', steps: [] },
     };
 
     findBestSpy.mockResolvedValue({

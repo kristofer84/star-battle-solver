@@ -36,7 +36,8 @@
  * Tier 2, priority 8: the counting family, after G5.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
 import {
@@ -95,28 +96,36 @@ function inBand(
   return indexSet.has(position);
 }
 
-function buildExplanation(candidate: BandCandidate): ExplanationInstance {
-  return {
-    schemaId: 'G6_overcount',
-    steps: [
-      {
-        kind: 'saturateBand',
-        entities: {
-          band:
-            candidate.kind === 'row'
-              ? { kind: 'rowBand', rows: candidate.indices }
-              : { kind: 'colBand', cols: candidate.indices },
-          bandStars: candidate.bandStars,
-          contributions: candidate.contributions,
-          // Carried for the highlight builder in runtime.ts; the template reads
-          // `contributions` because it needs each region's numbers.
-          regions: candidate.contributions.map((entry) => ({ kind: 'region', regionId: entry.regionId })),
-          zeroRegions: candidate.zeroRegions,
-          forcedEmpty: candidate.forcedEmpty,
-        },
-      },
-    ],
-  };
+/**
+ * The typed reason for the crosses: the band's mandatory regional contributions
+ * already fill it, so a region with nothing mandatory there must spend its stars
+ * outside.
+ *
+ * `minIn`/`maxOut` are lower/upper bounds, not exact quotas, so this is not a
+ * `BandBudget` and not a `saturation`: the renderer says "at least", which is
+ * what the packing capacity proved.
+ */
+function buildClaims(candidate: BandCandidate): CellClaim[] {
+  const band = candidate.kind === 'row'
+    ? { kind: 'rowBand' as const, indices: candidate.indices }
+    : { kind: 'colBand' as const, indices: candidate.indices };
+  return candidate.forcedEmpty.map((cell) => ({
+    cell,
+    value: 'cross' as const,
+    reason: {
+      kind: 'bandFill' as const,
+      band,
+      needInBand: candidate.bandStars,
+      contributions: candidate.contributions.map((entry) => ({
+        region: entry.regionId,
+        need: entry.remaining,
+        minIn: entry.minIn,
+        maxOut: entry.maxOut,
+      })),
+      zeroRegions: candidate.zeroRegions,
+      cells: candidate.forcedEmpty,
+    },
+  }));
 }
 
 export const G6Schema: Schema = {
@@ -259,7 +268,7 @@ export const G6Schema: Schema = {
           forcedEmpty: candidate.forcedEmpty,
         },
         deductions,
-        explanation: buildExplanation(candidate),
+        claims: buildClaims(candidate),
       };
     });
   },

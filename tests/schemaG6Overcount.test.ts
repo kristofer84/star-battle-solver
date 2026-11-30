@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G6Schema } from '../src/logic/schemas/schemas/G6_overcount';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -61,11 +61,28 @@ describe('G6_overcount', () => {
     expect(app!.params.zeroRegions).toEqual([1, 2, 3]);
     expect(app!.deductions).toEqual([18, 24, 30].map((cell) => ({ cell, type: 'forceEmpty' })));
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'rows 4–6 together must contain 3 stars.',
-      'region E has no candidate outside the band, so all 1 of its stars fall there; region F has no candidate outside the band, so all 1 of its stars fall there; region G has no candidate outside the band, so all 1 of its stars fall there.',
-      'Those contributions already fill the band, so regions B, C and D must place every star outside it: R4C1, R5C1 and R6C1 are crosses.',
-    ]);
+    // The band figure, every mandatory contribution and the regions that must
+    // spend their stars outside are all still stated; they are now read off the
+    // claim instead of a step list.
+    expect(app!.claims).toHaveLength(3);
+    for (const claim of app!.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'bandFill',
+        band: { kind: 'rowBand', indices: [3, 4, 5] },
+        needInBand: 3,
+        contributions: [
+          { region: 4, need: 1, minIn: 1, maxOut: 0 },
+          { region: 5, need: 1, minIn: 1, maxOut: 0 },
+          { region: 6, need: 1, minIn: 1, maxOut: 0 },
+        ],
+        zeroRegions: [1, 2, 3],
+        cells: [18, 24, 30],
+      });
+    }
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toBe(
+      'rows 4–6 must contain 3 stars. region E has no candidate outside rows 4–6, so its star falls there; region F has no candidate outside rows 4–6, so its star falls there; region G has no candidate outside rows 4–6, so its star falls there, which fills it exactly, so regions B, C and D must place every star outside it: R4C1, R5C1 and R6C1 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.rows).toEqual([3, 4, 5]);
@@ -116,11 +133,20 @@ describe('G6_overcount', () => {
       expect(entry.minIn).toBeLessThan(entry.remaining);
     }
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'rows 1–2 together must contain 4 stars.',
-      'region A needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region B needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region C needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region D needs 2 stars but can place at most 1 outside, so at least 1 must fall there.',
-      'Those contributions already fill the band, so regions E, F, G, H, I and J must place every star outside it: R1C5, R1C6, R1C7, R1C8, R1C9, R1C10, R2C5, R2C6, R2C7, R2C8, R2C9 and R2C10 are crosses.',
-    ]);
+    for (const claim of app!.claims!) {
+      expect(claim.reason).toMatchObject({
+        kind: 'bandFill',
+        needInBand: 4,
+        zeroRegions: [4, 5, 6, 7, 8, 9],
+      });
+      const reason = claim.reason;
+      if (reason.kind !== 'bandFill') throw new Error('expected a band fill');
+      expect(reason.contributions.map((entry) => entry.minIn)).toEqual([1, 1, 1, 1]);
+      expect(reason.contributions.map((entry) => entry.maxOut)).toEqual([1, 1, 1, 1]);
+    }
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toBe(
+      'rows 1–2 must contain 4 stars. region A needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region B needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region C needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region D needs 2 stars but can place at most 1 outside, so at least 1 must fall there, which fills it exactly, so regions E, F, G, H, I and J must place every star outside it: R1C5, R1C6, R1C7, R1C8, R1C9, R1C10, R2C5, R2C6, R2C7, R2C8, R2C9 and R2C10 must all be crosses.',
+    );
   });
 
   it('does not fire when the band is not saturated', async () => {

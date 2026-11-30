@@ -80,8 +80,7 @@ describe('G23_theM', () => {
 
     expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
     expect(buildSchemaNarrative(app, state).baseExplanation).toBe(
-      'region C still needs 2 stars and has only 2 cells left, so R3C3 and R3C5 must both be stars. '
-      + 'region C still needs 2 stars and has only 2 cells left, so R3C3 and R3C5 must both be stars.',
+      'region C still needs 2 stars and has only 2 cells left, so R3C3 and R3C5 must both be stars.',
     );
   });
 

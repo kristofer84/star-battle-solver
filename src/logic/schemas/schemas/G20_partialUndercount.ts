@@ -43,7 +43,7 @@
  * first, as the old body did.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
 import type { Band, BandBudget, CellClaim } from '../explanation/claims';
@@ -139,30 +139,6 @@ function buildBudget(state: BoardState, candidate: BandCandidate): BandBudget {
     placedInBand,
     contributions,
     remainingForTarget: candidate.bandStars - committed,
-  };
-}
-
-function buildExplanation(candidate: BandCandidate): ExplanationInstance {
-  return {
-    schemaId: 'G20_partialUndercount',
-    steps: [
-      {
-        kind: 'saturateBand',
-        entities: {
-          band:
-            candidate.kind === 'row'
-              ? { kind: 'rowBand', rows: candidate.indices }
-              : { kind: 'colBand', cols: candidate.indices },
-          bandStars: candidate.bandStars,
-          contributions: candidate.contributions,
-          regions: candidate.contributions.map((entry) => ({ kind: 'region', regionId: entry.regionId })),
-          starRegions: candidate.tightRegions,
-          forcedStars: candidate.forcedStars,
-          // Highlighted by runtime.ts: the cells the rule reads.
-          cells: candidate.forcedStars,
-        },
-      },
-    ],
   };
 }
 
@@ -317,7 +293,6 @@ export const G20Schema: Schema = {
           forcedStars: candidate.forcedStars,
         },
         deductions,
-        explanation: buildExplanation(candidate),
       };
     });
   },

@@ -43,7 +43,6 @@ import type {
   Schema,
   SchemaApplication,
   SchemaContext,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -56,7 +55,7 @@ interface UnitView {
   kind: UnitKind;
   /** Row index, column index or region id, as the board stores it. */
   areaId: number;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -149,63 +148,38 @@ function claimingUnits(cellId: CellId, exclude: UnitView, index: UnitIndex, size
 }
 
 /**
- * The typed reason for each cell of the sea unit, or null when a cell has no
- * claimant.
+ * The typed reason for each cell of the sea unit.
  *
  * The force behind a sea star is not the unit that owes it: it is the *claiming*
  * unit, which is tight - as many empty cells as stars to place - so every one of
- * its empty cells is a star. That is a saturated unit in the `unitQuota` sense,
- * and it is the claim stated here, with the claimant's own count. What the claim
- * model cannot say is the second half of the rule (the sea unit owes exactly as
- * many stars as it has claimed cells, so its other empties are crosses); no
- * reason shape counts claimed cells, so it stays in the legacy narrative.
+ * its empty cells is a star. The sea unit owes exactly as many stars as it has
+ * claimed cells, so those stars are the sea unit's own and its other empties are
+ * crosses. `seaIsolation` states both halves with the claimant list and the
+ * counts, which the old sentence pair spelled out by hand.
  */
-function seaClaims(isolated: CellId[], claimantFor: Map<CellId, UnitView>): CellClaim[] | null {
-  const claims: CellClaim[] = [];
-  for (const cellId of isolated) {
-    const claimant = claimantFor.get(cellId);
-    if (!claimant) return null;
-    if (claimant.remaining <= 0 || claimant.empties.length !== claimant.remaining) return null;
-    claims.push({
-      cell: cellId,
-      value: 'star',
-      reason: {
-        kind: 'unitQuota',
-        unit: { kind: claimant.kind, index: claimant.areaId },
-        need: claimant.remaining,
-        cells: claimant.empties,
-        placed: claimant.starsPlaced,
-      },
-    });
-  }
-  return claims.length > 0 ? claims : null;
-}
-
-function buildExplanation(
+function seaClaims(
   unit: UnitView,
   isolated: CellId[],
   claimants: UnitView[],
-): ExplanationInstance {
-  return {
-    schemaId: 'G31_atSea',
-    steps: [
-      {
-        kind: 'seaIsolation',
-        entities: {
-          unit: { kind: unit.kind, id: unit.groupId, areaId: unit.areaId },
-          remainingStars: unit.remaining,
-          isolatedCells: isolated,
-          // Read by the runtime's highlight extraction (`buildSchemaNarrative`).
-          cells: isolated,
-          claimingUnits: claimants.map((claimant) => ({
-            kind: claimant.kind,
-            id: claimant.groupId,
-            areaId: claimant.areaId,
-          })),
-        },
-      },
-    ],
-  };
+): CellClaim[] {
+  const claimed: CellId[] = [];
+  for (const claimant of claimants) {
+    for (const cellId of claimant.empties) {
+      if (!claimed.includes(cellId)) claimed.push(cellId);
+    }
+  }
+  return isolated.map((cellId) => ({
+    cell: cellId,
+    value: 'star' as const,
+    reason: {
+      kind: 'seaIsolation' as const,
+      unit: { kind: unit.kind, index: unit.areaId },
+      need: unit.remaining,
+      claimants: claimants.map((claimant) => ({ kind: claimant.kind, index: claimant.areaId })),
+      claimed,
+      cells: isolated,
+    },
+  }));
 }
 
 export const G31Schema: Schema = {
@@ -227,14 +201,10 @@ export const G31Schema: Schema = {
 
       const isolated: CellId[] = [];
       const claimants = new Map<string, UnitView>();
-      const claimantFor = new Map<CellId, UnitView>();
       for (const cellId of unit.empties) {
         const claims = claimingUnits(cellId, unit, index, state.size);
         if (claims.length === 0) continue;
         isolated.push(cellId);
-        // The first claimant in unit order is the one whose quota forces the
-        // cell, so that is the unit the claim names.
-        claimantFor.set(cellId, claims[0]);
         for (const claim of claims) claimants.set(`${claim.kind}_${claim.areaId}`, claim);
       }
 
@@ -262,9 +232,9 @@ export const G31Schema: Schema = {
         deductions.push({ cell: cellId, type: 'forceStar' });
       }
 
-      const claims = seaClaims(isolated, claimantFor);
+      const claims = seaClaims(unit, isolated, Array.from(claimants.values()));
       applications.push({
-        ...(claims ? { claims } : {}),
+        claims,
         schemaId: 'G31_atSea',
         params: {
           unitKind: unit.kind,
@@ -277,7 +247,6 @@ export const G31Schema: Schema = {
           })),
         },
         deductions,
-        explanation: buildExplanation(unit, isolated, Array.from(claimants.values())),
       });
     }
 

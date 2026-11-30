@@ -46,7 +46,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationStep,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -61,8 +60,6 @@ import {
 import { areAdjacent } from '../helpers/cellHelpers';
 import {
   pressuredCrosses,
-  shapePressureExplanation,
-  shapePressureStep,
   survivorsAfterStar,
 } from '../helpers/shapePressure';
 import { findLShapes } from '../../helpers';
@@ -156,28 +153,6 @@ function kissingClaims(
   return claims.length > 0 ? claims : null;
 }
 
-function buildExplanation(
-  against: { target: RegionView; partner: RegionView; forced: CellId[] }[],
-  size: number,
-): ReturnType<typeof shapePressureExplanation> {
-  const steps: ExplanationStep[] = against.map((entry) =>
-    shapePressureStep({
-      shape: 'L',
-      case: 'crosses',
-      unit: { kind: 'region', id: `region_${entry.target.regionId}`, areaId: entry.target.regionId },
-      regionIds: [entry.target.regionId, entry.partner.regionId],
-      remaining: entry.target.remaining,
-      candidateCells: entry.target.viable,
-      survivors: entry.forced.length === 1
-        ? survivorsAfterStar(entry.forced[0], entry.target.viable, size).length
-        : undefined,
-      forced: entry.forced,
-      cells: [...entry.target.cells, ...entry.partner.cells, ...entry.forced],
-    }),
-  );
-  return shapePressureExplanation('G22_kissingLs', steps);
-}
-
 export const G22Schema: Schema = {
   id: 'G22_kissingLs',
   kind: 'multiRegion',
@@ -261,7 +236,6 @@ export const G22Schema: Schema = {
             cells: [...a.cells, ...b.cells],
           },
           deductions,
-          explanation: buildExplanation(steps, state.size),
         });
       }
     }

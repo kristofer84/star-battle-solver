@@ -50,7 +50,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -211,25 +210,6 @@ function buildClaims(
   return claims;
 }
 
-function buildExplanation(enumeration: RegionEnumeration, stars: CellId[], crosses: CellId[]): ExplanationInstance {
-  return {
-    schemaId: 'G19_regionCandidates',
-    steps: [
-      {
-        kind: 'regionPlacements',
-        entities: {
-          region: { kind: 'region', regionId: enumeration.regionId },
-          need: enumeration.need,
-          placementCount: enumeration.total,
-          stars,
-          crosses,
-          cells: [...enumeration.candidates],
-        },
-      },
-    ],
-  };
-}
-
 export const G19Schema: Schema = {
   id: 'G19_regionCandidates',
   kind: 'core',
@@ -287,7 +267,6 @@ export const G19Schema: Schema = {
           forcedEmpty: crosses,
         },
         deductions,
-        explanation: buildExplanation(enumeration, stars, crosses),
       });
     }
 

@@ -37,7 +37,8 @@
  * two and three regions, biggest forced set first.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { BoardState, CellId } from '../model/types';
 import {
   buildPackingView,
@@ -58,7 +59,7 @@ interface UnitView {
   kind: 'row' | 'column';
   /** Row index or column index, as the board stores it. */
   index: number;
-  /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -101,29 +102,28 @@ function combinations<T>(items: T[], k: number): T[][] {
   return [...withFirst, ...withoutFirst];
 }
 
-function buildExplanation(candidate: Candidate): ExplanationInstance {
-  return {
-    schemaId: 'G5_undercount',
-    steps: [
-      {
-        kind: 'countIntersectionStars',
-        entities: {
-          unit: {
-            kind: candidate.unit.kind,
-            id: candidate.unit.groupId,
-            areaId: candidate.unit.index,
-          },
-          regions: candidate.regionIds.map((regionId) => ({ kind: 'region', regionId })),
-          unitRemaining: candidate.unitRemaining,
-          regionsRemaining: candidate.regionsRemaining,
-          unitOutsideCap: candidate.unitOutsideCap,
-          regionsOutsideCap: candidate.regionsOutsideCap,
-          candidates: candidate.shared,
-          forced: candidate.shared,
-        },
-      },
-    ],
-  };
+/**
+ * The typed reason for one candidate: the two caps that pin the shared cells.
+ *
+ * Both numbers are the bounds the gate compared (`unitRemaining - unitOutsideCap`
+ * and `regionsRemaining - regionsOutsideCap`, whose maximum is the shared cell
+ * count), so the sentence cannot state a cap the rule did not use.
+ */
+function buildClaims(candidate: Candidate): CellClaim[] {
+  return candidate.shared.map((cell) => ({
+    cell,
+    value: 'star' as const,
+    reason: {
+      kind: 'intersectionCap' as const,
+      unit: candidate.unit,
+      unitNeed: candidate.unitRemaining,
+      regions: candidate.regionIds,
+      regionsNeed: candidate.regionsRemaining,
+      unitOutsideCap: candidate.unitOutsideCap,
+      regionsOutsideCap: candidate.regionsOutsideCap,
+      cells: candidate.shared,
+    },
+  }));
 }
 
 export const G5Schema: Schema = {
@@ -271,7 +271,7 @@ export const G5Schema: Schema = {
           forced: candidate.shared,
         },
         deductions,
-        explanation: buildExplanation(candidate),
+        claims: buildClaims(candidate),
       };
     });
   },

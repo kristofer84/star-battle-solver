@@ -37,11 +37,11 @@
  */
 
 import type {
-  ExplanationInstance,
   Schema,
   SchemaApplication,
   SchemaContext,
 } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { Coords, PuzzleState } from '../../../types/puzzle';
 import { coordToCellId } from '../model/types';
 import type { CellId } from '../model/types';
@@ -212,7 +212,15 @@ function canPlaceStar(state: PuzzleState, cell: Coords): boolean {
   return rowStars < starsPerUnit && colStars < starsPerUnit && regionStars < starsPerUnit;
 }
 
-function buildExplanation(
+/**
+ * The typed reason for the marks: the line's crosses pin where its stars go, and
+ * the cells beside those positions are decided.
+ *
+ * `crosses`/`stars` are the counts the case gate compared (`countCrosses` and
+ * `countStars` for the line), so the sentence repeats the numbers the rule read
+ * rather than the literal names of the pattern.
+ */
+function buildClaims(
   state: PuzzleState,
   lineKind: 'row' | 'column',
   lineIndex: number,
@@ -220,28 +228,28 @@ function buildExplanation(
   empties: Coords[],
   focus: Coords[],
   verdict: Coords[],
-): ExplanationInstance {
+  crosses: number,
+  stars: number,
+  placedStars: number,
+  verdictType: 'forceStar' | 'forceEmpty',
+): CellClaim[] {
   const size = state.def.size;
   const toCellId = (cell: Coords): CellId => coordToCellId(cell, size);
-  const lineId = lineKind === 'row' ? `row_${lineIndex}` : `col_${lineIndex}`;
-
-  return {
-    schemaId: SCHEMA_ID,
-    steps: [
-      {
-        kind: 'crossEmptyPattern',
-        entities: {
-          unit: { kind: lineKind, id: lineId, areaId: lineIndex },
-          pattern,
-          emptyCells: empties.map(toCellId),
-          focusCells: focus.map(toCellId),
-          verdictCells: verdict.map(toCellId),
-          // Highlighted by runtime.ts: the line reads these cells.
-          cells: [...empties.map(toCellId), ...verdict.map(toCellId)],
-        },
-      },
-    ],
-  };
+  return verdict.map((cell) => ({
+    cell: toCellId(cell),
+    value: verdictType === 'forceStar' ? 'star' as const : 'cross' as const,
+    reason: {
+      kind: 'linePattern' as const,
+      unit: { kind: lineKind, index: lineIndex },
+      pattern,
+      emptyCells: empties.map(toCellId),
+      focus: focus.map(toCellId),
+      verdict: verdict.map(toCellId),
+      crosses,
+      stars,
+      placedStars,
+    },
+  }));
 }
 
 function application(
@@ -253,6 +261,9 @@ function application(
   focus: Coords[],
   verdict: Coords[],
   verdictType: 'forceStar' | 'forceEmpty',
+  crosses: number,
+  stars: number,
+  placedStars: number,
 ): SchemaApplication {
   const size = state.def.size;
 
@@ -270,7 +281,10 @@ function application(
       cell: coordToCellId(cell, size),
       type: verdictType,
     })),
-    explanation: buildExplanation(state, lineKind, lineIndex, pattern, empties, focus, verdict),
+    claims: buildClaims(
+      state, lineKind, lineIndex, pattern, empties, focus, verdict,
+      crosses, stars, placedStars, verdictType,
+    ),
   };
 }
 
@@ -301,7 +315,7 @@ function lineApplications(
       const verdict = beside(focus);
       if (verdict.length > 0) {
         applications.push(
-          application(state, lineKind, lineIndex, 'fiveAdjacent', empties, focus, verdict, 'forceEmpty'),
+          application(state, lineKind, lineIndex, 'fiveAdjacent', empties, focus, verdict, 'forceEmpty', crosses, state.def.starsPerUnit, stars),
         );
       }
     } else {
@@ -312,7 +326,7 @@ function lineApplications(
         const verdict = beside(focus);
         if (verdict.length > 0) {
           applications.push(
-            application(state, lineKind, lineIndex, 'fiveSplit', empties, focus, verdict, 'forceEmpty'),
+            application(state, lineKind, lineIndex, 'fiveSplit', empties, focus, verdict, 'forceEmpty', crosses, state.def.starsPerUnit, stars),
           );
         }
       }
@@ -325,7 +339,7 @@ function lineApplications(
       const verdict = beside([...groups.group1, ...groups.group2]);
       if (verdict.length > 0) {
         applications.push(
-          application(state, lineKind, lineIndex, 'fourPairs', empties, [], verdict, 'forceEmpty'),
+          application(state, lineKind, lineIndex, 'fourPairs', empties, [], verdict, 'forceEmpty', crosses, state.def.starsPerUnit, stars),
         );
       }
     }
@@ -347,6 +361,9 @@ function lineApplications(
             [oneThenTwo.single],
             [oneThenTwo.single],
             'forceStar',
+            crosses,
+            state.def.starsPerUnit,
+            stars,
           ),
         );
       }
@@ -362,6 +379,9 @@ function lineApplications(
             oneThenTwo.pair,
             verdict,
             'forceEmpty',
+            crosses,
+            state.def.starsPerUnit,
+            stars,
           ),
         );
       }
@@ -374,7 +394,7 @@ function lineApplications(
     const verdict = beside(focus);
     if (verdict.length > 0) {
       applications.push(
-        application(state, lineKind, lineIndex, 'threeWithStar', empties, focus, verdict, 'forceEmpty'),
+        application(state, lineKind, lineIndex, 'threeWithStar', empties, focus, verdict, 'forceEmpty', crosses, state.def.starsPerUnit, stars),
       );
     }
   }

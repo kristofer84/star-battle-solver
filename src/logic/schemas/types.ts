@@ -70,79 +70,17 @@ export type SchemaDeduction =
   | AreaRelationDeduction;
 
 /**
- * Explanation step kind
- */
-export type ExplanationStepKind =
-  | 'countStarsInBand'
-  | 'countRegionQuota'
-  | 'partialRegionBandQuota'
-  | 'countRemainingStars'
-  | 'identifyCandidateBlocks'
-  | 'applyPigeonhole'
-  | 'fixRegionBandQuota'
-  | 'assignCageStars'
-  | 'eliminateOtherRegionCells'
-  | 'projectRegionOntoLine'
-  | 'runInUnit'
-  | 'countIntersectionStars'
-  | 'saturateBand'
-  | 'exclusionStar'
-  | 'pressuredStar'
-  | 'twoOfThreeInUnit'
-  | 'oneOfTwoInUnit'
-  | 'squeezeInUnit'
-  | 'setDifferential'
-  | 'lockedFootprint'
-  | 'branchCase'
-  | 'branchChain'
-  | 'squareCountingBand'
-  | 'smallShape'
-  | 'compositeShape'
-  | 'shapePressure'
-  | 'adjacentExclusion'
-  | 'sharedUnitConfined'
-  | 'regionPlacements'
-  | 'bandBlockDeficit'
-  | 'fishPattern'
-  | 'blockLattice'
-  | 'seaIsolation'
-  | 'entanglementPattern'
-  | 'entanglement'
-  | 'crossEmptyPattern'
-  | 'starAdjacency'
-  | 'regionProjection';
-
-
-/**
- * Explanation step
- */
-export interface ExplanationStep {
-  kind: ExplanationStepKind;
-  entities: Record<string, any>; // References to groups, bands, regions, blocks, cells
-}
-
-/**
- * Explanation instance
- */
-export interface ExplanationInstance {
-  schemaId: string;
-  steps: ExplanationStep[];
-}
-
-/**
  * Schema application: result of applying a schema
  */
 export interface SchemaApplication {
   schemaId: string;
   params: Record<string, any>; // concrete parameter values
   deductions: SchemaDeduction[];
-  explanation: ExplanationInstance;
   /**
-   * Typed reasons for the deductions, one per mark. When present these are the
-   * source of the hint text and the `explanation` instance is ignored: the
-   * renderer reads the numbers the schema decided with, and `validateClaims`
-   * refuses an application whose claims and deductions disagree. See
-   * `explanation/claims.ts` for why.
+   * Typed reasons for the deductions, one per mark. These are the source of the
+   * hint text: the renderer reads the numbers the schema decided with, and
+   * `validateClaims` refuses an application whose claims and deductions
+   * disagree. See `explanation/claims.ts` for why.
    */
   claims?: import('./explanation/claims').CellClaim[];
 }

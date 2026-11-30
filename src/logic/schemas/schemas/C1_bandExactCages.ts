@@ -7,7 +7,7 @@
  * Priority: 4
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import { enumerateBands } from '../helpers/bandHelpers';
 import { computeRemainingStarsInBand } from '../helpers/bandHelpers';
 import { getValidBlocksInBand } from '../helpers/blockHelpers';
@@ -104,35 +104,6 @@ export const C1Schema: Schema = {
 
       if (!hasUnknownCells) continue; // Skip if all cells are already filled
 
-      const explanation: ExplanationInstance = {
-        schemaId: 'C1_band_exactCages',
-        steps: [
-          {
-            kind: 'countStarsInBand',
-            entities: {
-              band: band.type === 'rowBand'
-                ? { kind: 'rowBand', rows: band.rows }
-                : { kind: 'colBand', cols: band.cols },
-              remainingStars: remaining,
-            },
-          },
-          {
-            kind: 'identifyCandidateBlocks',
-            entities: {
-              blocks: nonOverlappingBlocks.map(b => ({ kind: 'block2x2', blockId: b.id })),
-              blockCount: nonOverlappingBlocks.length,
-              solutionCount: packing.solutions.length,
-            },
-          },
-          {
-            kind: 'applyPigeonhole',
-            entities: {
-              note: 'Each block must contain exactly one star',
-            },
-          },
-        ],
-      };
-
       applications.push({
         schemaId: 'C1_band_exactCages',
         params: {
@@ -143,8 +114,10 @@ export const C1Schema: Schema = {
           blocks: nonOverlappingBlocks.map(b => b.id),
           solutionCount: packing.solutions.length,
         },
-        deductions: [], // C1 alone does not force specific cells
-        explanation,
+        // C1 alone does not force specific cells, so there is nothing a hint
+        // could mark and nothing to explain; the facts it publishes are in
+        // `params` for the cages rules that read them.
+        deductions: [],
       });
     }
 

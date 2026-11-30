@@ -11,7 +11,7 @@
  * The three files each restated that count in their own loop (kissing Ls with
  * the target being the other region, the M and the T with the target being the
  * same region), so the arithmetic lives here once and each schema supplies the
- * shape gate and the wording. The rule only has to be sound in one direction:
+ * shape gate and the claim. The rule only has to be sound in one direction:
  * the survivor count is an upper bound on the cells that could still take a
  * star, because viability (`isViableStarCandidate`) already drops every cell
  * that cannot, and blocking only removes more. Over-counting survivors loses a
@@ -22,10 +22,14 @@
  * stars", and it answers exactly "can these cells hold stars at the same time",
  * which is `canPackTogether` in `packingCapacity.ts`. The schemas call that
  * directly.
+ *
+ * The step builder that used to sit here (`shapePressureStep`, and the
+ * `shapePressureExplanation` wrapper) went with `explanations/templates.ts`:
+ * the schemas state the same count as a `wouldStarve` claim, so there is no
+ * second place for the wording to live.
  */
 
 import type { CellId } from '../model/types';
-import type { ExplanationInstance, ExplanationStep } from '../types';
 import { areAdjacent } from './cellHelpers';
 
 /** Shape letters the three detectors produce. */
@@ -70,57 +74,4 @@ export function pressuredCrosses(
     if (survivorsAfterStar(cell, target, size).length < required) crosses.push(cell);
   }
   return crosses;
-}
-
-/** "an L-shape", "an M-shape", "a T-shape". */
-function articleFor(shape: ShapeLetter): string {
-  return shape === 'T' ? 'a' : 'an';
-}
-
-export interface ShapePressuredExplanation {
-  shape: ShapeLetter;
-  /** The region that would come up short: `region_3`, areaId 3. */
-  unit: { kind: 'region'; id: string; areaId: number };
-  /** Every region the step highlights, the pressured one first. */
-  regionIds: number[];
-  /** Stars the pressured region still needs. */
-  remaining: number;
-  /** Its viable cells, i.e. the set the survivors are counted from. */
-  candidateCells: CellId[];
-  /** How many of those cells survive one forced cell's star; only for a single forced cell. */
-  survivors?: number;
-  forced: CellId[];
-  case: 'stars' | 'crosses';
-  /** Region cells, so the renderer can highlight the shape. */
-  cells: CellId[];
-}
-
-/**
- * One step for one conclusion. Callers that conclude both a star set and a
- * cross set for the same region push two of these, so each sentence states one
- * fact with the numbers that justify it.
- */
-export function shapePressureStep(step: ShapePressuredExplanation): ExplanationStep {
-  return {
-    kind: 'shapePressure',
-    entities: {
-      shape: step.shape,
-      shapeArticle: articleFor(step.shape),
-      case: step.case,
-      unit: step.unit,
-      regions: step.regionIds.map((regionId) => ({ kind: 'region', regionId })),
-      remaining: step.remaining,
-      candidateCells: step.candidateCells,
-      survivors: step.survivors,
-      forced: step.forced,
-      cells: step.cells,
-    },
-  };
-}
-
-export function shapePressureExplanation(
-  schemaId: string,
-  steps: ExplanationStep[],
-): ExplanationInstance {
-  return { schemaId, steps };
 }

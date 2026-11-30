@@ -62,10 +62,11 @@ describe('G7_exclusion', () => {
     expect(app!.params.case).toBe('full');
 
     expect(app!.deductions).toEqual([{ cell: 1, type: 'forceEmpty' }]);
-    // One claim per deduction, so the sentence names the first broken unit (the
-    // row); all of them stay visible in `params.units` above.
+    // One claim per deduction, all reading the first broken unit (the row); it
+    // names that unit, its placed count and every cell it crosses out. The other
+    // broken units stay visible in `params.units` above.
     expect(claimsText(app!, state)).toBe(
-      'row 1 still needs 0 stars among 8 cells, so R1C2 must be a cross.',
+      'row 1 already has all 2 of its stars, so R1C2, R1C3, R1C5, R1C6, R1C7, R1C8, R1C9 and R1C10 must all be crosses.',
     );
     expect(reasonOf(app!)).toEqual({
       kind: 'unitQuota',
@@ -132,13 +133,14 @@ describe('G7_exclusion', () => {
     expect(app!.params.units).toEqual(['region']);
     expect(app!.params.areaIds).toEqual([0]);
     expect(claimsText(app!, state)).toBe(
-      'region A still needs 0 stars among 12 cells, so R1C2 must be a cross.',
+      'region A already has all 2 of its stars, so R1C2, R1C3, R2C1, R2C2, R2C3, R3C3, R3C4, R4C2, R4C3, R5C2, R5C4 and R6C2 must all be crosses.',
     );
     expect(reasonOf(app!)).toMatchObject({ kind: 'unitQuota', unit: { kind: 'region', index: 0 }, need: 0 });
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 1 }]);
-    expect(narrative.baseHighlights?.regions).toEqual([]);
+    // The full region is the unit the sentence names, so it is highlighted.
+    expect(narrative.baseHighlights?.regions).toEqual([0]);
   });
 
   it('names a single full row and no other unit', async () => {
@@ -152,7 +154,7 @@ describe('G7_exclusion', () => {
     expect(app).toBeDefined();
     expect(app!.params.units).toEqual(['row']);
     expect(claimsText(app!, state)).toBe(
-      'row 1 still needs 0 stars among 8 cells, so R1C1 must be a cross.',
+      'row 1 already has all 2 of its stars, so R1C1, R1C2, R1C3, R1C5, R1C6, R1C8, R1C9 and R1C10 must all be crosses.',
     );
     expect(reasonOf(app!)).toMatchObject({ kind: 'unitQuota', unit: { kind: 'row', index: 0 }, need: 0 });
 

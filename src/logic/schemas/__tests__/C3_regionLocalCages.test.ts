@@ -117,7 +117,6 @@ describe('C3_regionLocalCages', () => {
       expect(app.schemaId).toBe('C3_regionLocalCages');
       expect(app).toHaveProperty('deductions');
       expect(app).toHaveProperty('params');
-      expect(app).toHaveProperty('explanation');
       expect(Array.isArray(app.deductions)).toBe(true);
       
       // All deductions should be forceEmpty (crosses)
@@ -128,9 +127,16 @@ describe('C3_regionLocalCages', () => {
         expect(typeof deduction.cell).toBe('number');
       }
       
-      // Check explanation structure
-      expect(app.explanation.schemaId).toBe('C3_regionLocalCages');
-      expect(Array.isArray(app.explanation.steps)).toBe(true);
+      // Every mark carries a typed reason naming the packings it rests on.
+      expect(app.claims).toHaveLength(app.deductions.length);
+      for (const claim of app.claims!) {
+        expect(claim.value).toBe('cross');
+        expect(claim.reason.kind).toBe('packing');
+        if (claim.reason.kind !== 'packing') continue;
+        expect(claim.reason.unit).toEqual({ kind: 'region', index: 0 });
+        expect(claim.reason.packings).toBeGreaterThan(0);
+        expect(claim.reason.cells).toContain(claim.cell);
+      }
     }
   });
 

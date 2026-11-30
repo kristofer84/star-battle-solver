@@ -47,6 +47,20 @@ export interface UnitRef {
 }
 
 /**
+ * The part of the board a quota is stated over.
+ *
+ * A row/column band (A3/A4, G3, G6), the complement of a band (G15's footprint),
+ * one 2x2 block (C4) or a region itself (G35). Naming it here is what lets
+ * `areaQuota` say "this unit must place N of its stars in this part of the
+ * board" without inventing a variant per direction.
+ */
+export type Area =
+  | { kind: 'band'; band: Band }
+  | { kind: 'outsideBand'; band: Band }
+  | { kind: 'block'; cells: CellId[] }
+  | { kind: 'region'; region: number };
+
+/**
  * One exact contribution to a band's star budget: how many stars a region puts
  * in the band, already placed included. `exact` is what stops a search lower
  * bound being spent as a total.
@@ -141,14 +155,157 @@ export type Reason =
   | { kind: 'confinement'; budget: BandBudget; region: number; cells: CellId[] }
   /** A band's remaining stars are exactly these cells, or exactly none of them. */
   | { kind: 'saturation'; budget: BandBudget; cells: CellId[] }
-  /** A hypothetical star would leave a unit short of cells. */
-  | { kind: 'wouldStarve'; cell: CellId; unit: UnitRef; needed: number; viable: CellId[] }
+  /**
+   * A hypothetical value would leave a unit short of cells.
+   *
+   * `assumed` is the value the argument supposes: G7/G8/G15/G30's cross side
+   * suppose a star and conclude a cross, G30's star side supposes a cross and
+   * concludes a star. It is the assumption the sentence names, so it cannot be
+   * hardcoded in the renderer.
+   */
+  | {
+    kind: 'wouldStarve';
+    cell: CellId;
+    unit: UnitRef;
+    needed: number;
+    viable: CellId[];
+    assumed?: 'star' | 'cross';
+  }
+  /** A unit must place exactly `quota` of its stars in `area`; `cells` is what it has there. */
+  | { kind: 'areaQuota'; unit: UnitRef; area: Area; quota: number; cells: CellId[] }
+  /** A region's band quota is exactly filled by 2x2 blocks that lie wholly inside it. */
+  | { kind: 'cageQuota'; unit: UnitRef; band: Band; quota: number; blocks: CellId[][]; cells: CellId[] }
+  /** Every packing of a region's 2x2 blocks avoids `cells`. */
+  | { kind: 'packing'; unit: UnitRef; band: Band; quota: number; packings: number; cells: CellId[] }
+  /** A region's remaining stars all sit in one line, so the rest of the line is empty. */
+  | { kind: 'lockedLine'; region: number; line: UnitRef; need: number; outside: CellId[] }
+  /** A unit and a group of regions cannot spend their quotas apart. */
+  | {
+    kind: 'intersectionCap';
+    unit: UnitRef;
+    unitNeed: number;
+    regions: number[];
+    regionsNeed: number;
+    unitOutsideCap: number;
+    regionsOutsideCap: number;
+    cells: CellId[];
+  }
+  /** A band whose mandatory regional contributions already fill it. */
+  | {
+    kind: 'bandFill';
+    band: Band;
+    needInBand: number;
+    contributions: Array<{ region: number; need: number; minIn: number; maxOut: number }>;
+    zeroRegions: number[];
+    cells: CellId[];
+  }
+  /** A line whose crosses pin where its last stars can sit. */
+  | {
+    kind: 'linePattern';
+    unit: UnitRef;
+    pattern: LinePattern;
+    emptyCells: CellId[];
+    focus: CellId[];
+    verdict: CellId[];
+    crosses: number;
+    /** The line's quota: "its 2 stars". */
+    stars: number;
+    /** Stars already on the line, which the 1+2 case reads. */
+    placedStars: number;
+  }
+  /** A band whose stars are packed into the same 2x2 windows in every packing. */
+  | {
+    kind: 'windows';
+    /** The band's units: the rows or columns it covers. */
+    units: UnitRef[];
+    /** Stars the band still needs. */
+    remaining: number;
+    /** The 2x2 windows every packing uses, as the four cells of each. */
+    blocks: CellId[][];
+    cells: CellId[];
+  }
+  /** A unit whose stars are packed into one contiguous run of empty cells. */
+  | { kind: 'runCells'; unit: UnitRef; need: number; run: CellId[]; cells: CellId[] }
+  /** An empty cell touches a star, so it is a cross. */
+  | { kind: 'adjacency'; star: CellId; cells: CellId[] }
+  /** Every quota-respecting placement of a region's stars keeps `minStars` in `area`. */
+  | { kind: 'projection'; region: number; area: Area; minStars: number; candidates: CellId[] }
+  /** A unit needs more stars than its own cells outside a shared set can hold. */
+  | { kind: 'sharedQuota'; unit: UnitRef; need: number; outsideCount: number; regions: number[]; cells: CellId[] }
+  /** The difference of two region composites of one unit. */
+  | {
+    kind: 'differential';
+    unit: UnitRef;
+    regionA: number;
+    regionB: number;
+    unitNeed: number;
+    /** Lower bound on region A's stars in the shared cells; read by both cases. */
+    lowA: number;
+    /** Upper bound on the unit's stars in the shared cells; read by the cross case. */
+    capB: number;
+    /** Lower bound on region B's stars in the difference; only the star case has it. */
+    lowB?: number;
+    /** Upper bound on region A's stars; only the star case has it. */
+    capA?: number;
+    cells: CellId[];
+  }
+  /** A unit meeting the union of three regions. */
+  | {
+    kind: 'composite';
+    unit: UnitRef;
+    regions: number[];
+    unitNeed: number;
+    regionsNeed: number;
+    empties: CellId[];
+    cells: CellId[];
+  }
+  /** A unit whose remaining cells are all claimed by tight units. */
+  | {
+    kind: 'seaIsolation';
+    unit: UnitRef;
+    need: number;
+    claimants: UnitRef[];
+    claimed: CellId[];
+    cells: CellId[];
+  }
+  /** A line whose remaining stars are exactly covered by disjoint lower bounds. */
+  | {
+    kind: 'lineSaturation';
+    unit: UnitRef;
+    need: number;
+    subsets: Array<{ cells: CellId[]; minStars: number; source: BoundSource }>;
+    cells: CellId[];
+  }
+  /** A mark every surviving case of a split forces. */
+  | { kind: 'caseCommon'; cases: number; cells: CellId[] }
+  /** Another unit's stars already fill the cells this claim crosses out. */
+  | { kind: 'otherUnitStars'; other: UnitRef; otherNeed: number; otherCells: CellId[]; cells: CellId[] }
   /** The cell is the only candidate shared by two units that both need a star. */
   | { kind: 'lastSharedCandidate'; units: UnitRef[]; cells: CellId[] }
   /** A case split: assuming the opposite dies, so this value holds. */
   | { kind: 'exhaustedCase'; assumption: { cell: CellId; value: 'star' | 'cross' }; contradiction: string; steps?: string[] }
   /** A catalogue or mined rule, with the cells it proved. */
   | { kind: 'pattern'; source: PatternSource; proved: CellId[] };
+
+/**
+ * Where a "at least N stars among these cells" bound comes from.
+ *
+ * Two producers feed it: G28's case split (every placement of one line forces a
+ * star in the subset) and G35's region placements. Both used to hand the
+ * renderer a finished sentence; the fields are what those sentences said.
+ */
+export type BoundSource =
+  | { kind: 'caseSplit'; line: UnitRef; placements: number }
+  | { kind: 'regionPlacement'; region: number };
+
+/** The line configurations G33 reads: the name picks the sentence. */
+export type LinePattern =
+  | 'fiveAdjacent'
+  | 'fiveSplit'
+  | 'fourPairs'
+  | 'oneThenTwoStar'
+  | 'oneThenTwoCross'
+  | 'threeWithStar';
 
 /**
  * Where a pattern's authority comes from.

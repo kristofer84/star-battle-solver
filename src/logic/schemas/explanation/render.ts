@@ -7,13 +7,13 @@
  * fields.
  */
 import type { BoardState } from '../model/types';
-import type { Band, BandBudget, CellClaim, Reason, UnitRef } from './claims';
+import type { Area, Band, BandBudget, BoundSource, CellClaim, LinePattern, Reason, UnitRef } from './claims';
 import {
   bandLabel,
+  blockLabel,
   cellLabel,
   cellListLabel,
   cellWord,
-  crossWord,
   regionListLabel,
   starWord,
 } from './labels';
@@ -25,6 +25,33 @@ function unitLabel(unit: UnitRef): string {
 
 function bandText(band: Band): string {
   return band.kind === 'rowBand' ? bandLabel(band.indices, 'row') : bandLabel(band.indices, 'column');
+}
+
+/** `in rows 3–4`, `in the 2×2 block at R1C1 to R2C2`, `outside rows 3–4`, `in region B`. */
+function areaText(area: Area, size: number): string {
+  switch (area.kind) {
+    case 'band':
+      return `in ${bandText(area.band)}`;
+    case 'outsideBand':
+      return `outside ${bandText(area.band)}`;
+    case 'block':
+      return `in the 2×2 block at ${blockLabel(area.cells, size)}`;
+    case 'region':
+      return `in ${regionListLabel([area.region])}`;
+  }
+}
+
+/** `it is a star` / `R1C1 and R1C2 must be stars`, reading the claim's own value. */
+function cellsVerdict(claim: CellClaim, cells: number[], size: number): string {
+  // A verdict list names the cells it is about, so it is never summarised: the
+  // hint panel marks one of them and the reader has to be able to find it.
+  const list = cellListLabel(cells, size, cells.length);
+  if (cells.length === 1) {
+    return claim.value === 'star' ? `${list} must be a star` : `${list} must be a cross`;
+  }
+  return claim.value === 'star'
+    ? `${list} must ${cells.length === 2 ? 'both' : 'all'} be stars`
+    : `${list} must ${cells.length === 2 ? 'both' : 'all'} be crosses`;
 }
 
 /** The contribution sentence for one region in a band budget. */
@@ -43,6 +70,14 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     case 'unitQuota': {
       const unit = unitLabel(reason.unit);
       const options = cellListLabel(reason.cells, size, 8);
+      // A unit with nothing left to place cannot take another star: D1's
+      // "quota already satisfied" case and G30's over-quota contradiction.
+      if (reason.need === 0) {
+        const held = reason.placed > 0
+          ? `already has all ${reason.placed} of its ${starWord(reason.placed)}`
+          : 'has no stars left to place';
+        return `${unit} ${held}, so ${cellsVerdict(claim, reason.cells, size)}.`;
+      }
       const filled = reason.cells.length === reason.need;
       const verdict = claim.value === 'star' ? 'a star' : 'a cross';
       if (!filled) {
@@ -92,7 +127,9 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     case 'wouldStarve': {
       const unit = unitLabel(reason.unit);
       const viable = cellListLabel(reason.viable, size, 8);
-      return `A star at ${label} would leave ${unit} with ${reason.viable.length} ${cellWord(reason.viable.length)} for the ${reason.needed} ${starWord(reason.needed)} it still needs${reason.viable.length > 0 ? ` (${viable})` : ''}, so ${label} must be a cross.`;
+      const assumed = reason.assumed === 'cross' ? 'cross' : 'star';
+      const conclusion = claim.value === 'star' ? 'a star' : 'a cross';
+      return `A ${assumed} at ${label} would leave ${unit} with ${reason.viable.length} ${cellWord(reason.viable.length)} for the ${reason.needed} ${starWord(reason.needed)} it still needs${reason.viable.length > 0 ? ` (${viable})` : ''}, so ${label} must be ${conclusion}.`;
     }
 
     case 'lastSharedCandidate': {
@@ -102,9 +139,13 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     }
 
     case 'exhaustedCase': {
+      // A case that carries the chain it was reasoned with (G27/G28's
+      // `describeChain` sentence) is stated verbatim: it already names the
+      // hypothesis, the forced marks, the rule that broke and the conclusion.
+      // A case without prose gets the assumption and its contradiction.
+      if (reason.steps && reason.steps.length > 0) return reason.steps.join(' ');
       const assumed = `${cellLabel(reason.assumption.cell, size)} as ${reason.assumption.value === 'star' ? 'a star' : 'a cross'}`;
-      const chain = reason.steps && reason.steps.length > 0 ? ` ${reason.steps.join(' ')}` : '';
-      return `Assuming ${assumed} fails: ${reason.contradiction}${chain} So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+      return `Assuming ${assumed} fails: ${reason.contradiction} So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
     }
 
     case 'pattern': {
@@ -122,6 +163,189 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
           return `${regionListLabel([source.region])} is a four-cell strip whose stars all fall in ${unitLabel(source.line)}, which rules out ${proved}, ${verdict}.`;
       }
     }
+
+    case 'areaQuota': {
+      const unit = unitLabel(reason.unit);
+      const area = areaText(reason.area, size);
+      const cells = cellListLabel(reason.cells, size, 8);
+      if (reason.quota === 0) {
+        return `${unit} cannot place a star ${area}, so ${cellsVerdict(claim, reason.cells, size)}.`;
+      }
+      if (reason.cells.length === reason.quota) {
+        return `${unit} must place ${reason.quota} ${starWord(reason.quota)} ${area}, and it has exactly ${reason.cells.length} ${cellWord(reason.cells.length)} there that can hold one, so ${cellsVerdict(claim, reason.cells, size)}.`;
+      }
+      return `${unit} must place ${reason.quota} ${starWord(reason.quota)} ${area}, among the ${reason.cells.length} ${cellWord(reason.cells.length)} it has there (${cells}), so ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+    }
+
+    case 'cageQuota': {
+      const unit = unitLabel(reason.unit);
+      const blocks = reason.blocks.map((cells) => blockLabel(cells, size)).join('; ');
+      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${reason.blocks.length} of its 2×2 blocks there lie wholly inside it (${blocks}), so each of them holds one of those stars and ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'packing': {
+      const unit = unitLabel(reason.unit);
+      const never = cellListLabel(reason.cells, size, 8);
+      return `${unit} must place ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)} using 2×2 blocks, and none of the ${reason.packings} ways they can pack there uses ${never}, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'lockedLine': {
+      const stars = reason.need === 1
+        ? 'its last star'
+        : `all ${reason.need} of its remaining stars`;
+      return `${regionListLabel([reason.region])} must place ${stars} inside ${unitLabel(reason.line)}, so every other cell in ${unitLabel(reason.line)} cannot hold one: ${cellsVerdict(claim, reason.outside, size)}.`;
+    }
+
+    case 'intersectionCap': {
+      const unit = unitLabel(reason.unit);
+      const regions = regionListLabel(reason.regions);
+      const regionVerb = reason.regions.length === 1 ? 'needs' : 'together need';
+      return `${unit} still needs ${reason.unitNeed} ${starWord(reason.unitNeed)} and ${regions} ${regionVerb} ${reason.regionsNeed} ${starWord(reason.regionsNeed)} more. At most ${reason.unitOutsideCap} ${starWord(reason.unitOutsideCap)} of the first fit outside the ${reason.cells.length} ${cellWord(reason.cells.length)} they share, and at most ${reason.regionsOutsideCap} of the second, so every shared cell holds a star: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'bandFill': {
+      const notes = reason.contributions.map((entry) => {
+        const region = regionListLabel([entry.region]);
+        if (entry.minIn === entry.need) {
+          return entry.need === 1
+            ? `${region} has no candidate outside ${bandText(reason.band)}, so its star falls there`
+            : `${region} has no candidate outside ${bandText(reason.band)}, so all ${entry.need} of its stars fall there`;
+        }
+        return `${region} needs ${entry.need} ${starWord(entry.need)} but can place at most ${entry.maxOut} outside, so at least ${entry.minIn} must fall there`;
+      });
+      const zero = regionListLabel(reason.zeroRegions);
+      return `${bandText(reason.band)} must contain ${reason.needInBand} ${starWord(reason.needInBand)}. ${notes.join('; ')}, which fills it exactly, so ${zero} must place every star outside it: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'linePattern':
+      return linePatternText(reason, claim, size);
+
+    case 'windows': {
+      const kind = reason.units[0]?.kind === 'column' ? 'column' : 'row';
+      const label = bandLabel(reason.units.map((unit) => unit.index), kind);
+      const head = label.charAt(0).toUpperCase() + label.slice(1);
+      const windows = reason.blocks
+        .map((cells) => `${cellLabel(cells[0], size)} to ${cellLabel(cells[cells.length - 1], size)}`)
+        .join('; ');
+      return `${head} need ${reason.remaining} more ${starWord(reason.remaining)}, and every packing of them uses the same ${reason.blocks.length} non-overlapping 2×2 window${reason.blocks.length === 1 ? '' : 's'}, at ${windows}, so each of those windows holds exactly one star.`;
+    }
+
+    case 'runCells': {
+      const unit = unitLabel(reason.unit);
+      const first = cellLabel(reason.run[0], size);
+      const last = cellLabel(reason.run[reason.run.length - 1], size);
+      const direction = reason.unit.kind === 'row' ? 'above and below' : 'to the left and right of';
+      const verb = reason.need === 1 ? 'holds' : 'hold';
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and its ${reason.run.length} empty ${cellWord(reason.run.length)} form one contiguous run, ${first} to ${last}. Whichever ${reason.need} of them ${verb} the ${starWord(reason.need)}, every cell ${direction} the run touches one of them, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'adjacency': {
+      const star = cellLabel(reason.star, size);
+      return `Stars cannot touch, not even diagonally, so every empty cell next to the star at ${star} must be a cross: ${cellListLabel(reason.cells, size, 8)}.`;
+    }
+
+    case 'projection': {
+      const region = regionListLabel([reason.region]);
+      if (reason.area.kind === 'region') {
+        return `${region} needs ${reason.minStars} ${starWord(reason.minStars)} but has only ${reason.candidates.length} candidate ${cellWord(reason.candidates.length)} left after filtering out placements that break a quota: ${cellListLabel(reason.candidates, size, 8)}.`;
+      }
+      return `Every quota-respecting placement of ${region}'s stars puts at least ${reason.minStars} of them ${areaText(reason.area, size)}, among ${cellListLabel(reason.candidates, size, 8)}.`;
+    }
+
+    case 'sharedQuota': {
+      const unit = unitLabel(reason.unit);
+      const regions = regionListLabel(reason.regions);
+      const shared = `the ${reason.cells.length} ${cellWord(reason.cells.length)} it shares with ${regions}`;
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)}, but at most ${reason.outsideCount} of them fit outside ${shared}, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'differential': {
+      const unit = unitLabel(reason.unit);
+      const regionA = regionListLabel([reason.regionA]);
+      const regionB = regionListLabel([reason.regionB]);
+      const shared = `the cells ${unit.toLowerCase()} shares with ${regionListLabel([reason.regionA, reason.regionB])}`;
+      if (claim.value === 'cross') {
+        return `${unit} needs ${reason.unitNeed} ${starWord(reason.unitNeed)} more, and ${shared} can hold at most ${reason.capB} of them. ${regionA} needs at least ${reason.lowA} of those, so ${regionB} can hold none there: ${cellsVerdict(claim, reason.cells, size)}.`;
+      }
+      const lowB = reason.lowB ?? 0;
+      const capA = reason.capA === 0 ? 'can hold none of them' : `can hold at most ${reason.capA ?? 0}`;
+      return `${unit} needs ${reason.unitNeed} ${starWord(reason.unitNeed)} more, and at least ${lowB} of them must fall in ${shared}. ${regionA} ${capA}, so ${regionB} must hold the remaining ${reason.cells.length}: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'composite': {
+      const unit = unitLabel(reason.unit);
+      const regions = regionListLabel(reason.regions);
+      const quotas = `${unit} needs ${reason.unitNeed} ${starWord(reason.unitNeed)} more and ${regions} together need ${reason.regionsNeed}`;
+      if (claim.value === 'star') {
+        return `${quotas}, while ${unit.toLowerCase()} meets them in ${reason.empties.length} empty ${cellWord(reason.empties.length)} that all fit a star: ${cellsVerdict(claim, reason.cells, size)}.`;
+      }
+      return `${quotas}, but the ${cellWord(reason.empties.length)} where ${unit.toLowerCase()} meets them ${reason.empties.length === 1 ? 'holds' : 'hold'} none of them under the 2×2 rule: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'seaIsolation': {
+      const unit = unitLabel(reason.unit);
+      const claimants = reason.claimants.map(unitLabel).join(' and ');
+      const verb = reason.claimants.length === 1 ? 'has' : 'have';
+      const pronoun = reason.claimants.length === 1 ? 'it has' : 'they have';
+      return `${unit} needs ${reason.need} more ${starWord(reason.need)}. ${claimants} ${verb} only as many empty cells left as ${pronoun} stars to place, so every one of those cells is a star. That accounts for exactly the ${reason.need} ${starWord(reason.need)} ${unit} still needs, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'lineSaturation': {
+      const unit = unitLabel(reason.unit);
+      const subsets = reason.subsets
+        .map((subset) => `at least ${subset.minStars} in {${cellListLabel(subset.cells, size, 8)}} (${boundSourceText(subset.source)})`)
+        .join('; ');
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)}, and disjoint subsets of it account for all of them: ${subsets}. So every other empty cell in ${unit} must be a cross: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'caseCommon': {
+      return `All ${reason.cases} cases of the split that survive force ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'otherUnitStars': {
+      const other = unitLabel(reason.other);
+      const otherCells = cellListLabel(reason.otherCells, size, 8);
+      const verdict = reason.otherNeed === 1 ? 'it is a star' : 'they must all be stars';
+      return `${other} still needs ${reason.otherNeed} ${starWord(reason.otherNeed)} and has only ${otherCells} left, so ${verdict}. Those cells are already spoken for, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+  }
+}
+
+/** Where a lower bound came from, in the words the hint uses. */
+function boundSourceText(source: BoundSource): string {
+  switch (source.kind) {
+    case 'caseSplit':
+      return `each of the ${source.placements} possible placements of ${unitLabel(source.line)} forces one there`;
+    case 'regionPlacement':
+      return `every quota-respecting placement of ${regionListLabel([source.region])}'s stars puts one there`;
+  }
+}
+
+/** The six line configurations G33 reads, one sentence each. */
+function linePatternText(reason: Extract<Reason, { kind: 'linePattern' }>, claim: CellClaim, size: number): string {
+  const unit = unitLabel(reason.unit);
+  const empties = cellListLabel(reason.emptyCells, size, 8);
+  const focus = cellListLabel(reason.focus, size, 8);
+  const direction = reason.unit.kind === 'row' ? 'vertically' : 'horizontally';
+  const verdict = cellsVerdict(claim, reason.verdict, size);
+  const pattern: LinePattern = reason.pattern;
+  const crosses = reason.crosses;
+  const stars = reason.stars;
+  const placedStars = reason.placedStars;
+
+  switch (pattern) {
+    case 'fiveAdjacent':
+      return `${unit} has ${crosses} crosses and ${reason.emptyCells.length} adjacent empty cells (${empties}), so its ${stars} stars sit at the 2nd and 4th of them (${focus}) and the cells ${direction} adjacent to those two are crosses: ${verdict}.`;
+    case 'fiveSplit':
+      return `${unit} has ${crosses} crosses and ${reason.emptyCells.length} empty cells split 2+3 (${empties}), so its ${stars} stars include the middle of the group of 3, ${focus}, and the cells ${direction} adjacent to it are crosses: ${verdict}.`;
+    case 'fourPairs':
+      return `${unit} has ${crosses} crosses and ${reason.emptyCells.length} empty cells split 2+2 (${empties}), so each pair holds one star and the cells ${direction} adjacent to either pair are crosses: ${verdict}.`;
+    case 'oneThenTwoStar':
+      return `${unit} has ${crosses} crosses and ${reason.emptyCells.length} empty cells split 1+2 (${empties}), so its ${stars} stars include the lone empty cell and ${focus} must be a star.`;
+    case 'oneThenTwoCross':
+      return `${unit} has ${crosses} crosses and ${reason.emptyCells.length} empty cells split 1+2 (${empties}), so one star is the lone empty cell and the other is in the pair (${focus}), and the cells ${direction} adjacent to the pair are crosses: ${verdict}.`;
+    case 'threeWithStar':
+      return `${unit} has ${placedStars} star, ${crosses} crosses and ${reason.emptyCells.length} contiguous empty cells (${empties}); its last star must be at ${focus}, so the cells ${direction} adjacent to it are crosses: ${verdict}.`;
   }
 }
 
@@ -131,11 +355,14 @@ export function renderClaims(claims: CellClaim[], state: BoardState): string {
   const sentences: string[] = [];
   const ordered = [...claims].sort((a, b) => Number(a.context === true) - Number(b.context === true));
   for (const claim of ordered) {
-    const key = `${claim.cell}:${claim.value}:${claim.reason.kind}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     const text = renderReason(claim.reason, claim, state).trim();
-    if (text) sentences.push(text);
+    // Dedupe by sentence, not by cell: a reason that states one fact about a
+    // set ("those three cells are stars", "every neighbour of this star is a
+    // cross") renders the same sentence for each of its claims, and the reader
+    // needs it once.
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    sentences.push(text);
   }
   return sentences.join(' ');
 }

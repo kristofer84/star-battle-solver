@@ -27,7 +27,8 @@
  * other projection schemas (D1/D2), after the counting rules that answer first.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { BoardState, CellId, Region } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
@@ -96,30 +97,32 @@ function viableCells(state: BoardState, region: Region, counts: StarCounts): Cel
   return viable;
 }
 
-function buildExplanation(
+/**
+ * The typed reason for the crosses: the region's remaining stars are all inside
+ * the line, so the line's quota is spent on them and nothing else in it can be
+ * a star.
+ *
+ * The deduction the schema also emits (an area fact over the region's viable
+ * cells) is not a mark, so it gets no claim; the crosses are the part a hint can
+ * act on.
+ */
+function buildClaims(
   regionId: number,
   line: { kind: 'row' | 'column'; index: number },
-  remainingStars: number,
+  remaining: number,
   forcedEmpty: CellId[],
-): ExplanationInstance {
-  return {
-    schemaId: 'G3_lockedLine',
-    steps: [
-      {
-        kind: 'projectRegionOntoLine',
-        entities: {
-          region: { kind: 'region', id: `region_${regionId}`, regionId },
-          unit: {
-            kind: line.kind,
-            id: line.kind === 'row' ? `row_${line.index}` : `col_${line.index}`,
-            areaId: line.index,
-          },
-          remainingStars,
-          forcedEmpty,
-        },
-      },
-    ],
-  };
+): CellClaim[] {
+  return forcedEmpty.map((cell) => ({
+    cell,
+    value: 'cross' as const,
+    reason: {
+      kind: 'lockedLine' as const,
+      region: regionId,
+      line: { kind: line.kind, index: line.index },
+      need: remaining,
+      outside: forcedEmpty,
+    },
+  }));
 }
 
 export const G3Schema: Schema = {
@@ -195,7 +198,7 @@ export const G3Schema: Schema = {
           forcedEmpty,
         },
         deductions,
-        explanation: buildExplanation(region.id, line, regionRemaining, forcedEmpty),
+        claims: buildClaims(region.id, line, regionRemaining, forcedEmpty),
       });
     }
 

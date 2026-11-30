@@ -104,9 +104,8 @@ describe('G17_adjacentExclusion', () => {
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 8, col: 1 }]);
-    // The witness unit is carried by the claim's `reason`, not by a region
-    // highlight: the claims path highlights cells.
-    expect(narrative.baseHighlights?.regions).toEqual([]);
+    // The witness unit the sentence names is highlighted from the reason.
+    expect(narrative.baseHighlights?.regions).toEqual([7]);
   });
 
   it('crosses a cell whose row cannot place its stars away from it', async () => {

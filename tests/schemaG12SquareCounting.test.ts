@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { G12Schema } from '../src/logic/schemas/schemas/G12_squareCounting';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -71,12 +70,19 @@ describe('G12_squareCounting', () => {
     // No single cell is in both packings, so nothing is a star.
     expect(bandApp(apps, 'stars')).toBeUndefined();
 
-    // A window set is a set fact over cells, not a mark, so this application
-    // states no claim and the narrative still comes from the explanation.
-    expect(blocks!.claims).toBeUndefined();
-    expect(renderExplanation(blocks!.explanation, ctxOf(state))).toEqual([
+    // A window set is a set fact over cells, not a mark, so the application
+    // states it as a context claim: the band, its need and the two windows.
+    expect(blocks!.claims).toHaveLength(1);
+    expect(blocks!.claims![0].context).toBe(true);
+    expect(blocks!.claims![0].reason).toMatchObject({
+      kind: 'windows',
+      units: [{ kind: 'row', index: 0 }, { kind: 'row', index: 1 }],
+      remaining: 2,
+      blocks: [[0, 1, 10, 11], [2, 3, 12, 13]],
+    });
+    expect(renderClaims(blocks!.claims!, ctxOf(state).state)).toEqual([
       'Rows 1–2 need 2 more stars, and every packing of them uses the same 2 non-overlapping 2×2 windows, at R1C1 to R2C2; R1C3 to R2C4, so each of those windows holds exactly one star.',
-    ]);
+    ].join(' '));
 
     const narrative = buildSchemaNarrative(blocks!, state);
     expect(narrative.baseHighlights?.rows).toEqual([0, 1]);

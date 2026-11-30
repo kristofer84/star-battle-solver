@@ -61,11 +61,10 @@ describe('G14_compositeShapes', () => {
     ]);
 
     expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
-    // One sentence per claim: a filled set renders the whole set, so a k-cell
-    // sweep repeats it k times (see the port report).
+    // One sentence for the set: the two claims render the same sentence, and
+    // `renderClaims` states it once.
     expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
-      'row 6 still needs 2 stars and has only 2 cells left, so R6C1 and R6C3 must both be stars. '
-      + 'row 6 still needs 2 stars and has only 2 cells left, so R6C1 and R6C3 must both be stars.',
+      'row 6 still needs 2 stars and has only 2 cells left, so R6C1 and R6C3 must both be stars.',
     );
   });
 
@@ -90,12 +89,19 @@ describe('G14_compositeShapes', () => {
       { cell: 52, type: 'forceEmpty' },
     ]);
 
-    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['pattern', 'pattern', 'pattern']);
-    // One sentence per ruled-out cell, each naming that cell.
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['composite', 'composite', 'composite']);
+    // The composite states row 6's need, the union's need and the cells; it names
+    // all three ruled-out cells in one sentence.
+    const composite = app!.claims![0].reason;
+    expect(composite).toMatchObject({
+      kind: 'composite',
+      unit: { kind: 'row', index: 5 },
+      regions: [0, 1, 2],
+      empties: [50, 51, 52],
+      cells: [50, 51, 52],
+    });
     expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
-      [1, 2, 3]
-        .map((col) => `The union of regions A, B and C in row 6 rules out R6C${col}, so R6C${col} must be a cross.`)
-        .join(' '),
+      'row 6 needs 2 stars more and regions A, B and C together need 4, but the cells where row 6 meets them hold none of them under the 2×2 rule: R6C1, R6C2 and R6C3 must all be crosses.',
     );
   });
 

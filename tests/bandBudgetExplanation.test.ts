@@ -320,9 +320,10 @@ describe('the sentence the recorded position produces', () => {
   it('says a cell is a cross when its region has no star left to spend in the band', async () => {
     // Region G must place nothing in columns 1–3, so its one empty cell there is
     // a cross. `saturation` would print "must all be stars" here (the cell count
-    // equals the band's one remaining star), so the claim states the zero.
+    // equals the band's one remaining star), so the claim states the unit's own
+    // quota: it already holds all of its stars.
     expect(await sentenceFor(B2Schema, { cols: [0, 1, 2], targetRegionId: 6 })).toBe(
-      'region G still needs 0 stars among 1 cell, so R9C3 must be a cross.',
+      'region G already has all 1 of its star, so R9C3 must be a cross.',
     );
   });
 
@@ -332,11 +333,10 @@ describe('the sentence the recorded position produces', () => {
     const app = apps.find((entry) => entry.params.regionId === 2 && entry.params.bandType === 'rowBand' && JSON.stringify(entry.params.band) === '[0]');
     expect(app).toBeDefined();
     expect(marksOf(app!).map((mark) => mark.cell)).toEqual([7, 8]);
+    // One sentence for the set: both claims render the same sentence, which
+    // names the region, its need, the band and both cells.
     expect(renderClaims(app!.claims!, first)).toBe(
-      'region C still needs 2 stars in row 1; everything that region can still place sits in row 1, so R1C8 and R1C9 must both be stars. '
-      // One sentence per claim: a two-cell conclusion repeats the sentence that
-      // names both cells (same shape as the ported F1 and G14).
-      + 'region C still needs 2 stars in row 1; everything that region can still place sits in row 1, so R1C8 and R1C9 must both be stars.',
+      'region C still needs 2 stars in row 1; everything that region can still place sits in row 1, so R1C8 and R1C9 must both be stars.',
     );
   });
 

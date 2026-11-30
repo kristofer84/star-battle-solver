@@ -9,7 +9,8 @@
  * Priority: 5
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { BoardState, RowBand, ColumnBand, Region, Block2x2 } from '../model/types';
 import { enumerateBands, computeRemainingStarsInBand } from '../helpers/bandHelpers';
 import {
@@ -127,42 +128,25 @@ export const C3RegionLocalCagesSchema: Schema = {
         }
 
         if (deductions.length > 0) {
-          // Build explanation
-          const explanation: ExplanationInstance = {
-            schemaId: 'C3_regionLocalCages',
-            steps: [
-              {
-                kind: 'countRegionQuota',
-                entities: {
-                  region: { kind: 'region', regionId: region.id },
-                  band: band.type === 'rowBand'
-                    ? { kind: 'rowBand', rows: band.rows }
-                    : { kind: 'colBand', cols: band.cols },
-                  quota,
-                },
-              },
-              {
-                kind: 'identifyCandidateBlocks',
-                entities: {
-                  blocks: regionBlocks.map(b => ({ kind: 'block2x2', blockId: b.id })),
-                  blockCount: regionBlocks.length,
-                },
-              },
-              {
-                kind: 'applyPigeonhole',
-                entities: {
-                  note: `Found ${packing.solutions.length} valid packings of ${quota} blocks`,
-                },
-              },
-              {
-                kind: 'eliminateOtherRegionCells',
-                entities: {
-                  cells: deductions.map(d => ({ kind: 'cell', cell: d.cell })),
-                  reason: 'Cells never appear in any valid packing',
-                },
-              },
-            ],
-          };
+          // Every packing of the region's quota of 2x2 blocks inside this band
+          // avoids these cells, so no star can sit in them. The sentence must
+          // not say "all other region cells in this band are empty", which is
+          // stronger than the enumeration proves; the claim names the cells the
+          // packing kept out.
+          const claims: CellClaim[] = deductions.map((deduction) => ({
+            cell: deduction.cell,
+            value: 'cross' as const,
+            reason: {
+              kind: 'packing' as const,
+              unit: { kind: 'region' as const, index: region.id },
+              band: band.type === 'rowBand'
+                ? { kind: 'rowBand' as const, indices: band.rows }
+                : { kind: 'colBand' as const, indices: band.cols },
+              quota,
+              packings: packing.solutions.length,
+              cells: deductions.map((entry) => entry.cell),
+            },
+          }));
 
           applications.push({
             schemaId: 'C3_regionLocalCages',
@@ -170,6 +154,7 @@ export const C3RegionLocalCagesSchema: Schema = {
               cell: d.cell,
               type: 'forceEmpty',
             })),
+            claims,
             params: {
               regionId: region.id,
               band: {
@@ -180,7 +165,6 @@ export const C3RegionLocalCagesSchema: Schema = {
               quota,
               solutionCount: packing.solutions.length,
             },
-            explanation,
           });
         }
       }

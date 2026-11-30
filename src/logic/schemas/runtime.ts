@@ -8,12 +8,13 @@ import type { HintHighlight } from '../../types/hints';
 import { puzzleStateToBoardState } from './model/state';
 import type { BoardState } from './model/types';
 import { getAllSchemas, getBranchSchemas } from './registry';
-import type { Deduction, ExplanationInstance, SchemaApplication, SchemaBranch, SchemaContext, SchemaDeduction } from './types';
+import type { Deduction, SchemaApplication, SchemaBranch, SchemaContext, SchemaDeduction } from './types';
 import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
 import { judgeCellSplit } from './verification/branchCompletion';
-import { renderExplanation } from './explanations/templates';
 import { renderClaims } from './explanation/render';
+import type { CellClaim } from './explanation/claims';
 import { validateClaims } from './explanation/validate';
+import { claimHighlights } from './explanation/highlights';
 import { clearPackingCache } from './helpers/blockPacking';
 import type { SolverContext } from '../solverContext';
 import { contextNow, resolveSolverContext } from '../solverContext';
@@ -86,221 +87,29 @@ export interface SchemaSearchOptions {
 }
 
 /**
- * Convert schema application to hint format
- */
-function pushUnitHighlight(highlights: HintHighlight, unit: { kind?: string; areaId?: number }): void {
-  if (unit.areaId === undefined) return;
-  if (unit.kind === 'row') highlights.rows?.push(unit.areaId);
-  else if (unit.kind === 'column') highlights.cols?.push(unit.areaId);
-  else if (unit.kind === 'region') highlights.regions?.push(unit.areaId);
-}
-
-function schemaApplicationToHint(app: SchemaApplication, state: PuzzleState): {
-  id: string;
-  technique: 'schema-based';
-  explanation: string;
-  forcedStars: Array<{ row: number; col: number }>;
-  forcedCrosses: Array<{ row: number; col: number }>;
-  highlights?: HintHighlight;
-} {
-  const { def } = state;
-
-
-  // Convert deductions to hint format
-  const forcedStars: Array<{ row: number; col: number }> = [];
-  const forcedCrosses: Array<{ row: number; col: number }> = [];
-
-  for (const deduction of app.deductions) {
-    // Only cell deductions turn into marks here. Area, block, exclusive-set and
-    // area-relation facts need the deduction pool, and mainSolver reads them
-    // through src/logic/schemas/deductionBridge.ts.
-    if ('kind' in deduction) continue;
-    const row = Math.floor(deduction.cell / def.size);
-    const col = deduction.cell % def.size;
-
-    if (deduction.type === 'forceStar') {
-      forcedStars.push({ row, col });
-    } else {
-      forcedCrosses.push({ row, col });
-    }
-  }
-
-  // Build explanation text using templates
-  const ctx: SchemaContext = {
-    state: puzzleStateToBoardState(state),
-    puzzleState: state,
-  };
-  const explanationLines = renderExplanation(app.explanation, ctx);
-
-  // Extract highlights from explanation entities
-  const highlights: HintHighlight = {
-    cells: [],
-    rows: [],
-    cols: [],
-    regions: [],
-  };
-
-  for (const step of app.explanation.steps) {
-    if (step.entities.band) {
-      if (step.entities.band.rows) {
-        highlights.rows?.push(...step.entities.band.rows);
-      }
-      if (step.entities.band.cols) {
-        highlights.cols?.push(...step.entities.band.cols);
-      }
-    }
-    // G1 names the 2×2 window it reasons about; highlight all four cells.
-    if (step.entities.block?.cells) {
-      for (const cellId of step.entities.block.cells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
-      }
-    }
-    // G2 names the unit whose quota fills exactly; highlight that row/column/region.
-    if (step.entities.unit) {
-      pushUnitHighlight(highlights, step.entities.unit);
-    }
-    // G4 names the contiguous run it reasons about; highlight those cells too.
-    if (Array.isArray(step.entities.runCells)) {
-      for (const cellId of step.entities.runCells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
-      }
-    }
-    // G9 names the unit cells it reasons about; highlight those too.
-    if (Array.isArray(step.entities.unitCells)) {
-      for (const cellId of step.entities.unitCells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
-      }
-    }
-    // G12-G14 name the cells their rule reads; highlight them.
-    if (Array.isArray(step.entities.cells)) {
-      for (const cellId of step.entities.cells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / def.size), col: cellId % def.size });
-      }
-    }
-    // G7 names the units a hypothetical star would break; highlight each one.
-    if (Array.isArray(step.entities.units)) {
-      for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
-        pushUnitHighlight(highlights, unit);
-      }
-    }
-    if (step.entities.regions) {
-      const regionIds = (step.entities.regions as any[])
-        .map((r: any) => r.regionId)
-        .filter((id: any) => id !== undefined);
-      highlights.regions?.push(...regionIds);
-    }
-    if (step.entities.region) {
-      highlights.regions?.push((step.entities.region as any).regionId);
-    }
-  }
-
-  // Add deduction cells to highlights (cell deductions only; wider facts carry
-  // their own candidate lists through the deduction bridge).
-  for (const deduction of app.deductions) {
-    if ('kind' in deduction) continue;
-    const row = Math.floor(deduction.cell / def.size);
-    const col = deduction.cell % def.size;
-    highlights.cells?.push({ row, col });
-  }
-
-  return {
-    id: `schema-${app.schemaId}-${Date.now()}`,
-    technique: 'schema-based',
-    explanation: explanationLines.join(' ') || `Schema ${app.schemaId} found ${app.deductions.length} deduction(s)`,
-    forcedStars,
-    forcedCrosses,
-    highlights: highlights.cells?.length || highlights.rows?.length || highlights.cols?.length || highlights.regions?.length
-      ? highlights
-      : undefined,
-  };
-}
-
-/**
  * Build schema narrative (explanation + visual highlights), without forcing moves.
+ *
+ * The only source of hint prose is the application's typed claims: every schema
+ * states each mark as a `CellClaim`, and `renderClaims` writes one sentence per
+ * claim. An application whose claims disagree with its deductions (or which
+ * carries no claims at all) narrates nothing, because the alternative - a
+ * second, untyped description - is what let six wrong explanations ship in
+ * 2026-11.
  */
 export function buildSchemaNarrative(
   app: SchemaApplication,
   state: PuzzleState
 ): { baseExplanation: string; baseHighlights?: HintHighlight } {
   const ctx: SchemaContext = { state: puzzleStateToBoardState(state), puzzleState: state };
-  // A schema that carries typed claims is described from them: the prose comes
-  // from the numbers it decided with, not from a parallel step list.
-  if (app.claims && app.claims.length > 0) {
-    const problems = validateClaims(app.claims, app.deductions, ctx.state);
-    if (problems.length === 0) {
-      const highlights: HintHighlight = { cells: [], rows: [], cols: [], regions: [] };
-      for (const claim of app.claims) {
-        highlights.cells?.push({ row: Math.floor(claim.cell / state.def.size), col: claim.cell % state.def.size });
-      }
-      return { baseExplanation: renderClaims(app.claims, ctx.state), baseHighlights: highlights };
-    }
-    // Invalid claims: say nothing rather than describe a deduction with a reason
-    // that does not hold. The caller drops the application.
+  if (!app.claims || app.claims.length === 0) {
     return { baseExplanation: '', baseHighlights: undefined };
   }
-  const explanationLines = renderExplanation(app.explanation, ctx);
-
-  const highlights: HintHighlight = { cells: [], rows: [], cols: [], regions: [] };
-
-  for (const step of app.explanation.steps) {
-    if (step.entities.band) {
-      if (step.entities.band.rows) highlights.rows?.push(...step.entities.band.rows);
-      if (step.entities.band.cols) highlights.cols?.push(...step.entities.band.cols);
-    }
-    // G1 names the 2×2 window it reasons about; highlight all four cells.
-    if (step.entities.block?.cells) {
-      for (const cellId of step.entities.block.cells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
-      }
-    }
-    // G2 names the unit whose quota fills exactly; highlight that row/column/region.
-    if (step.entities.unit) {
-      pushUnitHighlight(highlights, step.entities.unit);
-    }
-    // G4 names the contiguous run it reasons about; highlight those cells too.
-    if (Array.isArray(step.entities.runCells)) {
-      for (const cellId of step.entities.runCells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
-      }
-    }
-    // G9 names the unit cells it reasons about; highlight those too.
-    if (Array.isArray(step.entities.unitCells)) {
-      for (const cellId of step.entities.unitCells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
-      }
-    }
-    // G12-G14 name the cells their rule reads; highlight them.
-    if (Array.isArray(step.entities.cells)) {
-      for (const cellId of step.entities.cells as number[]) {
-        highlights.cells?.push({ row: Math.floor(cellId / state.def.size), col: cellId % state.def.size });
-      }
-    }
-    // G7 names the units a hypothetical star would break; highlight each one.
-    if (Array.isArray(step.entities.units)) {
-      for (const unit of step.entities.units as Array<{ kind?: string; areaId?: number }>) {
-        pushUnitHighlight(highlights, unit);
-      }
-    }
-    if (step.entities.regions) {
-      const regionIds = (step.entities.regions as any[])
-        .map((r: any) => r.regionId)
-        .filter((id: any) => id !== undefined);
-      highlights.regions?.push(...regionIds);
-    }
-    if (step.entities.region) {
-      highlights.regions?.push((step.entities.region as any).regionId);
-    }
-  }
-
-  // Do NOT add deduction cells here; the verifier will add the final result cell.
-  const baseHighlights =
-    (highlights.cells?.length || highlights.rows?.length || highlights.cols?.length || highlights.regions?.length)
-      ? highlights
-      : undefined;
+  const problems = validateClaims(app.claims, app.deductions, ctx.state);
+  if (problems.length > 0) return { baseExplanation: '', baseHighlights: undefined };
 
   return {
-    baseExplanation: explanationLines.join(' ') || `Schema ${app.schemaId} found ${app.deductions.length} candidate deduction(s).`,
-    baseHighlights,
+    baseExplanation: renderClaims(app.claims, ctx.state),
+    baseHighlights: claimHighlights(app.claims, ctx.state),
   };
 }
 
@@ -362,6 +171,29 @@ function dumpSchemaTimings(): void {
     `budget stop: ${lastSchemaPass.stoppedByBudget}, hit: ${lastSchemaPass.hit ?? 'none'}`,
   );
   for (const [id, ms] of rows) console.debug(`[schema]   ${id} ${ms.toFixed(2)}ms`);
+}
+
+/**
+ * Keep only the claims whose mark survived deduction filtering, plus the context
+ * claims.
+ *
+ * The passes below drop a deduction for a cell that is already settled, so the
+ * application they return marks fewer cells than the schema originally stated.
+ * Leaving the claims untouched makes `validateClaims` reject the application
+ * ("mark claim has no deduction") and the hint falls back to the generic
+ * technique sentence; this keeps the two lists describing the same marks.
+ */
+function filterClaims(app: SchemaApplication): SchemaApplication {
+  if (!app.claims || app.claims.length === 0) return app;
+  const marks = new Set(
+    app.deductions
+      .filter((deduction): deduction is Deduction => !('kind' in deduction))
+      .map((deduction) => deduction.cell),
+  );
+  return {
+    ...app,
+    claims: app.claims.filter((claim) => claim.context === true || marks.has(claim.cell)),
+  };
 }
 
 /**
@@ -502,7 +334,7 @@ export async function findBestSchemaApplication(
 
       // Filter deductions immediately (so we can early-exit on real work)
       applications = applications
-        .map(app => ({
+        .map(app => filterClaims({
           ...app,
           deductions: app.deductions.filter(ded => {
             if ('kind' in ded) return true;
@@ -642,7 +474,7 @@ export async function findBranchSchemaApplication(
           completionOutcome: judged.outcome,
         },
         deductions,
-        explanation: branchExplanation(schema.id, judged.branches, deductions),
+        claims: branchClaims(judged.branches, deductions),
       };
     } catch (error) {
       console.warn(`Error branching schema ${schema.id}:`, error);
@@ -659,25 +491,20 @@ export async function findBranchSchemaApplication(
 }
 
 /**
- * Explanation for a resolved split.
+ * The typed reasons for the marks a resolved split produced.
  *
- * A case that carries prose (G27/G28, where the chain rule assembled it from the
- * propagation trace) contributes that sentence verbatim through a `branchChain`
- * step. Every other dead case keeps the `branchCase` template, which names the
- * assumption and the contradiction.
+ * A mark whose cell is the negation of a dead case's hypothesis is explained by
+ * that case: the assumption, the contradiction and, when the case assembled one
+ * (G27/G28's `describeChain` sentence), the chain prose it was reasoned with.
+ * A mark no dead case reaches came from the cross-case intersection - every
+ * surviving case forces it - and is stated as that, with the number of cases.
  *
- * Only the cases that produced an emitted mark are explained when prose is
- * available: a split can kill several placements and the ones whose crosses are
- * already on the board, or that resolve to the same cell, would pad the
- * explanation with reasoning the hint does not act on. When no dead case
- * produced a mark (the mark came from the cross-case intersection), every dead
- * case is kept, which is what the pass did before prose existed.
+ * Only the cases that produced an emitted mark are used when any did: a split
+ * can kill several placements and the ones whose crosses are already on the
+ * board, or that resolve to the same cell, would pad the explanation with
+ * reasoning the hint does not act on.
  */
-export function branchExplanation(
-  schemaId: string,
-  branches: SchemaBranch[],
-  marks: Deduction[] = [],
-): ExplanationInstance {
+export function branchClaims(branches: SchemaBranch[], marks: Deduction[] = []): CellClaim[] {
   const dead = branches.filter((branch) => branch.contradiction);
   const markKeys = new Set(marks.map((mark) => `${mark.cell}|${mark.type}`));
   const actedOn = dead.filter((branch) =>
@@ -688,24 +515,52 @@ export function branchExplanation(
     }),
   );
   const explained = actedOn.length > 0 ? actedOn : dead;
+  const survivingCases = branches.filter((branch) => !branch.contradiction).length;
 
-  return {
-    schemaId,
-    steps: explained.map((branch) =>
-      branch.explanation
-        ? {
-            kind: 'branchChain' as const,
-            entities: { text: branch.explanation },
-          }
-        : {
-            kind: 'branchCase' as const,
-            entities: {
-              hypothesis: branch.hypothesis,
-              contradiction: branch.contradiction,
-            },
-          },
-    ),
-  };
+  const claims: CellClaim[] = [];
+  const unresolved: Deduction[] = [];
+  for (const mark of marks) {
+    const branch = explained.find((candidate) => candidate.hypothesis.some((hypothesis) => {
+      if ('kind' in hypothesis) return false;
+      const negation = hypothesis.type === 'forceStar' ? 'forceEmpty' : 'forceStar';
+      return hypothesis.cell === mark.cell && negation === mark.type;
+    }));
+    const hypothesis = branch?.hypothesis.find(
+      (entry): entry is Deduction => !('kind' in entry) && entry.cell === mark.cell,
+    );
+    if (!branch || !hypothesis || !branch.contradiction) {
+      unresolved.push(mark);
+      continue;
+    }
+    claims.push({
+      cell: mark.cell,
+      value: mark.type === 'forceStar' ? 'star' : 'cross',
+      reason: {
+        kind: 'exhaustedCase',
+        assumption: {
+          cell: mark.cell,
+          value: hypothesis.type === 'forceStar' ? 'star' : 'cross',
+        },
+        contradiction: branch.contradiction,
+        steps: branch.explanation ? [branch.explanation] : undefined,
+      },
+    });
+  }
+
+  if (unresolved.length > 0) {
+    // The cross-case intersection: the same cell is forced in every case that
+    // survives, so it does not depend on which one holds.
+    const cells = unresolved.map((mark) => mark.cell);
+    for (const mark of unresolved) {
+      claims.push({
+        cell: mark.cell,
+        value: mark.type === 'forceStar' ? 'star' : 'cross',
+        reason: { kind: 'caseCommon', cases: survivingCases, cells },
+      });
+    }
+  }
+
+  return claims;
 }
 
 /**
@@ -840,10 +695,10 @@ export async function getAllSchemaApplications(
       return true;
     });
 
-    return {
+    return filterClaims({
       ...app,
       deductions: validDeductions,
-    };
+    });
   }).filter(app => app.deductions.length > 0);
 
   // Only a pass that ran to the end describes the position. A truncated one (a

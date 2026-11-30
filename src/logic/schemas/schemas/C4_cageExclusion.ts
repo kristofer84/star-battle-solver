@@ -7,43 +7,45 @@
  * Priority: 4
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import type { Block2x2, Group } from '../model/types';
 import { isStarCandidate } from '../helpers/cellHelpers';
 import { getGroupsIntersectingCells, getQuotaInBlock } from '../helpers/blockHelpers';
 
+/** The unit a `Group` names, in the claim vocabulary. */
+function unitOf(group: Group): UnitRef {
+  const index = Number(group.id.replace(/^[a-z]+_/, ''));
+  if (group.kind === 'row') return { kind: 'row', index };
+  if (group.kind === 'column') return { kind: 'column', index };
+  return { kind: 'region', index };
+}
+
 /**
- * Build C4 explanation
+ * The typed reason for one block: the group's quota inside the 2x2 window.
+ *
+ * A 2x2 block holds at most one star, so a group that must place none of its
+ * stars here cannot use any of its cells in it (crosses), and a group that must
+ * place one has only the candidates the caller kept (a star when one is left).
  */
-function buildC4Explanation(
+function buildC4Claims(
   block: Block2x2,
   group: Group,
   caseType: 'exclude' | 'forceIn',
-  quota: number
-): ExplanationInstance {
-  return {
-    schemaId: 'C4_cageExclusion',
-    steps: [
-      {
-        kind: 'identifyCandidateBlocks',
-        entities: {
-          block: { kind: 'block2x2', blockId: block.id },
-          note: 'This 2×2 block can contain only one star',
-        },
-      },
-      {
-        kind: 'countRegionQuota',
-        entities: {
-          group: {
-            kind: group.kind,
-            id: group.id,
-          },
-          quota,
-          case: caseType,
-        },
-      },
-    ],
-  };
+  quota: number,
+  cells: number[]
+): CellClaim[] {
+  return cells.map((cell) => ({
+    cell,
+    value: caseType === 'forceIn' ? 'star' : 'cross',
+    reason: {
+      kind: 'areaQuota',
+      unit: unitOf(group),
+      area: { kind: 'block', cells: block.cells },
+      quota,
+      cells,
+    },
+  }));
 }
 
 /**
@@ -77,7 +79,8 @@ export const C4Schema: Schema = {
             .map(c => ({ cell: c, type: 'forceEmpty' as const }));
 
           if (deductions.length > 0) {
-            const explanation = buildC4Explanation(block, G, 'exclude', quota);
+            const excluded = deductions.map((deduction) => deduction.cell);
+            const claims = buildC4Claims(block, G, 'exclude', quota, excluded);
 
             applications.push({
               schemaId: 'C4_cageExclusion',
@@ -87,7 +90,7 @@ export const C4Schema: Schema = {
                 case: 'exclude',
               },
               deductions,
-              explanation,
+              claims,
             });
           }
         }
@@ -97,7 +100,7 @@ export const C4Schema: Schema = {
           const possible = validCells.filter(c => G.cells.includes(c));
           if (possible.length === 1) {
             const deductions = [{ cell: possible[0], type: 'forceStar' as const }];
-            const explanation = buildC4Explanation(block, G, 'forceIn', quota);
+            const claims = buildC4Claims(block, G, 'forceIn', quota, [possible[0]]);
 
             applications.push({
               schemaId: 'C4_cageExclusion',
@@ -107,7 +110,7 @@ export const C4Schema: Schema = {
                 case: 'forceIn',
               },
               deductions,
-              explanation,
+              claims,
             });
           }
         }

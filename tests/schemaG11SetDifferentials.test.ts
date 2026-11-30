@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G11Schema } from '../src/logic/schemas/schemas/G11_setDifferentials';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -87,16 +87,26 @@ describe('G11_setDifferentials', () => {
       { cell: 9, type: 'forceEmpty' },
     ]);
 
-    // The crosses case is not ported: no reason shape states "the smaller shape
-    // absorbs the unit's remaining star, so the difference holds none". A
-    // `saturation` budget is the argument, and `buildBandBudget` refuses it here
-    // (region B's zero contribution is not one of the three cases it certifies),
-    // so the application keeps the legacy narrative instead of a hand-built
-    // budget.
-    expect(app!.claims).toBeUndefined();
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star, and the cells row 1 shares with regions A and B can hold at most 1 of them. Region A needs at least 1 of those, so Region B can hold none there: R1C6, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
-    ]);
+    // The difference holds none of the unit's stars: row 1 needs one, at most
+    // one fits in the cells it shares with A and B, and A's lower bound takes
+    // that one, so B's cells in the row are crosses.
+    expect(app!.claims).toHaveLength(5);
+    for (const claim of app!.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'differential',
+        unit: { kind: 'row', index: 0 },
+        regionA: 0,
+        regionB: 1,
+        unitNeed: 1,
+        lowA: 1,
+        capB: 1,
+        cells: [5, 6, 7, 8, 9],
+      });
+    }
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toEqual(
+      'row 1 needs 1 star more, and the cells row 1 shares with regions A and B can hold at most 1 of them. region A needs at least 1 of those, so region B can hold none there: R1C6, R1C7, R1C8, R1C9 and R1C10 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.rows).toEqual([0]);

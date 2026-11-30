@@ -6,52 +6,11 @@
  * Priority: 3
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
-import type { Region } from '../model/types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import { getCandidatesInRegionAndCols } from '../helpers/bandHelpers';
 import { getStarsRemainingInGroup, getCandidatesInGroup } from '../helpers/groupHelpers';
+import type { CellClaim } from '../explanation/claims';
 
-/**
- * Build B4 explanation (symmetric to B3)
- */
-function buildB4Explanation(
-  region: Region,
-  cols: number[],
-  quotas: Map<number, number>,
-  state: any
-): ExplanationInstance {
-  return {
-    schemaId: 'B4_exclusiveCols_region',
-    steps: [
-      {
-        kind: 'countRegionQuota',
-        entities: {
-          region: { kind: 'region', regionId: region.id },
-          remainingStars: getStarsRemainingInGroup(
-            {
-              kind: 'region',
-              id: `region_${region.id}`,
-              cells: region.cells,
-              starsRequired: region.starsRequired,
-            },
-            state
-          ),
-        },
-      },
-      {
-        kind: 'fixRegionBandQuota',
-        entities: {
-          region: { kind: 'region', regionId: region.id },
-          cols,
-          quotas: Array.from(quotas.entries()).map(([col, quota]) => ({
-            col,
-            quota,
-          })),
-        },
-      },
-    ],
-  };
-}
 
 /**
  * B4 Schema implementation
@@ -130,7 +89,21 @@ export const B4Schema: Schema = {
           quotas.set(col, cands.length);
         }
 
-        const explanation = buildB4Explanation(region, cols, quotas, state);
+        // A region whose candidates are exactly the stars it still needs: every
+        // one of them is a star. The legacy explanation split this over two
+        // steps (count the region's quota, then fix it per col); the fact
+        // is one unit quota, stated once with the numbers the gate used.
+        const claims: CellClaim[] = allCandidates.map((cell) => ({
+          cell,
+          value: 'star' as const,
+          reason: {
+            kind: 'unitQuota' as const,
+            unit: { kind: 'region' as const, index: region.id },
+            need: remainingStars,
+            cells: allCandidates,
+            placed: region.starsRequired - remainingStars,
+          },
+        }));
 
         applications.push({
           schemaId: 'B4_exclusiveCols_region',
@@ -140,7 +113,7 @@ export const B4Schema: Schema = {
             quotas: Object.fromEntries(quotas),
           },
           deductions,
-          explanation,
+          claims,
         });
       }
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G33Schema } from '../src/logic/schemas/schemas/G33_crossEmptyPatterns';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -51,9 +51,24 @@ describe('G33_crossEmptyPatterns', () => {
     // Vertically adjacent to F7 and F9, in that order.
     expect(cellsOf(app)).toEqual([46, 66, 48, 68]);
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 6 has 5 crosses and 5 adjacent empty cells (R6C6, R6C7, R6C8, R6C9 and R6C10), so its 2 stars sit at the 2nd and 4th of them (R6C7 and R6C9) and the cells vertically adjacent to those two are crosses: R5C7, R7C7, R5C9 and R7C9 must be crosses.',
-    ]);
+    // The pattern's counts, the cells it reads and the ones it crosses are all
+    // in the reason, so the rendered sentence still states each of them.
+    expect(app.claims).toHaveLength(4);
+    for (const claim of app.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'linePattern',
+        pattern: 'fiveAdjacent',
+        unit: { kind: 'row', index: 5 },
+        emptyCells: [55, 56, 57, 58, 59],
+        focus: [56, 58],
+        crosses: 5,
+        stars: 2,
+      });
+    }
+    expect(renderClaims(app.claims!, ctxOf(state).state)).toEqual(
+      'row 6 has 5 crosses and 5 adjacent empty cells (R6C6, R6C7, R6C8, R6C9 and R6C10), so its 2 stars sit at the 2nd and 4th of them (R6C7 and R6C9) and the cells vertically adjacent to those two are crosses: R5C7, R7C7, R5C9 and R7C9 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.rows).toEqual([5]);
@@ -68,9 +83,10 @@ describe('G33_crossEmptyPatterns', () => {
     expect(apps).toHaveLength(1);
     expect(apps[0].params).toMatchObject({ case: 'fiveAdjacent', unitKind: 'column', areaId: 5 });
     expect(cellsOf(apps[0])).toEqual([64, 66, 84, 86]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Column 6 has 5 crosses and 5 adjacent empty cells (R6C6, R7C6, R8C6, R9C6 and R10C6), so its 2 stars sit at the 2nd and 4th of them (R7C6 and R9C6) and the cells horizontally adjacent to those two are crosses: R7C5, R7C7, R9C5 and R9C7 must be crosses.',
-    ]);
+    expect(apps[0].claims).toHaveLength(4);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'column 6 has 5 crosses and 5 adjacent empty cells (R6C6, R7C6, R8C6, R9C6 and R10C6), so its 2 stars sit at the 2nd and 4th of them (R7C6 and R9C6) and the cells horizontally adjacent to those two are crosses: R7C5, R7C7, R9C5 and R9C7 must all be crosses.',
+    );
   });
 
   it('takes the middle of the group of three in a 2+3 split', async () => {
@@ -86,9 +102,9 @@ describe('G33_crossEmptyPatterns', () => {
       focusCells: [55],
     });
     expect(cellsOf(apps[0])).toEqual([45, 65]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Row 6 has 5 crosses and 5 empty cells split 2+3 (R6C1, R6C2, R6C5, R6C6 and R6C7), so its 2 stars include the middle of the group of 3, R6C6, and the cells vertically adjacent to it are crosses: R5C6 and R7C6 must be crosses.',
-    ]);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'row 6 has 5 crosses and 5 empty cells split 2+3 (R6C1, R6C2, R6C5, R6C6 and R6C7), so its 2 stars include the middle of the group of 3, R6C6, and the cells vertically adjacent to it are crosses: R5C6 and R7C6 must both be crosses.',
+    );
   });
 
   it('crosses beside both pairs of a 2+2 split of four empties', async () => {
@@ -103,9 +119,9 @@ describe('G33_crossEmptyPatterns', () => {
       emptyCells: [32, 33, 36, 37],
     });
     expect(cellsOf(apps[0])).toEqual([22, 42, 23, 43, 26, 46, 27, 47]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Row 4 has 6 crosses and 4 empty cells split 2+2 (R4C3, R4C4, R4C7 and R4C8), so each pair holds one star and the cells vertically adjacent to either pair are crosses: R3C3, R5C3, R3C4, R5C4, R3C7, R5C7, R3C8 and R5C8 must be crosses.',
-    ]);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'row 4 has 6 crosses and 4 empty cells split 2+2 (R4C3, R4C4, R4C7 and R4C8), so each pair holds one star and the cells vertically adjacent to either pair are crosses: R3C3, R5C3, R3C4, R5C4, R3C7, R5C7, R3C8 and R5C8 must all be crosses.',
+    );
   });
 
   it('stars the lone empty of a 1+2 split, then crosses beside the pair', async () => {
@@ -116,15 +132,15 @@ describe('G33_crossEmptyPatterns', () => {
     expect(apps).toHaveLength(2);
     expect(apps[0].params).toMatchObject({ case: 'oneThenTwoStar', focusCells: [77] });
     expect(apps[0].deductions).toEqual([{ cell: 77, type: 'forceStar' }]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Row 8 has 7 crosses and 3 empty cells split 1+2 (R8C8, R8C9 and R8C10), so its 2 stars include the lone empty cell and R8C8 must be a star.',
-    ]);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'row 8 has 7 crosses and 3 empty cells split 1+2 (R8C8, R8C9 and R8C10), so its 2 stars include the lone empty cell and R8C8 must be a star.',
+    );
 
     expect(apps[1].params).toMatchObject({ case: 'oneThenTwoCross', focusCells: [78, 79] });
     expect(cellsOf(apps[1])).toEqual([68, 88, 69, 89]);
-    expect(renderExplanation(apps[1].explanation, ctxOf(state))).toEqual([
-      'Row 8 has 7 crosses and 3 empty cells split 1+2 (R8C8, R8C9 and R8C10), so one star is the lone empty cell and the other is in the pair (R8C9 and R8C10), and the cells vertically adjacent to the pair are crosses: R7C9, R9C9, R7C10 and R9C10 must be crosses.',
-    ]);
+    expect(renderClaims(apps[1].claims!, ctxOf(state).state)).toEqual(
+      'row 8 has 7 crosses and 3 empty cells split 1+2 (R8C8, R8C9 and R8C10), so one star is the lone empty cell and the other is in the pair (R8C9 and R8C10), and the cells vertically adjacent to the pair are crosses: R7C9, R9C9, R7C10 and R9C10 must all be crosses.',
+    );
   });
 
   it('drops the star of a 1+2 split when the lone cell cannot hold one', async () => {
@@ -155,9 +171,9 @@ describe('G33_crossEmptyPatterns', () => {
       focusCells: [27],
     });
     expect(cellsOf(apps[0])).toEqual([17, 37]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Row 3 has 1 star, 6 crosses and 3 contiguous empty cells (R3C7, R3C8 and R3C9); its last star must be at R3C8, so the cells vertically adjacent to it are crosses: R2C8 and R4C8 must be crosses.',
-    ]);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'row 3 has 1 star, 6 crosses and 3 contiguous empty cells (R3C7, R3C8 and R3C9); its last star must be at R3C8, so the cells vertically adjacent to it are crosses: R2C8 and R4C8 must both be crosses.',
+    );
   });
 
   it('says nothing on an empty board', async () => {

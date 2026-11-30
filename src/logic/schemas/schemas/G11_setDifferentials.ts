@@ -71,7 +71,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -92,7 +91,7 @@ interface UnitView {
   kind: UnitKind;
   /** Row index or column index, as the board stores it. */
   index: number;
-  /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   /** Stars the unit still needs, never negative. */
@@ -158,17 +157,15 @@ function without(cells: CellId[], exclude: Set<CellId>): CellId[] {
 }
 
 /**
- * The typed reason for the stars case, or null when no single unit carries it.
+ * The typed reason for the stars case.
  *
- * The stars case fires when `lowB - capA` equals the viable count of the
- * difference. Both bounds are sums over one unit and its regions, so the
- * difference is not itself a unit; what the claim model can state is a unit
- * whose remaining stars exactly fill its own viable cells ("every one of these
- * is a star"). Whichever unit is saturated is named, in the order
- * `row/column, region A, region B`: the first one whose quota the difference's
- * cells sit inside. When none is saturated the claim model has no shape for the
- * differential, so the application keeps its legacy narrative rather than
- * inventing one.
+ * The case fires when `lowB - capA` equals the viable count of the difference.
+ * Both bounds are sums over one unit and its regions, so the difference is not
+ * itself a unit. When one unit is saturated (its remaining stars exactly fill
+ * its own viable cells) that unit's quota states the marks, in the order
+ * `row/column, region A, region B`. Otherwise the differential states them: the
+ * unit needs `unitNeed`, at least `lowB` of those fall in the cells it shares
+ * with A and B, and A can hold at most `capA`, so B holds the rest.
  */
 function starsClaims(
   unit: UnitView,
@@ -179,7 +176,8 @@ function starsClaims(
   regionViableB: CellId[],
   forced: CellId[],
   view: PackingView,
-): CellClaim[] | null {
+  bounds: { lowA: number; capA: number; lowB: number; capB: number },
+): CellClaim[] {
   const candidates: Array<{ unit: UnitRef; need: number; cells: CellId[]; placed: number }> = [
     {
       unit: { kind: unit.kind, index: unit.index },
@@ -202,46 +200,30 @@ function starsClaims(
   ];
 
   const saturated = candidates.find((entry) => entry.need > 0 && entry.need === entry.cells.length);
-  if (!saturated) return null;
+  if (saturated) {
+    return forced.map((cellId) => ({
+      cell: cellId,
+      value: 'star' as const,
+      reason: { kind: 'unitQuota' as const, ...saturated },
+    }));
+  }
 
   return forced.map((cellId) => ({
     cell: cellId,
     value: 'star' as const,
-    reason: { kind: 'unitQuota' as const, ...saturated },
+    reason: {
+      kind: 'differential' as const,
+      unit: { kind: unit.kind, index: unit.index },
+      regionA: regionA.id,
+      regionB: regionB.id,
+      unitNeed: unit.remaining,
+      lowA: bounds.lowA,
+      capA: bounds.capA,
+      lowB: bounds.lowB,
+      capB: bounds.capB,
+      cells: forced,
+    },
   }));
-}
-
-function buildExplanation(candidate: Differential): ExplanationInstance {
-  return {
-    schemaId: 'G11_setDifferentials',
-    steps: [
-      {
-        kind: 'setDifferential',
-        entities: {
-          case: candidate.case,
-          unit: { kind: candidate.unit.kind, id: candidate.unit.groupId, areaId: candidate.unit.index },
-          regions: [
-            { kind: 'region', regionId: candidate.regionA.id },
-            { kind: 'region', regionId: candidate.regionB.id },
-          ],
-          shapeA: candidate.shapeA,
-          shapeB: candidate.shapeB,
-          difference: candidate.difference,
-          unitCells: candidate.viableDifference,
-          forced: candidate.viableDifference,
-          unitRemaining: candidate.unit.remaining,
-          regionARemaining: candidate.regionA.remaining,
-          regionBRemaining: candidate.regionB.remaining,
-          lowA: candidate.lowA,
-          capA: candidate.capA,
-          lowB: candidate.lowB,
-          capB: candidate.capB,
-          upperInDifference: candidate.upperInDifference,
-          lowerInDifference: candidate.lowerInDifference,
-        },
-      },
-    ],
-  };
 }
 
 export const G11Schema: Schema = {
@@ -353,19 +335,20 @@ export const G11Schema: Schema = {
                 },
                 ...viableDifference.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceEmpty' })),
               ],
-              explanation: buildExplanation({
-                unit,
-                regionA,
-                regionB,
-                shapeA,
-                shapeB,
-                difference,
-                viableDifference,
-                case: 'crosses',
-                lowA,
-                capB,
-                upperInDifference,
-              }),
+              claims: viableDifference.map((cellId) => ({
+                cell: cellId,
+                value: 'cross' as const,
+                reason: {
+                  kind: 'differential' as const,
+                  unit: { kind: unit.kind, index: unit.index },
+                  regionA: regionA.id,
+                  regionB: regionB.id,
+                  unitNeed: unit.remaining,
+                  lowA,
+                  capB,
+                  cells: viableDifference,
+                },
+              })),
             });
             continue;
           }
@@ -395,9 +378,10 @@ export const G11Schema: Schema = {
             viability.only(regionB.cells),
             viableDifference,
             view,
+            { lowA, capA, lowB, capB },
           );
           applications.push({
-            ...(claims ? { claims } : {}),
+            claims,
             schemaId: 'G11_setDifferentials',
             params: {
               case: 'stars',
@@ -424,22 +408,6 @@ export const G11Schema: Schema = {
               },
               ...viableDifference.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceStar' })),
             ],
-            explanation: buildExplanation({
-              unit,
-              regionA,
-              regionB,
-              shapeA,
-              shapeB,
-              difference,
-              viableDifference,
-              case: 'stars',
-              lowA,
-              capB,
-              upperInDifference,
-              capA,
-              lowB,
-              lowerInDifference,
-            }),
           });
         }
       }

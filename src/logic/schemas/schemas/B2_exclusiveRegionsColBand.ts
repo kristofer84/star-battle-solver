@@ -15,8 +15,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
-  ExplanationStepKind,
   DeductionType,
 } from '../types';
 import type { CellId, ColumnBand, Region } from '../model/types';
@@ -33,93 +31,6 @@ import {
 import { buildBandBudget } from '../explanation/claims';
 import type { Band, BandBudget, CellClaim } from '../explanation/claims';
 import { idToLetter } from '../../helpers';
-
-/**
- * Build B2 explanation with named regions (symmetric to B1)
- */
-function buildB2Explanation(
-  band: ColumnBand,
-  fullInside: Region[],
-  otherPartial: Region[],
-  target: Region,
-  starsRemaining: number,
-  allRegions: Region[],
-  state: any,
-  targetCells: number[] = [],
-  remaining: { bandStars: number; starsAlreadyInBand: number; byRegion: Map<number, number> } = {
-    bandStars: 0,
-    starsAlreadyInBand: 0,
-    byRegion: new Map(),
-  }
-): ExplanationInstance {
-  const steps: ExplanationInstance['steps'] = [
-    {
-      kind: 'countStarsInBand' as ExplanationStepKind,
-      entities: {
-        band: {
-          kind: 'colBand',
-          cols: band.cols,
-        },
-        starsNeeded: band.cols.length * state.starsPerLine - remaining.starsAlreadyInBand,
-        alreadyPlaced: remaining.starsAlreadyInBand,
-        isRemaining: true,
-        note: 'Regions A, B, C, D cover the band',
-        regions: allRegions.map((r) => ({
-          name: idToLetter(r.id),
-          regionId: r.id,
-        })),
-      },
-    },
-  ];
-
-  if (fullInside.length > 0) {
-    steps.push({
-      kind: 'countRegionQuota' as ExplanationStepKind,
-      entities: {
-        regions: fullInside.map((r) => ({
-          name: idToLetter(r.id),
-          kind: 'region',
-          regionId: r.id,
-        })),
-        totalStars: fullInside.reduce((sum, r) => sum + (remaining.byRegion.get(r.id) ?? 0), 0),
-        isRemaining: true,
-        note: 'fully contained regions',
-      },
-    });
-  }
-
-  if (otherPartial.length > 0) {
-    steps.push({
-      kind: 'countRegionQuota' as ExplanationStepKind,
-      entities: {
-        regions: otherPartial.map((r) => ({
-          name: idToLetter(r.id),
-          kind: 'region',
-          regionId: r.id,
-        })),
-        note: 'known band quotas',
-      },
-    });
-  }
-
-  steps.push({
-    kind: 'countRemainingStars' as ExplanationStepKind,
-    entities: {
-      remainingStars: starsRemaining,
-      targetRegion: {
-        name: idToLetter(target.id),
-        kind: 'region',
-        regionId: target.id,
-      },
-      cells: targetCells,
-    },
-  });
-
-  return {
-    schemaId: 'B2_exclusiveRegions_colBand',
-    steps,
-  };
-}
 
 /** One claim per marking, carrying the budget the figure came from. */
 function buildClaims(
@@ -226,17 +137,6 @@ export const B2Schema: Schema = {
         const targetCellsInBand = getAllCellsOfRegionInBand(target, band, state);
         const starsInTargetBand = countStarsInUnit(state, targetCellsInBand);
 
-        const explanation = buildB2Explanation(
-          band,
-          fullInside,
-          otherPartial,
-          target,
-          starsRemainingInC,
-          regionsWithCandidates,
-          state,
-          candInTargetBand,
-          { bandStars: colsStarsNeeded, starsAlreadyInBand, byRegion: remainingInBand }
-        );
 
         applications.push({
           claims: buildClaims(budget, target, candInTargetBand, value, starsInTargetBand),
@@ -251,7 +151,6 @@ export const B2Schema: Schema = {
             cell,
             type: (value === 'star' ? 'forceStar' : 'forceEmpty') as DeductionType,
           })),
-          explanation,
         });
       }
     }

@@ -41,7 +41,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -241,55 +240,6 @@ function starClaims(result: BandResult, size: number): CellClaim[] {
   }));
 }
 
-function buildStarsExplanation(result: BandResult): ExplanationInstance {
-  const { band } = result;
-  return {
-    schemaId: 'G12_squareCounting',
-    steps: [
-      {
-        kind: 'squareCountingBand',
-        entities: {
-          case: 'stars',
-          unitKind: band.kind,
-          units: band.units,
-          band: band.kind === 'row'
-            ? { kind: 'rowBand', rows: band.units }
-            : { kind: 'colBand', cols: band.units },
-          remaining: band.remaining,
-          arrangements: result.arrangements,
-          forced: result.forcedStars,
-          cells: result.forcedStars,
-        },
-      },
-    ],
-  };
-}
-
-function buildBlocksExplanation(result: BandResult): ExplanationInstance {
-  const { band, uniqueWindows } = result;
-  return {
-    schemaId: 'G12_squareCounting',
-    steps: [
-      {
-        kind: 'squareCountingBand',
-        entities: {
-          case: 'blocks',
-          unitKind: band.kind,
-          units: band.units,
-          band: band.kind === 'row'
-            ? { kind: 'rowBand', rows: band.units }
-            : { kind: 'colBand', cols: band.units },
-          remaining: band.remaining,
-          arrangements: result.arrangements,
-          blocks: uniqueWindows.map((window) => window.topLeft),
-          blockCells: uniqueWindows.flatMap((window) => window.cells),
-          cells: uniqueWindows.flatMap((window) => window.cells),
-        },
-      },
-    ],
-  };
-}
-
 export const G12Schema: Schema = {
   id: 'G12_squareCounting',
   kind: 'bandBudget',
@@ -321,17 +271,28 @@ export const G12Schema: Schema = {
           deductions: result.forcedStars.map(
             (cellId): SchemaDeduction => ({ cell: cellId, type: 'forceStar' }),
           ),
-          explanation: buildStarsExplanation(result),
         });
       }
 
       if (result.uniqueWindows.length > 0) {
-        // No claims: this application states a set fact ("these four cells hold
-        // exactly one star") and marks no cell, so there is no `CellClaim` to
-        // make. `buildSchemaNarrative` falls back to the explanation instance,
-        // which is why it is still here.
+        // A set fact, not a mark: the application states "these four cells hold
+        // exactly one star" and marks nothing. It carries one context claim so
+        // the narrative and the highlight come from the same typed numbers.
+        const windowCells = result.uniqueWindows.flatMap((window) => window.cells);
         applications.push({
           schemaId: 'G12_squareCounting',
+          claims: [{
+            cell: windowCells[0],
+            value: 'star',
+            context: true,
+            reason: {
+              kind: 'windows',
+              units: band.units.map((index) => ({ kind: band.kind, index })),
+              remaining: band.remaining,
+              blocks: result.uniqueWindows.map((window) => window.cells),
+              cells: windowCells,
+            },
+          }],
           params: {
             case: 'blocks',
             unitKind: band.kind,
@@ -345,7 +306,6 @@ export const G12Schema: Schema = {
             cells: window.cells,
             starsRequired: 1,
           })),
-          explanation: buildBlocksExplanation(result),
         });
       }
     }

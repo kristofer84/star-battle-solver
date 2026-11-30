@@ -7,7 +7,7 @@
  * Priority: 1 (after E1)
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { Group, BoardState } from '../model/types';
 import { CellState } from '../model/types';
 import type { CellClaim, UnitRef } from '../explanation/claims';
@@ -27,31 +27,6 @@ function starsIn(group: Group, state: BoardState): number {
     if (state.cellStates[cellId] === CellState.Star) stars += 1;
   }
   return stars;
-}
-
-/**
- * Build E2 explanation
- */
-function buildE2Explanation(group: Group, partitions: Partition[], quota: number): ExplanationInstance {
-  return {
-    schemaId: 'E2_partitionedCandidates',
-    steps: [
-      {
-        kind: 'countStarsInBand',
-        entities: {
-          group: {
-            kind: group.kind,
-            id: group.id,
-          },
-          remainingStars: quota,
-          partitions: partitions.map((p, i) => ({
-            partitionIndex: i,
-            candidateCount: p.cells.length,
-          })),
-        },
-      },
-    ],
-  };
 }
 
 /**
@@ -136,7 +111,6 @@ export const E2Schema: Schema = {
             partitionCount: partitions.length,
           },
           deductions,
-          explanation: buildE2Explanation(group, partitions, q),
         });
       }
     }

@@ -50,7 +50,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -198,33 +197,6 @@ function findCover(targets: CellId[], windows: CellId[][], maxSize: number): Cel
   return null;
 }
 
-function buildExplanation(state: BoardState, candidate: Candidate): ExplanationInstance {
-  const { strip } = candidate;
-  return {
-    schemaId: 'G21_bandBlockDeficit',
-    steps: [
-      {
-        kind: 'bandBlockDeficit',
-        entities: {
-          band:
-            strip.orientation === 'col'
-              ? { kind: 'colBand', cols: strip.indices }
-              : { kind: 'rowBand', rows: strip.indices },
-          bandStars: STRIP_WIDTH * state.starsPerLine,
-          starsInBand: strip.stars,
-          neededStars: strip.needed,
-          blocks: candidate.blockCells,
-          farCells: candidate.farCells,
-          nearCells: candidate.nearCells,
-          cell: candidate.target,
-          // Highlighted by runtime.ts: every cell the rule reads.
-          cells: [...new Set([candidate.target, ...candidate.nearCells, ...candidate.farCells, ...candidate.blockCells])],
-        },
-      },
-    ],
-  };
-}
-
 /**
  * The claim behind the cross: assume the opposite and it cannot hold.
  *
@@ -313,7 +285,6 @@ export const G21Schema: Schema = {
               nearCells,
             },
             deductions,
-            explanation: buildExplanation(state, candidate),
           });
         }
 

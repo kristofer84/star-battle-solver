@@ -7,7 +7,8 @@
  * Priority: 2
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { RowBand } from '../model/types';
 import { enumerateRowBands } from '../helpers/bandHelpers';
 import { getRegionBandQuota } from '../helpers/bandHelpers';
@@ -186,26 +187,21 @@ export const A3Schema: Schema = {
             type: 'forceStar' as const,
           }));
 
-          const explanation: ExplanationInstance = {
-            schemaId: 'A3_region_rowBandPartition',
-            steps: [
-              {
-                kind: 'countRegionQuota',
-                entities: {
-                  region: { kind: 'region', regionId: region.id },
-                  quota: regionQuota,
-                },
-              },
-              {
-                kind: 'fixRegionBandQuota',
-                entities: {
-                  region: { kind: 'region', regionId: region.id },
-                  band: { kind: 'rowBand', rows: targetBR.band.rows },
-                  quota: targetBandQuota,
-                },
-              },
-            ],
-          };
+          // The target band's quota for this region is exactly its candidate
+          // count there, so those candidates are its stars. `areaQuota` states
+          // the band quota the partition computed, which is the number the gate
+          // compared, not the region's total remaining stars.
+          const claims: CellClaim[] = candidatesInTargetBand.map((cell) => ({
+            cell,
+            value: 'star' as const,
+            reason: {
+              kind: 'areaQuota' as const,
+              unit: { kind: 'region' as const, index: region.id },
+              area: { kind: 'band' as const, band: { kind: 'rowBand' as const, indices: targetBR.band.rows } },
+              quota: targetBandQuota,
+              cells: candidatesInTargetBand,
+            },
+          }));
 
           applications.push({
             schemaId: 'A3_region_rowBandPartition',
@@ -215,7 +211,7 @@ export const A3Schema: Schema = {
               quota: targetBandQuota,
             },
             deductions,
-            explanation,
+            claims,
           });
         }
       }

@@ -114,7 +114,6 @@ describe('schema-based verification', () => {
       schemaId: 'test',
       params: {},
       deductions: [{ cell: 0, type: 'forceStar' }],
-      explanation: { schemaId: 'test', steps: [] },
     };
 
     vi.spyOn(search, 'countSolutions').mockReturnValue({

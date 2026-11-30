@@ -130,16 +130,10 @@ describe('G2_unitExactFill', () => {
     expect(app!.params.case).toBe('forcedEmpty');
     expect(app!.params.remainingStars).toBe(0);
     expect(app!.deductions).toEqual([1, 2, 3, 4, 6, 7, 8, 9].map((col) => ({ cell: col, type: 'forceEmpty' })));
-    // One sentence per cross, each naming the cell it marks.
+    // One sentence for the set: every claim renders the same sentence, and it
+    // names each crossed cell.
     expect(claimsText(app!, state)).toBe(
-      'row 1 still needs 0 stars among 8 cells, so R1C2 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C3 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C4 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C5 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C7 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C8 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C9 must be a cross. ' +
-      'row 1 still needs 0 stars among 8 cells, so R1C10 must be a cross.',
+      'row 1 already has all 2 of its stars, so R1C2, R1C3, R1C4, R1C5, R1C7, R1C8, R1C9 and R1C10 must all be crosses.',
     );
     // The complement is the same quota count with nothing left to place, and the
     // two stars already in the row are the `placed` number.

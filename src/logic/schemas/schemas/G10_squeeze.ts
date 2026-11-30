@@ -63,7 +63,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -79,7 +78,7 @@ interface UnitView {
   kind: 'row' | 'column' | 'region';
   /** Row index, column index or region id, as the board stores it. */
   areaId: number;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   /** Stars the unit still needs, never negative. */
@@ -97,23 +96,25 @@ interface Candidate {
 }
 
 /**
- * The typed reason for the forced stars, or null when no single unit carries it.
+ * The typed reason for the forced stars.
  *
  * `needed` is the larger of two lower bounds, `rem(U) - |v(U \ S)|` and
- * `rem(R) - |v(R \ S)|`, and it equals `|v(S)|`. Whichever bound wins is a unit
- * whose remaining stars exactly fill its own viable cells: if the unit term wins,
- * `rem(U) = |v(U)|`; if the region term wins, `rem(R) = |v(R)|`. Such a unit is
- * saturated, and every one of its viable cells is a star, which is what a
- * `unitQuota` claim states with the count it used. A position where neither is
- * saturated is not expressible in the claim model, so it says nothing and the
- * application keeps its legacy narrative.
+ * `rem(R) - |v(R \ S)|`, and it equals `|v(S)|`. When one of those bounds wins
+ * its unit is saturated - its remaining stars exactly fill its own viable cells -
+ * and every one of its viable cells is a star, which is a `unitQuota` claim.
+ *
+ * When the unit term wins without saturation (`rem(U) < |v(U)|`), the fact is
+ * still one unit's count: it needs `rem(U)` stars and at most `|v(U \ S)|` of
+ * them fit outside the shared cells, so all `|v(S)|` shared cells are stars.
+ * That is `sharedQuota`, which states the outside count instead of pretending
+ * the unit is saturated.
  */
 function squeezeClaims(
   candidate: Candidate,
   unitViable: CellId[],
   regionViable: CellId[],
   view: PackingView,
-): CellClaim[] | null {
+): CellClaim[] {
   const placedInUnit = candidate.unit.kind === 'region'
     ? starCountInRegion(view, candidate.unit.areaId)
     : candidate.unit.kind === 'row'
@@ -137,12 +138,26 @@ function squeezeClaims(
           placed: placedInRegion,
         }
         : null;
-  if (!saturated) return null;
+  if (saturated) {
+    return candidate.viableShared.map((cellId) => ({
+      cell: cellId,
+      value: 'star' as const,
+      reason: { kind: 'unitQuota' as const, ...saturated },
+    }));
+  }
 
+  const outsideCount = unitViable.length - candidate.viableShared.length;
   return candidate.viableShared.map((cellId) => ({
     cell: cellId,
     value: 'star' as const,
-    reason: { kind: 'unitQuota' as const, ...saturated },
+    reason: {
+      kind: 'sharedQuota' as const,
+      unit: { kind: candidate.unit.kind, index: candidate.unit.areaId },
+      need: candidate.unit.remaining,
+      outsideCount,
+      regions: [candidate.region.areaId],
+      cells: candidate.viableShared,
+    },
   }));
 }
 
@@ -171,32 +186,6 @@ function buildUnits(state: BoardState, view: PackingView): { rowsAndCols: UnitVi
     remaining: Math.max(0, region.starsRequired - starCountInRegion(view, region.id)),
   }));
   return { rowsAndCols, regions };
-}
-
-function buildExplanation(candidate: Candidate): ExplanationInstance {
-  return {
-    schemaId: 'G10_squeeze',
-    steps: [
-      {
-        kind: 'squeezeInUnit',
-        entities: {
-          unit: {
-            kind: candidate.unit.kind,
-            id: candidate.unit.groupId,
-            areaId: candidate.unit.areaId,
-          },
-          regions: [{ kind: 'region', regionId: candidate.region.areaId }],
-          unitCells: candidate.viableShared,
-          forced: candidate.viableShared,
-          unitRemaining: candidate.unit.remaining,
-          regionRemaining: candidate.region.remaining,
-          unitOutside: candidate.unitOutside,
-          regionOutside: candidate.regionOutside,
-          neededStars: candidate.needed,
-        },
-      },
-    ],
-  };
 }
 
 export const G10Schema: Schema = {
@@ -253,7 +242,7 @@ export const G10Schema: Schema = {
         );
 
         applications.push({
-          ...(claims ? { claims } : {}),
+          claims,
           schemaId: 'G10_squeeze',
           params: {
             unitKind: unit.kind,
@@ -267,7 +256,6 @@ export const G10Schema: Schema = {
             forced: viableShared,
           },
           deductions,
-          explanation: buildExplanation(candidate),
         });
       }
     }

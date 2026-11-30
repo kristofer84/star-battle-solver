@@ -132,15 +132,24 @@ describe('G31_atSea', () => {
   it('names the unit, its cells and the units that claim them', async () => {
     const state = solvedExcept([[9, 1], [9, 3], [9, 7]]);
     const [app] = await G31Schema.apply(ctxOf(state));
-    // Each star is stated as the claiming unit's own quota: a tight unit has
-    // exactly as many empty cells as stars to place, so every one of them is a
-    // star. The sea accounting (the row owes exactly as many stars as it has
-    // claimed cells) has no claim shape and stays in the legacy narrative.
-    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
+    // The sea accounting is one claim shape now: the unit, the stars it owes, the
+    // tight units that claim its cells and the cells they claim.
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['seaIsolation', 'seaIsolation']);
+    expect(app.claims![0].reason).toMatchObject({
+      kind: 'seaIsolation',
+      unit: { kind: 'row', index: 9 },
+      need: 2,
+      claimants: [
+        { kind: 'column', index: 1 },
+        { kind: 'region', index: 6 },
+        { kind: 'column', index: 7 },
+        { kind: 'region', index: 8 },
+      ],
+      cells: [91, 97],
+    });
     const text = buildSchemaNarrative(app, state).baseExplanation;
     expect(text).toBe(
-      'column 2 still needs 1 star and has only R10C2 left, so R10C2 must be a star. '
-      + 'column 8 still needs 1 star and has only R10C8 left, so R10C8 must be a star.',
+      'row 10 needs 2 more stars. column 2 and region G and column 8 and region I have only as many empty cells left as they have stars to place, so every one of those cells is a star. That accounts for exactly the 2 stars row 10 still needs, so R10C2 and R10C8 must both be stars.',
     );
   });
 
@@ -172,10 +181,12 @@ describe('G31_atSea', () => {
     expect(app.params.areaId).toBe(3);
     expect(starCells(app)).toEqual([5 * 10 + 3, 8 * 10 + 3]);
 
-    // The claims path highlights the cells it marks; it reads no band or region
-    // step, so the unit's column is no longer among the highlights.
+    // The sea unit and its claimants are the columns the sentence names, so they
+    // are highlighted alongside the marked cells.
     const { baseHighlights } = buildSchemaNarrative(app, state);
-    expect(baseHighlights?.cols ?? []).toEqual([]);
+    expect(baseHighlights?.cols ?? []).toEqual([3]);
+    // Region 4 is a claimant of the two cells, and the sentence names it.
+    expect(baseHighlights?.regions ?? []).toEqual([4]);
     expect(baseHighlights?.cells?.map((cell) => `${cell.row},${cell.col}`).sort())
       .toEqual(['5,3', '8,3']);
   });

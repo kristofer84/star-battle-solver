@@ -6,7 +6,8 @@
  * Priority: 2
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { ColumnBand } from '../model/types';
 import { enumerateColumnBands } from '../helpers/bandHelpers';
 import { getRegionBandQuota } from '../helpers/bandHelpers';
@@ -177,28 +178,23 @@ export const A4Schema: Schema = {
                 type: 'forceStar' as const,
               }));
 
-              const explanation: ExplanationInstance = {
-                schemaId: 'A4_region_colBandPartition',
-                steps: [
-                  {
-                    kind: 'countRegionQuota',
-                    entities: {
-                      region: { kind: 'region', regionId: region.id },
-                      quota: regionQuota,
-                    },
-                  },
-                  {
-                    kind: 'fixRegionBandQuota',
-                    entities: {
-                      region: { kind: 'region', regionId: region.id },
-                      band: { kind: 'colBand', cols: targetBR.band.cols },
-                      quota: targetBandQuota,
-                    },
-                  },
-                ],
-              };
+              // The target band's quota for this region is exactly its candidate
+          // count there, so those candidates are its stars. `areaQuota` states
+          // the band quota the partition computed, which is the number the gate
+          // compared, not the region's total remaining stars.
+          const claims: CellClaim[] = candidatesInTargetBand.map((cell) => ({
+            cell,
+            value: 'star' as const,
+            reason: {
+              kind: 'areaQuota' as const,
+              unit: { kind: 'region' as const, index: region.id },
+              area: { kind: 'band' as const, band: { kind: 'colBand' as const, indices: targetBR.band.cols } },
+              quota: targetBandQuota,
+              cells: candidatesInTargetBand,
+            },
+          }));
 
-              applications.push({
+          applications.push({
                 schemaId: 'A4_region_colBandPartition',
                 params: {
                   regionId: region.id,
@@ -206,7 +202,7 @@ export const A4Schema: Schema = {
                   quota: targetBandQuota,
                 },
                 deductions,
-                explanation,
+                claims,
               });
         }
       }

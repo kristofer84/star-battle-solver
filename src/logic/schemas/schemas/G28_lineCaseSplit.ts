@@ -66,6 +66,7 @@ import type { Coords, PuzzleState } from '../../../types/puzzle';
 import type { Propagation } from '../../propagation';
 import { describeChain, propagateFixedPoint } from '../../propagation';
 import type { CellId } from '../model/types';
+import type { BoundSource, CellClaim } from '../explanation/claims';
 import { coordToCellId } from '../model/types';
 import {
   rowCells,
@@ -112,16 +113,16 @@ interface LineSplit {
 
 /**
  * One "at least `minStars` of the line's stars are among `candidates`" fact, with
- * the sentence that names where it came from. Areas are held in `CellId` space
- * because that is the schema vocabulary; the explanation strings are the ones
- * the deleted technique wrote, kept verbatim.
+ * a typed `source` naming where it came from (a case split of another line, or a
+ * region's own placements). Areas are held in `CellId` space because that is the
+ * schema vocabulary.
  */
 interface AreaFact {
   areaType: 'row' | 'column' | 'region';
   areaId: number;
   candidates: CellId[];
   minStars: number;
-  explanation: string;
+  source: BoundSource;
 }
 
 function cellKey(cell: Coords): string {
@@ -404,14 +405,16 @@ function lineAreaFacts(state: PuzzleState, splits: LineSplit[]): AreaFact[] {
         if (candidateCells.length === 0) continue;
         if (candidateCells.length >= otherEmpties.length) continue;
 
-        const splitLabel = lineLabel(split.lineType, split.lineId);
-        const otherLabel = lineLabel(otherType, otherId);
         facts.push({
           areaType: otherType,
           areaId: otherId,
           candidates: candidateCells.map((cell) => coordToCellId(cell, size)),
           minStars: 1,
-          explanation: `Splitting on ${splitLabel}'s ${split.placements.length} possible placement${split.placements.length === 1 ? '' : 's'}, every case forces a star in ${otherLabel} within {${cellLabelList(candidateCells)}}.`,
+          source: {
+            kind: 'caseSplit',
+            line: { kind: split.lineType, index: split.lineId },
+            placements: split.placements.length,
+          },
         });
       }
     }
@@ -431,7 +434,7 @@ function forcedPlacementFacts(state: PuzzleState): AreaFact[] {
     areaId: fact.areaId,
     candidates: fact.candidates,
     minStars: fact.minStars,
-    explanation: fact.explanation,
+    source: { kind: 'regionPlacement', region: fact.regionId },
   }));
 }
 
@@ -450,7 +453,6 @@ function trySaturation(
   remaining: number;
   crosses: Coords[];
   selected: Array<{ fact: AreaFact; emptyCandidates: Coords[] }>;
-  explanation: string;
 } | null {
   const { size, starsPerUnit } = state.def;
 
@@ -508,18 +510,6 @@ function trySaturation(
         const crosses = lineEmpties.filter((cell) => !seen.has(cellKey(cell)));
         if (crosses.length === 0) continue;
 
-        const label = lineLabel(lineType, lineId);
-        const bullets = selected.map((subset) => {
-          const cellsStr = cellLabelList(subset.emptyCandidates);
-          const where = subset.fact.explanation;
-          return `• ≥${subset.minStars} star${subset.minStars === 1 ? '' : 's'} in {${cellsStr}}  —  ${where}`;
-        });
-
-        const explanation =
-          `${label} still still needs ${remaining} star${remaining === 1 ? '' : 's'}. ` +
-          `Two disjoint subsets together account for all of them, so every other empty cell in ${label.toLowerCase()} must be a cross:\n` +
-          bullets.join('\n');
-
         return {
           lineType,
           lineId,
@@ -529,7 +519,6 @@ function trySaturation(
             fact: subset.fact,
             emptyCandidates: subset.emptyCandidates,
           })),
-          explanation,
         };
       }
     }
@@ -578,19 +567,24 @@ export const G28Schema: BranchSchema = {
           cell: coordToCellId(cell, size),
           type: 'forceEmpty' as const,
         })),
-        explanation: {
-          schemaId: 'G28_lineCaseSplit',
-          steps: [
-            {
-              kind: 'branchChain',
-              entities: {
-                text: saturation.explanation,
-                unit: { kind: saturation.lineType, areaId: saturation.lineId },
-                cells: saturation.crosses.map((cell) => coordToCellId(cell, size)),
-              },
+        claims: saturation.crosses.map((cell) => {
+          const cellId = coordToCellId(cell, size);
+          return {
+            cell: cellId,
+            value: 'cross' as const,
+            reason: {
+              kind: 'lineSaturation' as const,
+              unit: { kind: saturation.lineType, index: saturation.lineId },
+              need: saturation.remaining,
+              subsets: saturation.selected.map((subset) => ({
+                cells: subset.emptyCandidates.map((entry) => coordToCellId(entry, size)),
+                minStars: subset.fact.minStars,
+                source: subset.fact.source,
+              })),
+              cells: saturation.crosses.map((entry) => coordToCellId(entry, size)),
             },
-          ],
-        },
+          };
+        }),
       },
     ];
   },

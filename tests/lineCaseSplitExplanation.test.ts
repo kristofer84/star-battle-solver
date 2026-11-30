@@ -3,8 +3,8 @@ import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { G28Schema } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
-import { branchExplanation } from '../src/logic/schemas/runtime';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { branchClaims } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 
 /**
  * A mid-solve state (68 of 100 cells decided) in which line-case-split kills a
@@ -86,10 +86,10 @@ describe('line-case-split hint headline', () => {
   it('makes the chain the hint explanation instead of the generic one-liner', async () => {
     const puzzleState = state();
     const branches = await G28Schema.branch(ctxOf(puzzleState));
-    const text = renderExplanation(
-      branchExplanation('G28_lineCaseSplit', branches, deadHypothesisDeductions(branches)),
-      ctxOf(puzzleState),
-    ).join(' ');
+    const text = renderClaims(
+      branchClaims(branches, deadHypothesisDeductions(branches)),
+      ctxOf(puzzleState).state,
+    );
 
     expect(text).toContain('Placing the column 10 stars at R5C10');
     expect(text).not.toContain('technique determines');

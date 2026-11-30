@@ -34,9 +34,13 @@ describe('Schema System Integration', () => {
     for (const app of applications) {
       expect(app).toHaveProperty('schemaId');
       expect(app).toHaveProperty('deductions');
-      expect(app).toHaveProperty('explanation');
       expect(Array.isArray(app.deductions)).toBe(true);
-      expect(app.explanation).toHaveProperty('steps');
+      // An application that marks a cell states why; the collection pass also
+      // carries set-fact applications (C1/C3 publish meta-information only).
+      const cellMarks = app.deductions.filter((deduction) => !('kind' in deduction));
+      if (cellMarks.length > 0) {
+        expect(app.claims?.length ?? 0).toBeGreaterThan(0);
+      }
     }
   });
 

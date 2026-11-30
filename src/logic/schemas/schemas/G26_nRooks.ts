@@ -42,7 +42,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -193,29 +192,6 @@ function rooksClaims(block: BlockInfo, forcedEmpty: CellId[]): CellClaim[] | nul
   }));
 }
 
-function buildExplanation(
-  block: BlockInfo,
-  forcedEmpty: CellId[],
-  perSide: number,
-): ExplanationInstance {
-  return {
-    schemaId: 'G26_nRooks',
-    steps: [
-      {
-        kind: 'blockLattice',
-        entities: {
-          blockRow: block.bRow,
-          blockCol: block.bCol,
-          block: { cells: block.cells, blockId: block.bRow * perSide + block.bCol },
-          blockCells: block.cells,
-          forcedEmpty,
-          cells: block.cells,
-        },
-      },
-    ],
-  };
-}
-
 export const G26Schema: Schema = {
   id: 'G26_nRooks',
   kind: 'core',
@@ -258,7 +234,6 @@ export const G26Schema: Schema = {
           forcedEmpty,
         },
         deductions,
-        explanation: buildExplanation(block, forcedEmpty, perSide),
       },
     ];
   },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G34Schema } from '../src/logic/schemas/schemas/G34_trivialMarks';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -47,9 +47,21 @@ describe('G34_trivialMarks', () => {
     expect(cellsOf(app)).toEqual([1, 2, 4, 5, 6, 7, 8, 9]);
     expect(typesOf(app)).toEqual(new Array(8).fill('forceEmpty'));
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 1 already has all its stars, so R1C2, R1C3, R1C5, R1C6, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
-    ]);
+    // The unit that is full, its placed count and every cell it crosses out.
+    expect(app.claims).toHaveLength(8);
+    for (const claim of app.claims!) {
+      expect(claim.value).toBe('cross');
+      expect(claim.reason).toMatchObject({
+        kind: 'unitQuota',
+        unit: { kind: 'row', index: 0 },
+        need: 0,
+        placed: 2,
+        cells: [1, 2, 4, 5, 6, 7, 8, 9],
+      });
+    }
+    expect(renderClaims(app.claims!, ctxOf(state).state)).toEqual(
+      'row 1 already has all 2 of its stars, so R1C2, R1C3, R1C5, R1C6, R1C7, R1C8, R1C9 and R1C10 must all be crosses.',
+    );
 
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.rows).toEqual([0]);
@@ -73,14 +85,14 @@ describe('G34_trivialMarks', () => {
 
     expect(apps[0].params).toMatchObject({ case: 'saturated', unitKind: 'column' });
     expect(cellsOf(apps[0])).toEqual([10, 20, 30, 50, 60, 70, 80, 90]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Column 1 already has all its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must be crosses.',
-    ]);
+    expect(renderClaims(apps[0].claims!, ctxOf(state).state)).toEqual(
+      'column 1 already has all 2 of its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must all be crosses.',
+    );
 
     expect(apps[1].params).toMatchObject({ case: 'saturated', unitKind: 'region', areaId: 0 });
-    expect(renderExplanation(apps[1].explanation, ctxOf(state))).toEqual([
-      'Region A already has all its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must be crosses.',
-    ]);
+    expect(renderClaims(apps[1].claims!, ctxOf(state).state)).toEqual(
+      'region A already has all 2 of its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must all be crosses.',
+    );
   });
 
   it('crosses the empty neighbours of a star and names the star', async () => {
@@ -92,9 +104,17 @@ describe('G34_trivialMarks', () => {
     expect(app.params).toMatchObject({ case: 'adjacency', star: 44, cellCount: 8 });
     expect(cellsOf(app)).toEqual([33, 34, 35, 43, 45, 53, 54, 55]);
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Stars cannot touch, not even diagonally, so every empty cell next to R5C5 must be a cross: R4C4, R4C5, R4C6, R5C4, R5C6, R6C4, R6C5 and R6C6.',
-    ]);
+    expect(app.claims).toHaveLength(8);
+    for (const claim of app.claims!) {
+      expect(claim.reason).toMatchObject({
+        kind: 'adjacency',
+        star: 44,
+        cells: [33, 34, 35, 43, 45, 53, 54, 55],
+      });
+    }
+    expect(renderClaims(app.claims!, ctxOf(state).state)).toEqual(
+      'Stars cannot touch, not even diagonally, so every empty cell next to the star at R5C5 must be a cross: R4C4, R4C5, R4C6, R5C4, R5C6, R6C4, R6C5 and R6C6.',
+    );
 
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.cells).toContainEqual({ row: 4, col: 4 });

@@ -37,11 +37,11 @@
  */
 
 import type {
-  ExplanationInstance,
   Schema,
   SchemaApplication,
   SchemaContext,
 } from '../types';
+import type { CellClaim } from '../explanation/claims';
 import type { Coords, PuzzleState } from '../../../types/puzzle';
 import { coordToCellId } from '../model/types';
 import type { CellId } from '../model/types';
@@ -94,27 +94,24 @@ function saturatedApplication(
   const cells = empties.map((cell) => coordToCellId(cell, size));
   const unitId = kind === 'row' ? `row_${index}` : kind === 'column' ? `col_${index}` : `region_${index}`;
 
-  const explanation: ExplanationInstance = {
-    schemaId: 'G34_trivialMarks',
-    steps: [
-      {
-        kind: 'countStarsInBand',
-        entities: {
-          unit: { kind, id: unitId, areaId: index },
-          remainingStars: 0,
-          emptyCells: cells,
-          // Highlighted by runtime.ts: the unit and the cells it reads.
-          cells,
-        },
-      },
-    ],
-  };
+  // The unit already holds every star it may hold, so its empties are crosses.
+  const claims: CellClaim[] = cells.map((cell) => ({
+    cell,
+    value: 'cross' as const,
+    reason: {
+      kind: 'unitQuota' as const,
+      unit: { kind, index },
+      need: 0,
+      cells,
+      placed: state.def.starsPerUnit,
+    },
+  }));
 
   return {
     schemaId: 'G34_trivialMarks',
     params: { case: 'saturated', unitKind: kind, areaId: index, cellCount: cells.length },
     deductions: cells.map((cell): { cell: CellId; type: 'forceEmpty' } => ({ cell, type: 'forceEmpty' })),
-    explanation,
+    claims,
   };
 }
 
@@ -123,26 +120,20 @@ function adjacencyApplication(state: PuzzleState, star: Coords, blocked: Coords[
   const starId = coordToCellId(star, size);
   const cells = blocked.map((cell) => coordToCellId(cell, size));
 
-  const explanation: ExplanationInstance = {
-    schemaId: 'G34_trivialMarks',
-    steps: [
-      {
-        kind: 'starAdjacency',
-        entities: {
-          stars: [starId],
-          forcedEmpty: cells,
-          // Highlighted by runtime.ts: the star and the cells it blocks.
-          cells: [starId, ...cells],
-        },
-      },
-    ],
-  };
+  // Stars cannot touch: every empty neighbour of this star is a cross. One
+  // reason per application names the star and the whole blocked set, so the
+  // renderer writes the sentence once for all of them.
+  const claims: CellClaim[] = cells.map((cell) => ({
+    cell,
+    value: 'cross' as const,
+    reason: { kind: 'adjacency' as const, star: starId, cells },
+  }));
 
   return {
     schemaId: 'G34_trivialMarks',
     params: { case: 'adjacency', star: starId, cellCount: cells.length },
     deductions: cells.map((cell): { cell: CellId; type: 'forceEmpty' } => ({ cell, type: 'forceEmpty' })),
-    explanation,
+    claims,
   };
 }
 

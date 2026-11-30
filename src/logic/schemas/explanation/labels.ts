@@ -9,7 +9,19 @@
 import type { CellId } from '../model/types';
 import { cellIdToCoord } from '../model/types';
 import { idToLetter } from '../../helpers';
-import { joinWithAnd } from '../explanations/phrasing';
+
+/**
+ * Join items as an English list: "a", "a and b", "a, b and c".
+ *
+ * Moved here from `explanations/phrasing.ts` when the legacy renderer went: it
+ * was the one helper in that module still in use, and every label in hint text
+ * is built by the functions around it.
+ */
+export function joinWithAnd(items: string[], emptyWord = ''): string {
+  if (items.length === 0) return emptyWord;
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
 
 /** `R3C5`, 1-based, exactly as the board and the hint panel print it. */
 export function cellLabel(cellId: CellId, size: number): string {
@@ -51,6 +63,9 @@ export function cellWord(count: number): string {
   return `cell${count === 1 ? '' : 's'}`;
 }
 
-export function crossWord(count: number): string {
-  return `cross${count === 1 ? 'es' : ''}`;
+/** `R1C1 to R2C2`, the four cells of a 2×2 block. */
+export function blockLabel(cells: CellId[], size: number): string {
+  if (cells.length === 0) return 'this 2×2 block';
+  const sorted = [...cells].sort((a, b) => a - b);
+  return `${cellLabel(sorted[0], size)} to ${cellLabel(sorted[sorted.length - 1], size)}`;
 }

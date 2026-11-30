@@ -5,7 +5,7 @@ import { propagateFixedPoint } from '../src/logic/propagation';
 import { forcingChainBranchesToSchemaBranches } from '../src/logic/schemas/branchAdapters';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { G16Schema } from '../src/logic/schemas/schemas/G16_byAThread';
 import { G27Schema } from '../src/logic/schemas/schemas/G27_forcingChains';
 import { G28Schema } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
@@ -233,11 +233,8 @@ describe('completion verdicts for one cell split', () => {
     expect(lastBranchPass.counted).toBe(2);
     expect(lastBranchPass.outcomes).toEqual(['G16_byAThread:no-completion']);
 
-    const text = renderExplanation(app.explanation, {
-      state: puzzleStateToBoardState(state),
-      puzzleState: state,
-    }).join(' ');
-    expect(text).toContain('Assuming R1C3 is a star is impossible');
+    const text = renderClaims(app.claims!, puzzleStateToBoardState(state));
+    expect(text).toContain('Assuming R1C3 as a star fails');
     expect(text).toContain('a full search finds no completion with that mark');
     expect(text).toContain('So R1C3 must be a cross');
 

@@ -7,7 +7,7 @@
  * Priority: 4
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { Region, Block2x2 } from '../model/types';
 import { getValidBlocksInRegion } from '../helpers/blockHelpers';
 import { getStarsRemainingInGroup } from '../helpers/groupHelpers';
@@ -56,32 +56,6 @@ export const C3Schema: Schema = {
         // This is meta-information (similar to C1)
         // Combined with other constraints, can force star positions
 
-        const explanation: ExplanationInstance = {
-          schemaId: 'C3_internalCagePlacement',
-          steps: [
-            {
-              kind: 'countRegionQuota',
-              entities: {
-                region: { kind: 'region', regionId: region.id },
-                remainingStars: qRemaining,
-              },
-            },
-            {
-              kind: 'identifyCandidateBlocks',
-              entities: {
-                blocks: validBlocks.map(b => ({ kind: 'block2x2', blockId: b.id })),
-                blockCount: validBlocks.length,
-              },
-            },
-            {
-              kind: 'applyPigeonhole',
-              entities: {
-                note: 'Each block must contain exactly one star',
-              },
-            },
-          ],
-        };
-
         applications.push({
           schemaId: 'C3_internalCagePlacement',
           params: {
@@ -89,8 +63,8 @@ export const C3Schema: Schema = {
             remainingStars: qRemaining,
             blocks: validBlocks.map(b => b.id),
           },
-          deductions: [], // C3 alone sets up meta-information
-          explanation,
+          // C3 alone sets up meta-information and marks nothing.
+          deductions: [],
         });
       }
     }

@@ -47,15 +47,15 @@
 
 import type {
   AreaDeduction,
-  ExplanationInstance,
   Schema,
   SchemaApplication,
   SchemaContext,
 } from '../types';
+import type { Area, CellClaim } from '../explanation/claims';
 import type { Coords, PuzzleState } from '../../../types/puzzle';
 import { coordToCellId } from '../model/types';
 import type { CellId } from '../model/types';
-import { regionCells, emptyCells, idToLetter, formatRow, formatCol } from '../../helpers';
+import { regionCells, emptyCells } from '../../helpers';
 import { getPuzzleCache } from '../../puzzleCache';
 import { getRegionPlacements } from '../../regionCandidatesCache';
 
@@ -64,7 +64,8 @@ const SCHEMA_ID = 'G35_forcedPlacement';
 /**
  * One projection fact: `minStars` of a region's remaining stars sit inside
  * `candidates`, which are cells of one row, one column or the region itself.
- * `explanation` is the sentence G28's saturation paragraph names the bound with.
+ * The fact carries no sentence: the reason for a hint is a `projection` claim,
+ * and G28's saturation paragraph names the bound with its own typed source.
  */
 export interface ForcedPlacementAreaFact {
   areaType: 'row' | 'column' | 'region';
@@ -73,7 +74,6 @@ export interface ForcedPlacementAreaFact {
   regionId: number;
   candidates: CellId[];
   minStars: number;
-  explanation: string;
 }
 
 /**
@@ -144,7 +144,6 @@ function regionFact(
     regionId,
     candidates: candidateCells.map((cell) => coordToCellId(cell, state.def.size)),
     minStars: remaining,
-    explanation: `Region ${idToLetter(regionId)} needs ${remaining} star(s) but has only ${candidateCells.length} candidate cells left after filtering out placements that break a quota.`,
   };
 }
 
@@ -193,7 +192,6 @@ function projectionFacts(
       regionId,
       candidates: rowCands.map((cell) => coordToCellId(cell, size)),
       minStars: minInRow,
-      explanation: `Every quota-respecting placement of region ${idToLetter(regionId)}'s stars puts at least ${minInRow} of them in ${formatRow(row)}.`,
     });
   }
 
@@ -219,7 +217,6 @@ function projectionFacts(
       regionId,
       candidates: colCands.map((cell) => coordToCellId(cell, size)),
       minStars: minInCol,
-      explanation: `Every quota-respecting placement of region ${idToLetter(regionId)}'s stars puts at least ${minInCol} of them in ${formatCol(col)}.`,
     });
   }
 
@@ -250,45 +247,30 @@ export function findForcedPlacementAreaFacts(state: PuzzleState): ForcedPlacemen
   return facts;
 }
 
-function buildExplanation(fact: ForcedPlacementAreaFact): ExplanationInstance {
-  if (fact.areaType === 'region') {
-    return {
-      schemaId: SCHEMA_ID,
-      steps: [
-        {
-          kind: 'regionProjection',
-          entities: {
-            mode: 'region',
-            region: { kind: 'region', id: `region_${fact.regionId}`, regionId: fact.regionId },
-            candidates: fact.candidates,
-            minStars: fact.minStars,
-            cells: [...fact.candidates],
-          },
-        },
-      ],
-    };
-  }
-
-  return {
-    schemaId: SCHEMA_ID,
-    steps: [
-      {
-        kind: 'regionProjection',
-        entities: {
-          mode: 'line',
-          region: { kind: 'region', id: `region_${fact.regionId}`, regionId: fact.regionId },
-          unit: {
-            kind: fact.areaType,
-            id: fact.areaType === 'row' ? `row_${fact.areaId}` : `col_${fact.areaId}`,
-            areaId: fact.areaId,
-          },
-          candidates: fact.candidates,
-          minStars: fact.minStars,
-          cells: [...fact.candidates],
-        },
-      },
-    ],
-  };
+/**
+ * The typed reason for one projection fact.
+ *
+ * The application's only deduction is an area fact (no cell mark), so these are
+ * context claims: they carry the sentence and the highlight, never a mark.
+ * `area` is the part of the board the bound is stated over: the region itself,
+ * or a row/column the placements use.
+ */
+function buildClaims(fact: ForcedPlacementAreaFact): CellClaim[] {
+  const area: Area = fact.areaType === 'region'
+    ? { kind: 'region', region: fact.areaId }
+    : { kind: 'band', band: { kind: fact.areaType === 'row' ? 'rowBand' : 'colBand', indices: [fact.areaId] } };
+  return [{
+    cell: fact.candidates[0],
+    value: 'star',
+    context: true,
+    reason: {
+      kind: 'projection',
+      region: fact.regionId,
+      area,
+      minStars: fact.minStars,
+      candidates: fact.candidates,
+    },
+  }];
 }
 
 export const G35Schema: Schema = {
@@ -320,7 +302,7 @@ export const G35Schema: Schema = {
           candidateCount: fact.candidates.length,
         },
         deductions: [deduction],
-        explanation: buildExplanation(fact),
+        claims: buildClaims(fact),
       };
     });
   },

@@ -43,7 +43,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -59,7 +58,7 @@ interface UnitView {
   areaId: number;
   /** The same unit as the claim model names it. */
   unit: UnitRef;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -150,26 +149,6 @@ function leavesUnitWithoutSlack(unit: UnitView, cellInUnit: boolean): boolean {
   const starsNeeded = unit.starsRequired - unit.starsPlaced;
   const emptiesAfter = unit.unknownCount - (cellInUnit ? 1 : 0);
   return starsNeeded >= emptiesAfter;
-}
-
-function buildExplanation(candidate: Candidate): ExplanationInstance {
-  const { witness } = candidate;
-  return {
-    schemaId: 'G8_pressuredExclusion',
-    steps: [
-      {
-        kind: 'pressuredStar',
-        entities: {
-          cell: candidate.cell,
-          blockedCells: candidate.blocked,
-          unit: { kind: witness.unit.kind, id: witness.unit.groupId, areaId: witness.unit.areaId },
-          unitStars: witness.unit.starsPlaced,
-          neededStars: witness.neededStars,
-          candidateCells: witness.candidates,
-        },
-      },
-    ],
-  };
 }
 
 export const G8Schema: Schema = {
@@ -299,7 +278,6 @@ export const G8Schema: Schema = {
           candidateCount: candidate.witness.candidates.length,
         },
         deductions,
-        explanation: buildExplanation(candidate),
       };
     });
   },

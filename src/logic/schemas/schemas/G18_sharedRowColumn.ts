@@ -41,7 +41,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -71,7 +70,7 @@ interface RegionView {
 interface Confinement {
   unitKind: 'row' | 'column';
   unitIndex: number;
-  /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3`, the group id shape the board model uses. */
   groupId: string;
   /** Stars the unit still needs; also the number of confined regions used. */
   remaining: number;
@@ -146,30 +145,6 @@ function buildBudget(
     placedInBand,
     contributions,
     remainingForTarget: confinement.remaining - contributions.reduce((sum, c) => sum + c.stars, 0),
-  };
-}
-
-function buildExplanation(confinement: Confinement): ExplanationInstance {
-  return {
-    schemaId: 'G18_sharedRowColumn',
-    steps: [
-      {
-        kind: 'sharedUnitConfined',
-        entities: {
-          unit: {
-            kind: confinement.unitKind,
-            id: confinement.groupId,
-            areaId: confinement.unitIndex,
-          },
-          regions: confinement.regionIds.map((regionId) => ({ kind: 'region', regionId })),
-          remainingStars: confinement.remaining,
-          confinedCells: confinement.confinedCells,
-          forcedEmpty: confinement.crosses,
-          // Highlighted by runtime.ts: the cells the rule reads and the marks.
-          cells: [...confinement.confinedCells, ...confinement.crosses],
-        },
-      },
-    ],
   };
 }
 
@@ -266,7 +241,6 @@ export const G18Schema: Schema = {
             forcedEmpty: crosses,
           },
           deductions,
-          explanation: buildExplanation(confinement),
         });
       }
     }

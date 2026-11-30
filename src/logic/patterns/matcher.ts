@@ -254,20 +254,6 @@ export function matchPatternInWindow(
     }).join(', '), deductions.length > 5 ? '...' : '');
   }
 
-  // Build explanation
-  const explanation = {
-    schemaId: `pattern_${pattern.familyId}`,
-    steps: [
-      {
-        kind: 'countStarsInBand' as const,
-        entities: {
-          note: `Pattern ${pattern.id} from family ${pattern.familyId} matched`,
-          window: { row: originRow, col: originCol, width, height },
-        },
-      },
-    ],
-  };
-
   return {
     schemaId: `pattern_${pattern.familyId}`,
     params: {
@@ -276,7 +262,6 @@ export function matchPatternInWindow(
       window,
     },
     deductions,
-    explanation,
   };
 }
 

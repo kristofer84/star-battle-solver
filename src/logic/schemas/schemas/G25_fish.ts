@@ -32,8 +32,8 @@
  * slower than what it replaced.)
  *
  * What is not carried over: the `nextHintId` counter and the `Hint` assembly,
- * which the runtime does for every schema from the deductions and the
- * explanation instance.
+ * which the runtime does for every schema from the deductions and their
+ * typed claims.
  *
  * Tier 3, priority 25: with the other pattern rules, after the counting schemas.
  */
@@ -42,7 +42,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -230,29 +229,6 @@ function fishClaims(hit: FishHit): CellClaim[] | null {
   }));
 }
 
-function buildExplanation(hit: FishHit): ExplanationInstance {
-  return {
-    schemaId: 'G25_fish',
-    steps: [
-      {
-        kind: 'fishPattern',
-        entities: {
-          fishName: fishNameFor(hit.fishSize),
-          baseType: hit.baseType,
-          coverType: hit.baseType === 'row' ? 'column' : 'row',
-          baseUnits: hit.baseUnits,
-          coverUnits: hit.coverUnits,
-          fishSize: hit.fishSize,
-          remaining: hit.remaining,
-          possibleCells: hit.possibleCells,
-          forcedEmpty: hit.eliminations,
-          cells: [...hit.possibleCells, ...hit.eliminations],
-        },
-      },
-    ],
-  };
-}
-
 export const G25Schema: Schema = {
   id: 'G25_fish',
   kind: 'mixed',
@@ -291,7 +267,6 @@ export const G25Schema: Schema = {
           forcedEmpty: hit.eliminations,
         },
         deductions,
-        explanation: buildExplanation(hit),
       });
     }
 

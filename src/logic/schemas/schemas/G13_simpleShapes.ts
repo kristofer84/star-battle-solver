@@ -39,8 +39,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
-  ExplanationStep,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -287,67 +285,6 @@ function buildClaims(
   return claims;
 }
 
-function buildExplanation(
-  regionId: number,
-  regionCells: CellId[],
-  need: number,
-  marks: ShapeMarks,
-): ExplanationInstance {
-  const shared = {
-    regionId,
-    region: { kind: 'region', regionId },
-    need,
-    emptyCells: marks.emptyCount,
-    cells: regionCells,
-  };
-  const steps: ExplanationStep[] = [];
-
-  if (marks.unit && marks.lineCrosses.length > 0) {
-    steps.push({
-      kind: 'smallShape',
-      entities: {
-        ...shared,
-        case: 'unit',
-        stars: [] as CellId[],
-        crosses: [] as CellId[],
-        lineCrosses: marks.lineCrosses,
-        unit: marks.unit,
-        cells: [...regionCells, ...marks.lineCrosses],
-      },
-    });
-  }
-
-  if (marks.stars.length > 0) {
-    steps.push({
-      kind: 'smallShape',
-      entities: {
-        ...shared,
-        case: 'stars',
-        stars: marks.stars,
-        crosses: [] as CellId[],
-        lineCrosses: [] as CellId[],
-        cells: [...regionCells, ...marks.stars],
-      },
-    });
-  }
-
-  if (marks.crosses.length > 0) {
-    steps.push({
-      kind: 'smallShape',
-      entities: {
-        ...shared,
-        case: 'crosses',
-        stars: [] as CellId[],
-        crosses: marks.crosses,
-        lineCrosses: [] as CellId[],
-        cells: [...regionCells, ...marks.crosses],
-      },
-    });
-  }
-
-  return { schemaId: 'G13_simpleShapes', steps };
-}
-
 export const G13Schema: Schema = {
   id: 'G13_simpleShapes',
   kind: 'core',
@@ -421,7 +358,6 @@ export const G13Schema: Schema = {
           cells: region.cells,
         },
         deductions,
-        explanation: buildExplanation(region.id, region.cells, need, marks),
       });
     }
 

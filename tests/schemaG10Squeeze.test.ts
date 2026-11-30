@@ -106,12 +106,10 @@ describe('G10_squeeze', () => {
       { cell: 33, type: 'forceStar' },
       { cell: 34, type: 'forceStar' },
     ]);
-    // One sentence per claim: the renderer dedupes by (cell, value, kind), and a
-    // filled set renders the same sentence for every cell of the set. The model
-    // has no set-level claim, so a k-cell sweep repeats it k times.
+    // One sentence for the set: both claims render the same sentence and
+    // `renderClaims` states it once.
     expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
-      'row 4 still needs 2 stars and has only 2 cells left, so R4C4 and R4C5 must both be stars. '
-      + 'row 4 still needs 2 stars and has only 2 cells left, so R4C4 and R4C5 must both be stars.',
+      'row 4 still needs 2 stars and has only 2 cells left, so R4C4 and R4C5 must both be stars.',
     );
   });
 

@@ -1,4 +1,4 @@
-import type { Schema, SchemaApplication, SchemaContext, ExplanationInstance } from '../types';
+import type { Schema, SchemaApplication, SchemaContext } from '../types';
 import type { CellId, ColumnBand, ColumnGroup, Region, RowBand, RowGroup } from '../model/types';
 import { countStarsInUnit, remainingStarsInUnit } from '../helpers/units';
 import { createPlacementValidator } from '../helpers/placementHelpers';
@@ -28,34 +28,6 @@ import type { Band, CellClaim } from '../explanation/claims';
  * reason shape states it, so those positions are declined rather than described
  * with a sentence that over-claims.
  */
-
-function buildSqueezeExplanation(
-  lineIndex: number,
-  lineType: 'row' | 'col',
-  regionId: number,
-  forced: number[]
-): ExplanationInstance {
-  return {
-    schemaId: 'D3_regionBandSqueeze',
-    steps: [
-      {
-        kind: 'countRemainingStars',
-        entities: {
-          lineType,
-          lineIndex,
-          regionId,
-          forcedCount: forced.length,
-        },
-      },
-      {
-        kind: 'applyPigeonhole',
-        entities: {
-          forcedCells: forced,
-        },
-      },
-    ],
-  };
-}
 
 function toClaimBand(lineType: 'row' | 'col', lineIndex: number): Band {
   return lineType === 'row'
@@ -124,7 +96,6 @@ function processLineAndRegion(
       regionId: region.id,
     },
     deductions: shapeCandidates.map(cell => ({ cell, type: 'forceStar' as const })),
-    explanation: buildSqueezeExplanation(lineIndex, lineType, region.id, shapeCandidates),
   });
 }
 

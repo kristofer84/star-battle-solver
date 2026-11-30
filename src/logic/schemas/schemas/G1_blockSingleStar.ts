@@ -19,7 +19,7 @@
  * Tier 1, priority 3: the cheapest counting rule after E1/E2.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, fromSchemaCellState } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
@@ -62,41 +62,6 @@ function toPuzzleState(state: BoardState): PuzzleState {
 /** `R1C1 to R2C2`: the window's corners, in board coordinates. */
 function windowLabel(blockCells: CellId[], size: number): string {
   return `${cellLabel(blockCells[0], size)} to ${cellLabel(blockCells[blockCells.length - 1], size)}`;
-}
-
-function buildForcedEmptyExplanation(blockCells: CellId[], forcedEmpty: CellId[]): ExplanationInstance {
-  return {
-    schemaId: 'G1_blockSingleStar',
-    steps: [
-      {
-        kind: 'identifyCandidateBlocks',
-        entities: {
-          block: { kind: 'block2x2', cells: blockCells, topLeft: blockCells[0] },
-          forcedEmpty,
-        },
-      },
-    ],
-  };
-}
-
-function buildForcedStarExplanation(
-  blockCells: CellId[],
-  regionId: number,
-  starCell: CellId,
-): ExplanationInstance {
-  return {
-    schemaId: 'G1_blockSingleStar',
-    steps: [
-      {
-        kind: 'applyPigeonhole',
-        entities: {
-          block: { kind: 'block2x2', cells: blockCells, topLeft: blockCells[0] },
-          region: { kind: 'region', regionId },
-          cell: starCell,
-        },
-      },
-    ],
-  };
 }
 
 export const G1Schema: Schema = {
@@ -162,7 +127,6 @@ export const G1Schema: Schema = {
             forcedEmpty: empties,
           },
           deductions: empties.map((cellId) => ({ cell: cellId, type: 'forceEmpty' as const })),
-          explanation: buildForcedEmptyExplanation(blockCells, empties),
         });
         continue;
       }
@@ -212,7 +176,6 @@ export const G1Schema: Schema = {
           forcedStar: empties[0],
         },
         deductions: [{ cell: empties[0], type: 'forceStar' as const }],
-        explanation: buildForcedStarExplanation(blockCells, regionId, empties[0]),
       });
     }
 

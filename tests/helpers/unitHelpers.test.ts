@@ -17,7 +17,7 @@ import {
   emptyCellsInUnit,
   remainingStarsInUnit,
 } from '../../src/logic/schemas/helpers/units';
-import { joinWithAnd } from '../../src/logic/schemas/explanations/phrasing';
+import { joinWithAnd } from '../../src/logic/schemas/explanation/labels';
 
 /**
  * The shared unit helpers, both board models. These exist so the solver has one

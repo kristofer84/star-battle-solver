@@ -3,8 +3,9 @@ import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { G27Schema } from '../src/logic/schemas/schemas/G27_forcingChains';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
-import { branchExplanation } from '../src/logic/schemas/runtime';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { branchClaims } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import { puzzleStateToBoardState as toBoard } from '../src/logic/schemas/model/state';
 
 /**
  * Region layout where every row is its own region, so row rules fire first
@@ -31,10 +32,7 @@ const ctxOf = (state: PuzzleState) => ({
 async function deadCaseProse(state: PuzzleState): Promise<{ prose: string; marks: unknown[] }> {
   const branches = await G27Schema.branch(ctxOf(state));
   const marks = deadHypothesisDeductions(branches);
-  const prose = renderExplanation(
-    branchExplanation('G27_forcingChains', branches, marks),
-    ctxOf(state),
-  ).join(' ');
+  const prose = renderClaims(branchClaims(branches, marks), toBoard(state));
   return { prose, marks };
 }
 

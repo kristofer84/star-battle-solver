@@ -5,8 +5,9 @@ import {
 } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { commonDeductions, deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
-import { branchExplanation, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { branchClaims, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -146,7 +147,7 @@ describe('G28_lineCaseSplit branch half', () => {
 
     expect(app?.schemaId).toBe('G28_lineCaseSplit');
     expect(app?.deductions).toEqual([{ cell: 49, type: 'forceEmpty' }]);
-    const text = renderExplanation(app!.explanation, ctxOf(state)).join(' ');
+    const text = renderClaims(app!.claims!, ctxOf(state).state);
     expect(text).toContain('Placing the column 10 stars at R5C10');
     expect(text).toContain('so no column 10 placement may use R5C10.');
   });
@@ -192,10 +193,7 @@ describe('G28_lineCaseSplit case prose', () => {
     const state = boardState();
     const branches = await G28Schema.branch(ctxOf(state));
     const marks = deadHypothesisDeductions(branches);
-    const text = renderExplanation(
-      branchExplanation('G28_lineCaseSplit', branches, marks),
-      ctxOf(state),
-    ).join(' ');
+    const text = renderClaims(branchClaims(branches, marks), ctxOf(state).state);
 
     expect(text).toContain('Placing the column 10 stars at R5C10');
     expect(text).not.toContain('technique determines');
@@ -215,8 +213,19 @@ describe('G28_lineCaseSplit saturation step (apply)', () => {
       { cell: 11, type: 'forceEmpty' },
       { cell: 13, type: 'forceEmpty' },
     ]);
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-    expect(text).toContain('Two disjoint subsets');
+    // Row 2's remaining stars are covered by two disjoint bounds; the claim
+    // names the line, its need, each bound's cells/minimum/source and the
+    // crosses it proves.
+    const claim = app.claims![0];
+    expect(claim.reason.kind).toBe('lineSaturation');
+    if (claim.reason.kind !== 'lineSaturation') return;
+    expect(claim.reason.unit).toEqual({ kind: 'row', index: 1 });
+    expect(claim.reason.need).toBe(1);
+    expect(claim.reason.subsets).toHaveLength(1);
+    expect(claim.reason.subsets[0].minStars).toBe(1);
+    expect(claim.reason.cells).toEqual([10, 11, 13]);
+    const text = renderClaims(app.claims!, ctxOf(state).state);
+    expect(text).toContain('disjoint subsets');
     expect(text).toMatch(/region/i);
   });
 
@@ -230,12 +239,19 @@ describe('G28_lineCaseSplit saturation step (apply)', () => {
     // forced-placement projection and this rule's split bound.
     expect(app.deductions).toEqual([{ cell: 34, type: 'forceEmpty' }]);
 
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-    expect(text).toMatch(/Two disjoint subsets/);
-    // Each contributing subset names its source, so the user can trace the
-    // constraint back to where it came from.
-    expect(text).toMatch(/region/i);
-    expect(text).toMatch(/Splitting on/);
+    const reason = app.claims![0].reason;
+    expect(reason.kind).toBe('lineSaturation');
+    if (reason.kind !== 'lineSaturation') return;
+    // Each contributing subset carries a typed source, so the sentence names
+    // where the bound came from: a region's placements, or a split of a line.
+    const sources = reason.subsets.map((subset) => subset.source.kind);
+    expect(sources.length).toBeGreaterThanOrEqual(2);
+    expect(sources).toContain('regionPlacement');
+    expect(sources).toContain('caseSplit');
+    const text = renderClaims(app.claims!, ctxOf(state).state);
+    expect(text).toContain('disjoint subsets');
+    expect(text).toMatch(/region [A-J]/i);
+    expect(text).toMatch(/possible placements of (row|column)/i);
   });
 
   it('reports nothing on a wide open board', async () => {
@@ -244,13 +260,19 @@ describe('G28_lineCaseSplit saturation step (apply)', () => {
     expect(await G28Schema.apply(ctxOf(state))).toEqual([]);
   });
 
-  it('names the crossed cells in the explanation entities for highlighting', async () => {
+  it('names the crossed cells in the claim for highlighting', async () => {
     const state = boardState();
     const [app] = await G28Schema.apply(ctxOf(state));
-    const step = app.explanation.steps[0];
+    const reason = app.claims![0].reason;
 
-    expect(step.kind).toBe('branchChain');
-    expect(step.entities.unit).toEqual({ kind: 'row', areaId: 1 });
-    expect(step.entities.cells).toEqual([10, 11, 13]);
+    expect(reason.kind).toBe('lineSaturation');
+    if (reason.kind !== 'lineSaturation') return;
+    expect(reason.unit).toEqual({ kind: 'row', index: 1 });
+    expect(reason.cells).toEqual([10, 11, 13]);
+
+    const highlights = buildSchemaNarrative(app, state).baseHighlights;
+    expect(highlights?.rows).toEqual([1]);
+    expect(highlights?.cells?.map((cell) => cell.row * 10 + cell.col).sort((a, b) => a - b))
+      .toEqual(expect.arrayContaining([10, 11, 13]));
   });
 });

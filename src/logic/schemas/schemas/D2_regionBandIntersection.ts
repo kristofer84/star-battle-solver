@@ -22,48 +22,12 @@
  * Priority: 5
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { Region, RowBand, ColumnBand } from '../model/types';
 import { getAllCellsOfRegionInBand, enumerateBands, exactRegionBandQuota, getCellsOfRegionInBand } from '../helpers/bandHelpers';
 import { countStarsInUnit, remainingStarsInUnit } from '../helpers/units';
 import { buildBandBudget } from '../explanation/claims';
 import type { Band, CellClaim } from '../explanation/claims';
-
-/**
- * Build D2 explanation
- */
-function buildD2Explanation(
-  region: Region,
-  band: RowBand | ColumnBand,
-  candidates: number[],
-  quota: number
-): ExplanationInstance {
-  return {
-    schemaId: 'D2_regionBandIntersection',
-    steps: [
-      {
-        kind: 'countRegionQuota',
-        entities: {
-          region: { kind: 'region', regionId: region.id },
-          band: band.type === 'rowBand'
-            ? { kind: 'rowBand', rows: band.rows }
-            : { kind: 'colBand', cols: band.cols },
-          quota,
-        },
-      },
-      {
-        kind: 'countRemainingStars',
-        entities: {
-          // Stated as the conclusion it is: this region must spend its stars on
-          // exactly these cells, so they are stars.
-          targetRegion: { kind: 'region', regionId: region.id },
-          remainingStars: quota,
-          cells: candidates,
-        },
-      },
-    ],
-  };
-}
 
 function toClaimBand(band: RowBand | ColumnBand): Band {
   return band.type === 'rowBand'
@@ -136,7 +100,6 @@ export const D2Schema: Schema = {
             quota: exact.quota,
           },
           deductions: candidates.map((cell) => ({ cell, type: 'forceStar' as const })),
-          explanation: buildD2Explanation(region, band, candidates, exact.quota),
         });
       }
     }

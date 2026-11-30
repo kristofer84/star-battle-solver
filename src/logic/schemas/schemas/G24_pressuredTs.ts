@@ -44,7 +44,7 @@
  * Tier 3, priority 24: after G23 in the idiosyncrasy block.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationStep, SchemaDeduction } from '../types';
+import type { Schema, SchemaContext, SchemaApplication, SchemaDeduction } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
 import {
@@ -55,8 +55,6 @@ import {
 } from '../helpers/packingCapacity';
 import {
   pressuredCrosses,
-  shapePressureExplanation,
-  shapePressureStep,
   survivorsAfterStar,
 } from '../helpers/shapePressure';
 import type { CellClaim } from '../explanation/claims';
@@ -115,51 +113,6 @@ function shapeClaims(
     });
   }
   return claims.length > 0 ? claims : null;
-}
-
-function buildExplanation(
-  regionId: number,
-  cells: CellId[],
-  need: number,
-  viable: CellId[],
-  stars: CellId[],
-  crosses: CellId[],
-  size: number,
-): ReturnType<typeof shapePressureExplanation> {
-  const unit = { kind: 'region' as const, id: `region_${regionId}`, areaId: regionId };
-  const steps: ExplanationStep[] = [];
-  if (stars.length > 0) {
-    steps.push(
-      shapePressureStep({
-        shape: 'T',
-        case: 'stars',
-        unit,
-        regionIds: [regionId],
-        remaining: need,
-        candidateCells: viable,
-        forced: stars,
-        cells,
-      }),
-    );
-  }
-  if (crosses.length > 0) {
-    steps.push(
-      shapePressureStep({
-        shape: 'T',
-        case: 'crosses',
-        unit,
-        regionIds: [regionId],
-        remaining: need,
-        candidateCells: viable,
-        survivors: crosses.length === 1
-          ? survivorsAfterStar(crosses[0], viable, size).length
-          : undefined,
-        forced: crosses,
-        cells,
-      }),
-    );
-  }
-  return shapePressureExplanation('G24_pressuredTs', steps);
 }
 
 export const G24Schema: Schema = {
@@ -235,7 +188,6 @@ export const G24Schema: Schema = {
           cells,
         },
         deductions,
-        explanation: buildExplanation(shape.regionId, cells, need, viable, stars, crosses, state.size),
       });
     }
 

@@ -13,7 +13,7 @@ import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { toCanonicalDeductions } from '../src/logic/schemas/deductionBridge';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import type { Deduction as CanonicalDeduction } from '../src/types/deductions';
 import type { SchemaApplication } from '../src/logic/schemas/types';
 
@@ -1102,13 +1102,10 @@ describe('Property 19: All hints have required fields', () => {
           expect(app.schemaId).toBe('G34_trivialMarks');
           expect(Array.isArray(app.deductions)).toBe(true);
           expect(app.deductions.length).toBeGreaterThan(0);
-          expect(Array.isArray(app.explanation.steps)).toBe(true);
-          expect(app.explanation.steps.length).toBeGreaterThan(0);
+          expect(Array.isArray(app.claims)).toBe(true);
+          expect(app.claims!.length).toBeGreaterThan(0);
 
-          const text = renderExplanation(app.explanation, {
-            state: puzzleStateToBoardState(state),
-            puzzleState: state,
-          }).join(' ');
+          const text = renderClaims(app.claims!, puzzleStateToBoardState(state));
           expect(text.length).toBeGreaterThan(0);
         }
 
@@ -1120,13 +1117,10 @@ describe('Property 19: All hints have required fields', () => {
           expect(app.schemaId).toBe('G7_exclusion');
           expect(Array.isArray(app.deductions)).toBe(true);
           expect(app.deductions.length).toBeGreaterThan(0);
-          expect(Array.isArray(app.explanation.steps)).toBe(true);
-          expect(app.explanation.steps.length).toBeGreaterThan(0);
+          expect(Array.isArray(app.claims)).toBe(true);
+          expect(app.claims!.length).toBeGreaterThan(0);
 
-          const text = renderExplanation(app.explanation, {
-            state: puzzleStateToBoardState(state),
-            puzzleState: state,
-          }).join(' ');
+          const text = renderClaims(app.claims!, puzzleStateToBoardState(state));
           expect(text.length).toBeGreaterThan(0);
 
           for (const mark of toCanonicalDeductions(app.deductions, state, 'schema-based')) {

@@ -48,7 +48,6 @@ import type {
   TripleRule,
 } from '../../../types/entanglements';
 import type {
-  ExplanationInstance,
   Schema,
   SchemaApplication,
   SchemaContext,
@@ -192,39 +191,6 @@ function* matchingPatterns(
 const STARS_IN_EXPLANATION = 3;
 
 /**
- * The explanation names the pattern, the stars it was matched against and the
- * cells it rules out, because those are the three things a reader needs to check
- * the deduction without opening the pattern viewer. The pattern id stays inside
- * `[...]` so `HintPanel.vue` still renders it as a link into the viewer.
- */
-function buildExplanation(
-  match: PatternMatch,
-  stars: Coords[],
-  proved: Coords[],
-  size: number,
-): ExplanationInstance {
-  return {
-    schemaId: 'G29_entanglementPatterns',
-    steps: [
-      {
-        kind: 'entanglementPattern',
-        entities: {
-          patternId: match.patternId,
-          family: match.family,
-          occurrences: match.occurrences,
-          features: match.features,
-          stars: stars.slice(0, STARS_IN_EXPLANATION).map((cell) => coordsToCellId(cell.row, cell.col, size)),
-          starCount: stars.length,
-          forcedEmpty: proved.map((cell) => coordsToCellId(cell.row, cell.col, size)),
-          // Runtime highlight builder: the stars and the ruled-out cells.
-          cells: [...stars, ...proved].map((cell) => coordsToCellId(cell.row, cell.col, size)),
-        },
-      },
-    ],
-  };
-}
-
-/**
  * The typed reason for a mined match, or null when nothing was proved.
  *
  * A mined rule is a catalogue entry, so the reason is `pattern`: the source
@@ -276,7 +242,6 @@ function buildApplication(
       provedCells: proved.length,
     },
     deductions,
-    explanation: buildExplanation(match, stars, proved, size),
   };
 }
 

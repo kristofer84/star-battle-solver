@@ -80,9 +80,9 @@ describe('G22_kissingLs', () => {
     // asserted exactly this pair of regions.
     expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['wouldStarve']);
     const narrative = buildSchemaNarrative(app, state);
-    // The claims path highlights the cells it marks; it has no band or region
-    // step to read them from.
-    expect(narrative.baseHighlights?.regions).toEqual([]);
+    // The region the star would starve is named by the reason, so it is
+    // highlighted too.
+    expect(narrative.baseHighlights?.regions).toEqual([2]);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 4, col: 4 }]);
     expect(narrative.baseExplanation).toBe(
       'A star at R5C5 would leave region C with 0 cells for the 2 stars it still needs, so R5C5 must be a cross.',

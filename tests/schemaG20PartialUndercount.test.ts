@@ -74,7 +74,8 @@ describe('G20_partialUndercount', () => {
 
     const narrative = buildSchemaNarrative(app, state);
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 5 }]);
-    expect(narrative.baseHighlights?.rows).toEqual([]);
+    // The band the contribution fills is the unit the sentence names.
+    expect(narrative.baseHighlights?.rows).toEqual([0]);
   });
 
   it('does not fire on an empty board', async () => {

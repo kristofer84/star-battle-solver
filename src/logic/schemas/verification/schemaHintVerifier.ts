@@ -1,9 +1,9 @@
 import type { PuzzleState } from '../../../types/puzzle';
 import type { Hint, HintHighlight } from '../../../types/hints';
 import type { SchemaApplication } from '../types';
-import type { ExplanationInstance, SchemaContext } from '../types';
 import { puzzleStateToBoardState } from '../model/state';
-import { renderExplanation } from '../explanations/templates';
+import { renderClaims } from '../explanation/render';
+import type { CellClaim } from '../explanation/claims';
 import { countSolutions, countSolutionsAsync } from '../../search';
 import {
   getCached,
@@ -280,10 +280,11 @@ export async function verifyAndBuildSchemaHint(
     // - appended proof summary (always present)
     const proofLine = buildProofSummaryLine(verified.proof, a);
     const cellId = a.row * size + a.col;
-    const narrowed = narrowExplanationToCell(app.explanation, cellId);
-    const context: SchemaContext = { state: puzzleStateToBoardState(state) };
-    const narrowedLines = renderExplanation(narrowed, context).filter((line) => line.trim().length > 0);
-    let narrative = narrowedLines.length > 0 ? narrowedLines.join(' ') : baseExplanation;
+    const narrowed = narrowClaimsToCell(app.claims ?? [], cellId);
+    const narrowedText = narrowed.length > 0
+      ? renderClaims(narrowed, puzzleStateToBoardState(state))
+      : '';
+    let narrative = narrowedText || baseExplanation;
     // A hint has to say what it marks. Several schemas narrate the argument and
     // never mention the cell, and one of them used to render a placeholder
     // ("Compute remaining stars: undefined"). Appending the conclusion from the
@@ -314,32 +315,67 @@ export async function verifyAndBuildSchemaHint(
  * Re-render the schema narrative for the single cell that survived verification.
  *
  * A schema explains the whole application; the verifier keeps one proved cell
- * (see the loop below). Rendering the original instance then describes a set the
- * hint does not mark - "so those cells are crosses (R3C6, R3C7 and R3C8)" next to
- * a hint that crosses R3C6 - which is how a correct deduction reads as a wrong
- * explanation. Narrowing the cell lists keeps the two in step.
+ * (see the loop above). Rendering the whole claim list then describes a set the
+ * hint does not mark - "so those cells are crosses (R3C6, R3C7 and R3C8)" next
+ * to a hint that crosses R3C6 - which is how a correct deduction reads as a
+ * wrong explanation. Keeping the context claims plus the mark's own claim keeps
+ * the two in step.
  */
-function narrowExplanationToCell(
-  instance: ExplanationInstance,
-  cellId: number
-): ExplanationInstance {
-  return {
-    ...instance,
-    steps: instance.steps
-      .map((step) => {
-        const entities = { ...step.entities };
-        if (Array.isArray(entities.cells)) {
-          const kept = (entities.cells as number[]).filter((id) => id === cellId);
-          if (kept.length === 0) return null;
-          entities.cells = kept;
-        }
-        if (typeof entities.cell === 'number') {
-          entities.cell = cellId;
-        }
-        return { ...step, entities };
-      })
-      .filter((step): step is ExplanationInstance['steps'][number] => step !== null),
-  };
+function narrowClaimsToCell(claims: CellClaim[], cellId: number): CellClaim[] {
+  const context = claims.filter((claim) => claim.context === true);
+  const mark = claims.find((claim) => claim.context !== true && claim.cell === cellId);
+  if (!mark) return [];
+  return [...context, { ...mark, reason: narrowReasonToCell(mark.reason, cellId) }];
+}
+
+/**
+ * The claim's own cell list, filtered to the cell the hint marks.
+ *
+ * Every reason that lists marks (a unit's empty cells, a band's crosses, a
+ * pattern's verdict cells) is written for all of them; leaving the full list in
+ * place next to a hint that marks one of them is the drift the narrowing exists
+ * to prevent. Fields that name what the rule *read* (`emptyCells`, `focus`,
+ * `candidates`, `viable`) are untouched: they are context, not marks.
+ */
+function narrowReasonToCell(reason: CellClaim['reason'], cellId: number): CellClaim['reason'] {
+  const only = (cells: number[]): number[] => cells.filter((cell) => cell === cellId);
+  switch (reason.kind) {
+    // `unitQuota.cells` is the unit's candidate set, which is the count the
+    // sentence states; filtering it to the marked cell would make it say "needs
+    // 2 stars among 1 cell".
+    case 'confinement':
+    case 'saturation':
+    case 'lastSharedCandidate':
+    case 'areaQuota':
+    case 'cageQuota':
+    case 'packing':
+    case 'intersectionCap':
+    case 'bandFill':
+    case 'windows':
+    case 'lineSaturation':
+    case 'adjacency':
+    case 'sharedQuota':
+    case 'differential':
+    case 'composite':
+    case 'seaIsolation':
+    case 'caseCommon':
+    case 'otherUnitStars':
+      return { ...reason, cells: only(reason.cells) };
+    case 'unitQuota':
+      return reason;
+    case 'runCells':
+      return { ...reason, cells: only(reason.cells) };
+    case 'lockedLine':
+      return { ...reason, outside: only(reason.outside) };
+    case 'linePattern':
+      return { ...reason, verdict: only(reason.verdict) };
+    case 'pattern':
+      return { ...reason, proved: only(reason.proved) };
+    case 'wouldStarve':
+    case 'exhaustedCase':
+    case 'projection':
+      return reason;
+  }
 }
 
 function mergeHighlights(

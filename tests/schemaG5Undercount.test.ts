@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G5Schema } from '../src/logic/schemas/schemas/G5_undercount';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -57,10 +57,20 @@ describe('G5_undercount', () => {
       { cell: 5, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star and region F needs 1 more star.',
-      'Outside the 1 cell they share, at most 0 stars fit in the row and 0 in the region, so every shared cell must be a star: R1C6.',
-    ]);
+    expect(app!.claims).toHaveLength(1);
+    expect(app!.claims![0].reason).toMatchObject({
+      kind: 'intersectionCap',
+      unit: { kind: 'row', index: 0 },
+      unitNeed: 1,
+      regions: [5],
+      regionsNeed: 1,
+      unitOutsideCap: 0,
+      regionsOutsideCap: 0,
+      cells: [5],
+    });
+    expect(renderClaims(app!.claims!, ctxOf(state).state)).toEqual(
+      'row 1 still needs 1 star and region F needs 1 star more. At most 0 stars of the first fit outside the 1 cell they share, and at most 0 of the second, so every shared cell holds a star: R1C6 must be a star.',
+    );
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseHighlights?.rows).toContain(0);
@@ -100,10 +110,19 @@ describe('G5_undercount', () => {
       { cell: 2, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(unionApp!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 2 more stars and regions A and C together need 2 more stars.',
-      'Outside the 2 cells they share, at most 2 stars fit in the row and 0 in the regions, so every shared cell must be a star: R1C1 and R1C3.',
-    ]);
+    expect(unionApp!.claims![0].reason).toMatchObject({
+      kind: 'intersectionCap',
+      unit: { kind: 'row', index: 0 },
+      unitNeed: 2,
+      regions: [0, 2],
+      regionsNeed: 2,
+      unitOutsideCap: 2,
+      regionsOutsideCap: 0,
+      cells: [0, 2],
+    });
+    expect(renderClaims(unionApp!.claims!, ctxOf(state).state)).toEqual(
+      'row 1 still needs 2 stars and regions A and C together need 2 stars more. At most 2 stars of the first fit outside the 2 cells they share, and at most 0 of the second, so every shared cell holds a star: R1C1 and R1C3 must both be stars.',
+    );
   });
 
   it('does not fire on an empty board', async () => {

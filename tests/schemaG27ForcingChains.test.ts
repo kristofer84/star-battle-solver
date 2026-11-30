@@ -5,8 +5,8 @@ import {
   commonDeductions,
   deadHypothesisDeductions,
 } from '../src/logic/schemas/branchResolver';
-import { branchExplanation, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { branchClaims, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -46,8 +46,7 @@ const OPEN_DEF: PuzzleDef = {
 async function proseOf(state: PuzzleState): Promise<string> {
   const branches = await G27Schema.branch(ctxOf(state));
   const marks = deadHypothesisDeductions(branches);
-  const instance = branchExplanation('G27_forcingChains', branches, marks);
-  return renderExplanation(instance, ctxOf(state)).join(' ');
+  return renderClaims(branchClaims(branches, marks), ctxOf(state).state);
 }
 
 describe('G27_forcingChains', () => {
@@ -131,7 +130,7 @@ describe('G27_forcingChains', () => {
 
     expect(app?.schemaId).toBe('G27_forcingChains');
     expect(app?.deductions).toEqual([{ cell: 23, type: 'forceStar' }]);
-    const text = renderExplanation(app!.explanation, ctxOf(state)).join(' ');
+    const text = renderClaims(app!.claims!, ctxOf(state).state);
     expect(text).toContain('Placing a cross at R3C4 forces');
     expect(text).toContain('so R3C4 cannot be a cross');
   });

@@ -25,7 +25,7 @@
  * Tier 1, priority 4: a counting rule with no search.
  */
 
-import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
+import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import type { CellClaim, UnitRef } from '../explanation/claims';
@@ -39,7 +39,7 @@ interface UnitView {
   areaId: number;
   /** The same unit as the claim model names it. */
   unit: UnitRef;
-  /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
+  /** `row_3` / `col_3` / `region_3`, the group id shape the board model uses. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
@@ -137,22 +137,6 @@ function fillWouldOverflowQuota(state: BoardState, unit: UnitView, empties: Cell
   return false;
 }
 
-function buildExplanation(unit: UnitView, remaining: number, empties: CellId[]): ExplanationInstance {
-  return {
-    schemaId: 'G2_unitExactFill',
-    steps: [
-      {
-        kind: 'countStarsInBand',
-        entities: {
-          unit: { kind: unit.kind, id: unit.groupId, areaId: unit.areaId },
-          remainingStars: remaining,
-          emptyCells: empties,
-        },
-      },
-    ],
-  };
-}
-
 export const G2Schema: Schema = {
   id: 'G2_unitExactFill',
   kind: 'core',
@@ -200,7 +184,6 @@ export const G2Schema: Schema = {
             emptyCells: empties,
           },
           deductions: empties.map((cellId) => ({ cell: cellId, type: 'forceEmpty' as const })),
-          explanation: buildExplanation(unit, 0, empties),
         });
         continue;
       }
@@ -238,7 +221,6 @@ export const G2Schema: Schema = {
           emptyCells: empties,
         },
         deductions: empties.map((cellId) => ({ cell: cellId, type: 'forceStar' as const })),
-        explanation: buildExplanation(unit, remaining, empties),
       });
     }
 

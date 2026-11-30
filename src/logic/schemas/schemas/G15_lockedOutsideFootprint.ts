@@ -44,7 +44,6 @@ import type {
   Schema,
   SchemaContext,
   SchemaApplication,
-  ExplanationInstance,
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
@@ -140,47 +139,6 @@ function lockedFootprintCrosses(
   return crosses;
 }
 
-function buildExplanation(candidate: BandCandidate): ExplanationInstance {
-  const relevant =
-    candidate.forcedStars.length > 0 ? candidate.starRegions : candidate.lockedRegions;
-  const leads: Array<{ regionId: number; required: number; candidates: CellId[] }> =
-    candidate.contributions
-      .filter((entry) => relevant.includes(entry.regionId))
-      .map((entry) => ({
-        regionId: entry.regionId,
-        required: entry.outsideRequired,
-        candidates: entry.outsideCandidates,
-      }));
-
-  return {
-    schemaId: 'G15_lockedOutsideFootprint',
-    steps: [
-      {
-        kind: 'lockedFootprint',
-        entities: {
-          band:
-            candidate.kind === 'row'
-              ? { kind: 'rowBand', rows: candidate.indices }
-              : { kind: 'colBand', cols: candidate.indices },
-          bandStars: candidate.bandStars,
-          contributions: candidate.contributions,
-          outside: leads,
-          starRegions: candidate.starRegions,
-          lockedRegions: candidate.lockedRegions,
-          forcedStars: candidate.forcedStars,
-          forcedEmpty: candidate.forcedEmpty,
-          case: candidate.forcedStars.length > 0 ? 'stars' : 'crosses',
-          // Carried for the highlight builder in runtime.ts.
-          regions: candidate.contributions.map((entry) => ({
-            kind: 'region',
-            regionId: entry.regionId,
-          })),
-        },
-      },
-    ],
-  };
-}
-
 function buildDeductions(candidate: BandCandidate): SchemaDeduction[] {
   const deductions: SchemaDeduction[] = [];
 
@@ -209,46 +167,54 @@ function buildDeductions(candidate: BandCandidate): SchemaDeduction[] {
 }
 
 /**
- * The typed reasons for one band, or null when a cross cannot be justified.
+ * The typed reasons for one band.
  *
- * The band's star budget is not stated as a `BandBudget`: every contribution
- * here is `minIn(R) = rem(R) - maxPackableOutside(R, B)`, a lower bound that the
- * schema proves exact only because the minima sum to the band's need.
- * `buildBandBudget` certifies exactness from three closed cases (region
- * satisfied, confined to the band, all candidates forced) and refuses both
- * published positions of this rule - probing them returns
- * `{kind:'inexact', region}` for the above-minimum regions - so a budget claim
- * would either have to hand-certify the contributions or the rule would have to
- * stop firing. Neither is done here: the single-region consequences are stated
- * instead.
+ * Stars: a region whose outside candidates are exactly its outside quota has
+ * nowhere else to put those stars, so every one of them is a star. The count is
+ * the region's *outside* quota, not its remaining stars, so it is stated as an
+ * `areaQuota` over the complement of the band; `unitQuota` would have to report
+ * the region's remaining count and be wrong about the cells.
  *
- * Stars: no claim. The star consequence is "region R must place exactly its
- * outside quota outside the band, and its outside candidates are exactly that
- * many cells". The count that makes a cell a star is R's *outside* quota, not
- * R's remaining stars, and `unitQuota` states the latter; writing the outside
- * quota there would say "region D still needs 1 star and has only 1 cell left"
- * about a region that needs two. So the star applications keep the legacy
- * narrative rather than a sentence whose count is off.
- *
- * Crosses: a star at C leaves R fewer non-adjacent members of its outside set
- * than it must place there, which is `wouldStarve` with the survivor list the
- * footprint count computed.
+ * Crosses: a star at C leaves the region fewer non-adjacent members of its
+ * outside set than it must place there, which is `wouldStarve` with the survivor
+ * list the footprint count computed.
  */
-function footprintClaims(candidate: BandCandidate, state: BoardState): CellClaim[] | null {
-  // The star side names the region's outside quota, which `unitQuota` cannot
-  // state without misreporting the region's remaining stars; see the note above.
-  if (candidate.forcedStars.length > 0) return null;
+function footprintClaims(candidate: BandCandidate, state: BoardState): CellClaim[] {
+  const band = candidate.kind === 'row'
+    ? { kind: 'rowBand' as const, indices: candidate.indices }
+    : { kind: 'colBand' as const, indices: candidate.indices };
+
+  if (candidate.forcedStars.length > 0) {
+    const claims: CellClaim[] = [];
+    for (const regionId of candidate.starRegions) {
+      const entry = candidate.contributions.find((candidate) => candidate.regionId === regionId);
+      if (!entry) continue;
+      for (const cellId of entry.outsideCandidates) {
+        claims.push({
+          cell: cellId,
+          value: 'star',
+          reason: {
+            kind: 'areaQuota',
+            unit: { kind: 'region', index: regionId },
+            area: { kind: 'outsideBand', band },
+            quota: entry.outsideRequired,
+            cells: entry.outsideCandidates,
+          },
+        });
+      }
+    }
+    return claims;
+  }
 
   const claims: CellClaim[] = [];
   for (const cellId of candidate.forcedEmpty) {
-    let justified: CellClaim | null = null;
     for (const entry of candidate.contributions) {
       if (!candidate.lockedRegions.includes(entry.regionId)) continue;
       const survivors = entry.outsideCandidates.filter(
         (candidateCell) => !areAdjacent(cellId, candidateCell, state.size),
       );
       if (survivors.length >= entry.outsideRequired) continue;
-      justified = {
+      claims.push({
         cell: cellId,
         value: 'cross',
         reason: {
@@ -258,15 +224,11 @@ function footprintClaims(candidate: BandCandidate, state: BoardState): CellClaim
           needed: entry.outsideRequired,
           viable: survivors,
         },
-      };
+      });
       break;
     }
-    // A cross no single region's count explains is not stated; the application
-    // keeps its legacy narrative rather than a claim that does not hold.
-    if (!justified) return null;
-    claims.push(justified);
   }
-  return claims.length > 0 ? claims : null;
+  return claims;
 }
 
 export const G15Schema: Schema = {
@@ -444,9 +406,8 @@ export const G15Schema: Schema = {
     });
 
     return candidates.map((candidate): SchemaApplication => {
-      const claims = footprintClaims(candidate, state);
       return {
-        ...(claims ? { claims } : {}),
+        claims: footprintClaims(candidate, state),
         schemaId: 'G15_lockedOutsideFootprint',
         params: {
           bandKind: candidate.kind,
@@ -459,7 +420,6 @@ export const G15Schema: Schema = {
           forcedEmpty: candidate.forcedEmpty,
         },
         deductions: buildDeductions(candidate),
-        explanation: buildExplanation(candidate),
       };
     });
   },
