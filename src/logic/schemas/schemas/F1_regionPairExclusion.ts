@@ -10,7 +10,7 @@
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
 import type { CellId, Region, RowBand, ColumnBand } from '../model/types';
 import { CellState } from '../model/types';
-import { computeRemainingStarsInBand, enumerateBands, getRegionBandQuota } from '../helpers/bandHelpers';
+import { computeRemainingStarsInBand, enumerateBands, getRegionBandQuota, exactRegionBandQuota } from '../helpers/bandHelpers';
 import { isStarCandidate } from '../helpers/cellHelpers';
 
 /**
@@ -146,17 +146,27 @@ export const F1Schema: Schema = {
           const upperA = infoA.starsIn + Math.min(infoA.remaining, remainingByZone[z]);
           if (XA.length < lowerA || XA.length > upperA) continue;
 
-          const qA = await getRegionBandQuota(A, zone, state);
-          if (qA <= 0) continue;
+          // Exact, not searched: a lower bound cannot tell us that every one of
+          // A's candidates here is a star.
+          const exactA = exactRegionBandQuota(state, A, zone);
+          if (!exactA) continue;
+          const remainingAInZone = exactA.quota - infoA.starsIn;
+          if (remainingAInZone <= 0) continue;
 
           const candB = XB.filter(c => isStarCandidate(state, c));
           if (candB.length === 0) continue;
 
           const candA = XA.filter(c => isStarCandidate(state, c));
 
-          // If A fills its quota here (candidates === quota), B is excluded
-          if (candA.length === qA) {
-            const deductions = candB.map(c => ({ cell: c, type: 'forceEmpty' as const }));
+          // A's candidates here are exactly what A still needs, so all of them are
+          // stars. What that rules out is B using those same cells. It does not
+          // rule out B using other cells in the zone: on a board where D's only
+          // free cells sit in rows 1-3, "D cannot place a star in rows 1-3" is
+          // false, and the old body said exactly that.
+          if (candA.length === remainingAInZone) {
+            const shared = candB.filter(c => candA.includes(c));
+            if (shared.length === 0) continue;
+            const deductions = shared.map(c => ({ cell: c, type: 'forceEmpty' as const }));
 
             if (deductions.length > 0) {
               applications.push({
@@ -166,10 +176,10 @@ export const F1Schema: Schema = {
                   regionB: B.id,
                   zone: zone.type === 'rowBand' ? zone.rows : zone.cols,
                   zoneType: zone.type,
-                  quotaA: qA,
+                  quotaA: exactA.quota,
                 },
                 deductions,
-                explanation: buildF1Explanation(A, B, zone, qA, candB),
+                explanation: buildF1Explanation(A, B, zone, exactA.quota, shared),
               });
             }
           }
