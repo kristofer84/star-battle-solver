@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
+import { solvePuzzle } from '../src/logic/search';
+import { validateState } from '../src/logic/validation';
 
 const BOARD = `0x 0x 0x 0x 0s 1x 1 1x 1 1x
 2 2x 2s 0x 1x 1x 1x 1x 1 3x
@@ -77,4 +79,47 @@ describe('the user’s board', () => {
     // rule but wrong as a step; the argument has to be in remaining stars.
     expect(text).not.toMatch(/^row 1 must contain 2 stars\.$/m);
   });
+});
+
+describe('walk on the user board', () => {
+  it('every hint on the way to the solution agrees with it and keeps the board valid', async () => {
+    const state = parse(BOARD);
+    const solution = solvePuzzle(state.def);
+    expect(solution, 'the board must have a solution to judge hints against').not.toBeNull();
+    if (!solution) return;
+
+    const walk = { ...state, cells: state.cells.map((row) => [...row]) };
+    const failures: string[] = [];
+    let hints = 0;
+
+    for (let step = 0; step < 80; step += 1) {
+      const hint = await findNextHint(walk);
+      if (!hint) break;
+      hints += 1;
+
+      const applied = { ...walk, cells: walk.cells.map((row) => [...row]) };
+      for (const cell of hint.resultCells) {
+        const target = hint.schemaCellTypes?.get(`${cell.row},${cell.col}`)
+          ?? (hint.kind === 'place-star' ? 'star' : 'cross');
+        applied.cells[cell.row][cell.col] = target;
+        const solutionIsStar = solution.cells[cell.row][cell.col] === 'star';
+        const markedStar = target === 'star';
+        if (solutionIsStar !== markedStar) {
+          failures.push(
+            `step ${step}: ${hint.technique} marked R${cell.row + 1}C${cell.col + 1} as ${target} but the solution has ${solutionIsStar ? 'a star' : 'no star'}`,
+          );
+        }
+      }
+
+      const issues = validateState(applied);
+      if (issues.length > 0) {
+        failures.push(`step ${step}: ${hint.technique} left the board invalid: ${issues.join('; ')}`);
+      }
+
+      walk.cells = applied.cells;
+    }
+
+    expect(failures).toEqual([]);
+    expect(hints).toBeGreaterThan(0);
+  }, 120_000);
 });

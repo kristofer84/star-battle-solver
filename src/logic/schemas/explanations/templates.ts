@@ -1063,8 +1063,11 @@ export function renderExplanation(
           const cellsClause = crossed.length > 0
             ? `: ${formatCellList(crossed, size)}`
             : '';
+          const verdict = crossed.length === 1
+            ? `so that cell is a cross${crossed.length ? ` (${formatCellList(crossed, size)})` : ''}`
+            : `so those cells are crosses${crossed.length ? ` (${formatCellList(crossed, size)})` : ''}`;
           lines.push(
-            `Region ${idToLetter(b.regionId)} cannot put a star in ${zoneDesc} because region ${idToLetter(a.regionId)} fills its quota there, so ${crossed.length === 1 ? 'that cell is' : 'those cells are'} crosses${cellsClause ? ` (${formatCellList(crossed, size)})` : ''}.`,
+            `Region ${idToLetter(b.regionId)} cannot put a star in ${zoneDesc} because region ${idToLetter(a.regionId)} fills its quota there, ${verdict}.`,
           );
           break;
         }
