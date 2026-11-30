@@ -19,7 +19,7 @@
  */
 
 import type { PuzzleState, Coords, PuzzleDef } from '../types/puzzle';
-import { regionCells } from './helpers';
+import { isAdjacent, regionCells } from './helpers';
 
 export interface RegionPlacements {
   regionId: number;
@@ -124,7 +124,7 @@ function enumeratePlacements(
       const cand = available[i];
       let ok = true;
       for (const p of chosen) {
-        if (Math.abs(p.row - cand.row) <= 1 && Math.abs(p.col - cand.col) <= 1) {
+        if (isAdjacent(p, cand)) {
           ok = false;
           break;
         }

@@ -22,7 +22,7 @@ import {
   type D4Transformation,
 } from './transformations';
 import { evaluateAllFeatures } from './features';
-import { getCell, neighbors8 } from '../helpers';
+import { getCell, isAdjacent, neighbors8 } from '../helpers';
 import { logEntanglementDebug } from './debug';
 
 /** Drop duplicate cells, keeping first-seen order. */
@@ -221,11 +221,7 @@ export function applyTripleRule(
     // Safety check: verify candidate is not adjacent to any of the matched stars
     // If it is, then the pattern is redundant (adjacency would force it empty anyway)
     const candidateNeighbors = neighbors8(candidate, size);
-    const isAdjacentToMatchedStars = mapping.mappedStars.some(star => {
-      const rowDiff = Math.abs(candidate.row - star.row);
-      const colDiff = Math.abs(candidate.col - star.col);
-      return rowDiff <= 1 && colDiff <= 1 && (rowDiff !== 0 || colDiff !== 0);
-    });
+    const isAdjacentToMatchedStars = mapping.mappedStars.some(star => isAdjacent(candidate, star));
     if (isAdjacentToMatchedStars) {
       logEntanglementDebug(`[ENTANGLEMENT DEBUG]   Candidate (${candidate.row},${candidate.col}) is adjacent to matched stars - skipping (pattern would be redundant)`);
       continue;
@@ -311,12 +307,8 @@ export function applyConstrainedRule(
       if (getCell(state, cell) !== 'empty') continue;
 
       // Skip cells adjacent to matched stars — already forced by the adjacency rule
-      const isAdjacent = mapping.mappedStars.some((star) => {
-        const rd = Math.abs(cell.row - star.row);
-        const cd = Math.abs(cell.col - star.col);
-        return rd <= 1 && cd <= 1 && (rd !== 0 || cd !== 0);
-      });
-      if (isAdjacent) continue;
+      const adjacentToStar = mapping.mappedStars.some((star) => isAdjacent(cell, star));
+      if (adjacentToStar) continue;
 
       forcedCells.push(cell);
     }
@@ -352,12 +344,8 @@ export function applyPairPattern(
     if (getCell(state, cell) !== 'empty') continue;
 
     // Skip cells adjacent to a pattern star — adjacency rule already handles them
-    const isAdjacent = patternStars.some((star) => {
-      const rd = Math.abs(cell.row - star.row);
-      const cd = Math.abs(cell.col - star.col);
-      return rd <= 1 && cd <= 1 && (rd !== 0 || cd !== 0);
-    });
-    if (isAdjacent) continue;
+    const adjacentToStar = patternStars.some((star) => isAdjacent(cell, star));
+    if (adjacentToStar) continue;
 
     forcedCells.push(cell);
   }

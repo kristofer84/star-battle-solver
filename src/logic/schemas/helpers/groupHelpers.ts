@@ -3,30 +3,21 @@
  */
 
 import type { BoardState, Group, CellId } from '../model/types';
-import { CellState } from '../model/types';
-import { getStarCountInCells, getUnknownOrStarCandidates } from './cellHelpers';
+import { emptyCellsInUnit, remainingStarsInUnit } from './units';
 
 /**
  * Get number of stars remaining in a group
  */
 export function getStarsRemainingInGroup(group: Group, state: BoardState): number {
   if (group.starsRequired === undefined) return 0;
-  const currentStars = getStarCountInCells(state, group.cells);
-  return Math.max(0, group.starsRequired - currentStars);
+  return Math.max(0, remainingStarsInUnit(state, { cells: group.cells, starsRequired: group.starsRequired }));
 }
 
 /**
- * Get candidate cells in a group (unknown or star, not forced empty)
+ * Get candidate cells in a group (undecided cells only)
  */
 export function getCandidatesInGroup(group: Group, state: BoardState): CellId[] {
-  return getUnknownOrStarCandidates(state, group.cells);
-}
-
-/**
- * Get star count in a group
- */
-export function getStarCountInGroup(group: Group, state: BoardState): number {
-  return getStarCountInCells(state, group.cells);
+  return emptyCellsInUnit(state, group.cells);
 }
 
 /**

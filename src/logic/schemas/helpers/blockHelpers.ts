@@ -6,6 +6,7 @@ import type { BoardState, Block2x2, Group, CellId, Region, RowBand, ColumnBand }
 import { CellState } from '../model/types';
 import { isStarCandidate } from './cellHelpers';
 import { createPlacementValidator } from './placementHelpers';
+import { remainingStarsInUnit } from './units';
 
 /**
  * Enumerate all 2×2 blocks in the board
@@ -334,7 +335,7 @@ export function getQuotaInBlock(
   if (groupCellsInBlock.length === 0) return 0;
 
   const remainingStars = group.starsRequired !== undefined
-    ? Math.max(0, group.starsRequired - getStarCountInGroup(group, state))
+    ? Math.max(0, remainingStarsInUnit(state, group))
     : 0;
 
   if (remainingStars === 0) {
@@ -362,12 +363,4 @@ export function getQuotaInBlock(
   }
 
   return 0;
-}
-
-function getStarCountInGroup(group: Group, state: BoardState): number {
-  return group.cells.filter(cellId => state.cellStates[cellId] === CellState.Star).length;
-}
-
-function getStarCountInRegion(region: Region, state: BoardState): number {
-  return region.cells.filter(cellId => state.cellStates[cellId] === CellState.Star).length;
 }

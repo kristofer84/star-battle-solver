@@ -51,6 +51,7 @@ import type {
 } from '../types';
 import type { PuzzleState } from '../../../types/puzzle';
 import { describeChain, propagateFixedPoint } from '../../propagation';
+import { cellLabel } from '../../helpers';
 import { forcingChainBranchesToSchemaBranches } from '../branchAdapters';
 import type { ForcingChainBranch } from '../branchAdapters';
 
@@ -106,7 +107,7 @@ function explain(
   hypothesis: 'star' | 'cross',
   result: ReturnType<typeof propagateFixedPoint>,
 ): string {
-  const label = `R${row + 1}C${col + 1}`;
+  const label = cellLabel({ row, col });
   const hypothesisWord = hypothesis === 'star' ? 'a star' : 'a cross';
   return describeChain({
     hypothesis: `Placing ${hypothesisWord} at ${label}`,

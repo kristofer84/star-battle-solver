@@ -2,11 +2,12 @@
  * Band (row/column band) helper functions
  */
 
-import { getSolveSignal } from '../../../store/puzzleStore';
+import { activeSolveSignal } from '../../solverContext';
 import type { BoardState, RowBand, ColumnBand, Region, CellId } from '../model/types';
 import { CellState, coordToCellId } from '../model/types';
 import { regionFullyInsideRows, regionFullyInsideCols } from './groupHelpers';
 import { createPlacementValidator, buildPlacementContext } from './placementHelpers';
+import { countStarsInUnit, emptyCellsInUnit, remainingStarsInUnit } from './units';
 
 const rowBandsCache = new WeakMap<BoardState, RowBand[]>();
 const colBandsCache = new WeakMap<BoardState, ColumnBand[]>();
@@ -28,10 +29,11 @@ export { regionFullyInsideRows, regionFullyInsideCols };
  * milliseconds when a test run has one fork per CPU). The search order, the
  * node cap and every value it returns are unchanged: only the yield points and
  * the promise machinery are gone. Cancellation is still honoured, through the
- * solve signal, which is read synchronously.
+ * solve signal, which is read synchronously from the active solver context
+ * (`findNextHint` scopes it for the whole attempt, review P1-14).
  */
 function computeMaxStarsInCells(cells: CellId[], state: BoardState, limit?: number): number {
-  const signal = getSolveSignal();
+  const signal = activeSolveSignal();
 
   const MAX_NODES = 200_000;
   let nodes = 0;
@@ -414,7 +416,7 @@ export async function getRegionBandQuota(
     return starsInBand;
   }
 
-  const remainingInRegion = region.starsRequired - getStarCountInRegion(region, state);
+  const remainingInRegion = remainingStarsInUnit(state, region);
   if (remainingInRegion <= 0) {
     cache.set(key, starsInBand);
     return starsInBand;
@@ -513,13 +515,6 @@ export async function getRegionBandQuota(
 }
 
 /**
- * Helper to get star count in region
- */
-export function getStarCountInRegion(region: Region, state: BoardState): number {
-  return region.cells.filter(cellId => state.cellStates[cellId] === CellState.Star).length;
-}
-
-/**
  * Check if all partial regions have known band quotas
  */
 export async function allHaveKnownBandQuota(
@@ -532,10 +527,10 @@ export async function allHaveKnownBandQuota(
   for (const region of regions) {
     const quota = await getRegionBandQuota(region, band, state);
     const cellsInBand = getAllCellsOfRegionInBand(region, band, state);
-    const starsInBand = cellsInBand.filter(cellId => state.cellStates[cellId] === CellState.Star).length;
+    const starsInBand = countStarsInUnit(state, cellsInBand);
     const candidatesInBand = getCellsOfRegionInBand(region, band, state);
-    const remainingStars = region.starsRequired - getStarCountInRegion(region, state);
-    const allCandidates = region.cells.filter(cellId => state.cellStates[cellId] === CellState.Unknown);
+    const remainingStars = remainingStarsInUnit(state, region);
+    const allCandidates = emptyCellsInUnit(state, region.cells);
 
     const isFullyInside = band.type === 'rowBand'
       ? regionFullyInsideRows(region, band.rows, size)

@@ -33,6 +33,7 @@ import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, Sch
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
+import { countStarsInUnit, emptyCellsInUnit, remainingStarsInUnit } from '../helpers/units';
 
 type UnitKind = 'row' | 'column';
 
@@ -63,14 +64,6 @@ function collectUnits(state: BoardState, kind: UnitKind): UnitView[] {
     cells: col.cells,
     starsRequired: col.starsRequired,
   }));
-}
-
-function unknownCells(state: BoardState, cells: CellId[]): CellId[] {
-  return cells.filter((cellId) => state.cellStates[cellId] === CellState.Unknown);
-}
-
-function starCount(state: BoardState, cells: CellId[]): number {
-  return cells.filter((cellId) => state.cellStates[cellId] === CellState.Star).length;
 }
 
 /** True when the cells are consecutive along the unit's direction. */
@@ -130,12 +123,12 @@ function canTakeAllStars(state: BoardState, cellId: CellId): boolean {
   );
   if (touchesStar) return false;
 
-  if (starCount(state, state.rows[row].cells) + 1 > state.starsPerLine) return false;
-  if (starCount(state, state.cols[col].cells) + 1 > state.starsPerLine) return false;
+  if (countStarsInUnit(state, state.rows[row].cells) + 1 > state.starsPerLine) return false;
+  if (countStarsInUnit(state, state.cols[col].cells) + 1 > state.starsPerLine) return false;
 
   const regionId = state.regions.find((region) => region.cells.includes(cellId));
   if (!regionId) return false;
-  if (starCount(state, regionId.cells) + 1 > state.starsPerRegion) return false;
+  if (countStarsInUnit(state, regionId.cells) + 1 > state.starsPerRegion) return false;
 
   return true;
 }
@@ -177,8 +170,8 @@ export const G4Schema: Schema = {
     // Case (a) over every unit first, then case (b): the old technique
     // preferred a star hint over a cross hint in the same way.
     for (const unit of units) {
-      const empties = unknownCells(state, unit.cells);
-      const remainingStars = unit.starsRequired - starCount(state, unit.cells);
+      const empties = emptyCellsInUnit(state, unit.cells);
+      const remainingStars = remainingStarsInUnit(state, unit);
 
       if (remainingStars <= 0 || empties.length === 0) continue;
       if (remainingStars !== 1 || empties.length !== 1) continue;
@@ -205,8 +198,8 @@ export const G4Schema: Schema = {
     }
 
     for (const unit of units) {
-      const empties = unknownCells(state, unit.cells);
-      const remainingStars = unit.starsRequired - starCount(state, unit.cells);
+      const empties = emptyCellsInUnit(state, unit.cells);
+      const remainingStars = remainingStarsInUnit(state, unit);
 
       if (remainingStars <= 0 || empties.length === 0) continue;
       if (empties.length !== 2 * remainingStars) continue;

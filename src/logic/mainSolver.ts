@@ -18,6 +18,9 @@ import {
   formatRow,
   formatCol,
   cellLabelList,
+  cloneState,
+  nextHintId,
+  remainingStars,
 } from './helpers';
 import {
   filterValidDeductions,
@@ -26,13 +29,6 @@ import {
 } from './deductionUtils';
 import { validateState } from './validation';
 import { techniqueNameById } from './techniqueNames';
-
-let hintCounter = 0;
-
-function nextHintId() {
-  hintCounter += 1;
-  return `main-solver-${hintCounter}`;
-}
 
 export interface MainSolverAnalysisResult {
   hint: Hint | null;
@@ -381,10 +377,7 @@ function resolveCellDeductions(
     }
 
     // Apply to a test state and validate
-    const testState: PuzzleState = {
-      ...state,
-      cells: state.cells.map((row) => [...row]),
-    };
+    const testState: PuzzleState = cloneState(state);
 
     for (const cell of resultCells) {
       const targetValue =
@@ -399,7 +392,7 @@ function resolveCellDeductions(
 
     return {
       hint: {
-        id: nextHintId(),
+        id: nextHintId('main-solver'),
         kind,
         technique: Array.from(hintTechniques)[0] as any, // primary technique
         resultCells,
@@ -493,18 +486,18 @@ function resolveAreaDeductions(
     }
 
     const starsPerUnit = state.def.starsPerUnit;
-    const remainingStars = starsPerUnit - currentStars;
+    const starsRemaining = remainingStars(starsPerUnit, currentStars);
 
     // If exact requirement and only one candidate left
     if (
       ded.starsRequired !== undefined &&
-      remainingStars === ded.starsRequired &&
+      starsRemaining === ded.starsRequired &&
       emptyCandidates.length === 1
     ) {
       // All remaining stars must be in this one cell
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyCandidates,
@@ -519,7 +512,7 @@ function resolveAreaDeductions(
     if (ded.maxStars === 0 && emptyCandidates.length > 0) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-cross',
           technique: ded.technique,
           resultCells: emptyCandidates,
@@ -530,15 +523,15 @@ function resolveAreaDeductions(
       };
     }
 
-    // If minStars equals remainingStars and there's only one candidate
+    // If minStars equals the stars remaining and there's only one candidate
     if (
       ded.minStars !== undefined &&
-      remainingStars === ded.minStars &&
+      starsRemaining === ded.minStars &&
       emptyCandidates.length === 1
     ) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyCandidates,
@@ -602,7 +595,7 @@ function resolveBlockDeductions(
     ) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyBlockCells,
@@ -617,7 +610,7 @@ function resolveBlockDeductions(
     if (ded.maxStars === 0 && emptyBlockCells.length > 0) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-cross',
           technique: ded.technique,
           resultCells: emptyBlockCells,
@@ -632,7 +625,7 @@ function resolveBlockDeductions(
     if (ded.maxStars === 1 && currentStars === 1 && emptyBlockCells.length > 0) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-cross',
           technique: ded.technique,
           resultCells: emptyBlockCells,
@@ -667,13 +660,13 @@ function resolveExclusiveSetDeductions(
       (c) => state.cells[c.row][c.col] === 'star'
     ).length;
 
-    const remainingStars = ded.starsRequired - currentStars;
+    const starsRemaining = remainingStars(ded.starsRequired, currentStars);
 
     // If only one empty cell left and we need one more star
-    if (remainingStars === 1 && emptyCells.length === 1) {
+    if (starsRemaining === 1 && emptyCells.length === 1) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyCells,
@@ -688,7 +681,7 @@ function resolveExclusiveSetDeductions(
     if (currentStars === ded.starsRequired && emptyCells.length > 0) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-cross',
           technique: ded.technique,
           resultCells: emptyCells,
@@ -733,24 +726,24 @@ function resolveBoundsDeductions(
     }
 
     const starsPerUnit = state.def.starsPerUnit;
-    const remainingStars = starsPerUnit - currentStars;
+    const starsRemaining = remainingStars(starsPerUnit, currentStars);
 
     const emptyCandidates = ded.candidateCells.filter(
       (c) => state.cells[c.row][c.col] === 'empty'
     );
 
-    // If minStars + remainingStars align to give exact count
+    // If minStars + starsRemaining align to give exact count
     if (
       ded.minStars !== undefined &&
       ded.maxStars !== undefined &&
       ded.minStars === ded.maxStars &&
-      ded.minStars === remainingStars &&
+      ded.minStars === starsRemaining &&
       emptyCandidates.length === ded.minStars
     ) {
       // All candidates must be stars
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyCandidates,
@@ -761,15 +754,15 @@ function resolveBoundsDeductions(
       };
     }
 
-    // If minStars equals remainingStars and equals number of candidates
+    // If minStars equals starsRemaining and equals number of candidates
     if (
       ded.minStars !== undefined &&
-      ded.minStars === remainingStars &&
+      ded.minStars === starsRemaining &&
       emptyCandidates.length === ded.minStars
     ) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: ded.technique,
           resultCells: emptyCandidates,
@@ -815,7 +808,7 @@ function resolveAreaRelationDeductions(
       totalCurrentStars += currentStars;
     }
 
-    const remainingStars = relation.totalStars - totalCurrentStars;
+    const starsRemaining = remainingStars(relation.totalStars, totalCurrentStars);
 
     // If only one candidate cell across all areas and we need one star
     const allCandidates: Coords[] = [];
@@ -826,10 +819,10 @@ function resolveAreaRelationDeductions(
       allCandidates.push(...emptyCandidates);
     }
 
-    if (remainingStars === 1 && allCandidates.length === 1) {
+    if (starsRemaining === 1 && allCandidates.length === 1) {
       return {
         hint: {
-          id: nextHintId(),
+          id: nextHintId('main-solver'),
           kind: 'place-star',
           technique: relation.technique,
           resultCells: allCandidates,
@@ -885,7 +878,7 @@ function resolveCrossConstraints(
         if (emptyExclusive.length === 1) {
           return {
             hint: {
-              id: nextHintId(),
+              id: nextHintId('main-solver'),
               kind: 'place-star',
               technique: exclusive.technique,
               resultCells: emptyExclusive,
@@ -933,7 +926,7 @@ function resolveLineSaturation(
     for (let lineId = 0; lineId < size; lineId += 1) {
       const lineCellList = lineType === 'row' ? rowCells(state, lineId) : colCells(state, lineId);
       const lineStars = countStars(state, lineCellList);
-      const remaining = starsPerUnit - lineStars;
+      const remaining = remainingStars(starsPerUnit, lineStars);
       if (remaining <= 0) continue;
 
       const lineEmpties = emptyCells(state, lineCellList);
@@ -1015,7 +1008,7 @@ function resolveLineSaturation(
 
         return {
           hint: {
-            id: nextHintId(),
+            id: nextHintId('main-solver'),
             kind: 'place-cross',
             technique: primary,
             resultCells: crosses,

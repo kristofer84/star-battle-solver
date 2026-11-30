@@ -11,22 +11,18 @@ import {
   formatBlock,
   formatGroup,
   groupLabel,
+  joinWithAnd,
 } from './phrasing';
 import { idToLetter } from '../../helpers';
 
 /** "A1", "A1 and B2", "A1, B2 and C3" — cells in schema coordinate style. */
 function formatCellList(cells: number[], size: number): string {
-  const labels = cells.map((cellId) => formatCell(cellId, size));
-  if (labels.length <= 1) return labels.join('');
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  return joinWithAnd(cells.map((cellId) => formatCell(cellId, size)));
 }
 
 /** "a", "a and b", "a, b and c". */
 function joinPhrases(items: string[]): string {
-  if (items.length === 0) return 'no unit';
-  if (items.length === 1) return items[0];
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return joinWithAnd(items, 'no unit');
 }
 
 /**
@@ -38,9 +34,7 @@ function formatBand(indices: number[], kind: 'row' | 'column'): string {
   const contiguous = indices.every((value, i) => i === 0 || value === indices[i - 1] + 1);
   if (contiguous) return kind === 'row' ? formatRowBand(indices) : formatColumnBand(indices);
   const labels = indices.map((index) => `${kind} ${index + 1}`);
-  if (labels.length === 1) return labels[0];
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  return joinWithAnd(labels);
 }
 
 /** "region G", "regions G and H", "regions G, H and I". */
@@ -48,8 +42,7 @@ function formatRegionList(regionIds: number[]): string {
   if (regionIds.length === 0) return 'no region';
   const letters = regionIds.map((id) => idToLetter(id));
   if (letters.length === 1) return `region ${letters[0]}`;
-  const head = `${letters.slice(0, -1).join(', ')} and ${letters[letters.length - 1]}`;
-  return `regions ${head}`;
+  return `regions ${joinWithAnd(letters)}`;
 }
 
 /** "G3, G4, H3 and H4" — the cells of a 2×2 block, or its id when unknown. */
@@ -462,10 +455,7 @@ export function renderExplanation(
           return `${unitName} needs ${needed} more star${needed !== 1 ? 's' : ''} but has only ${unit.empties} empty cell${unit.empties !== 1 ? 's' : ''} left`;
         });
 
-        const clauseList =
-          clauses.length === 1
-            ? clauses[0]
-            : `${clauses.slice(0, -1).join(', ')} and ${clauses[clauses.length - 1]}`;
+        const clauseList = joinWithAnd(clauses);
         lines.push(`${clauseList}, so ${cellName} must be a cross.`);
         break;
       }
@@ -789,9 +779,7 @@ export function renderExplanation(
         const isolated = (step.entities.isolatedCells ?? []) as number[];
         const claimants = ((step.entities.claimingUnits ?? []) as Array<{ kind: string; id: string }>);
         const claimantNames = claimants.map((claimant) => groupLabel(claimant.kind, claimant.id));
-        const claimantText = claimantNames.length === 1
-          ? claimantNames[0]
-          : `${claimantNames.slice(0, -1).join(', ')} and ${claimantNames[claimantNames.length - 1]}`;
+        const claimantText = joinWithAnd(claimantNames);
         const verb = claimantNames.length === 1 ? 'has' : 'have';
         const pronoun = claimantNames.length === 1 ? 'it has' : 'they have';
         const starWord = remaining === 1 ? 'star' : 'stars';

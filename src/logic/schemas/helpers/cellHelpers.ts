@@ -1,26 +1,14 @@
 /**
  * Cell-level helper functions
+ *
+ * Star counts and "still undecided" filters live in `units.ts`
+ * (`countStarsInUnit`, `emptyCellsInUnit`) because they apply to any cell list;
+ * this file keeps the per-cell predicates and the neighbour helper.
  */
 
 import { Coords } from '../../../types/puzzle';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
-
-/**
- * Get star count in a set of cells
- */
-export function getStarCountInCells(state: BoardState, cells: CellId[]): number {
-  return cells.filter(cellId => state.cellStates[cellId] === CellState.Star).length;
-}
-
-/**
- * Get unknown or star candidate cells (not forced empty)
- */
-export function getUnknownOrStarCandidates(state: BoardState, cells: CellId[]): CellId[] {
-  return cells.filter(
-    cellId => state.cellStates[cellId] === CellState.Unknown
-  );
-}
 
 /**
  * Check if a cell is a star candidate (unknown or star, not empty)

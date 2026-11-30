@@ -1,5 +1,6 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
 import { countSolutions } from '../search';
+import { cloneState } from '../helpers';
 import { getCached, makeVerificationKey, setCached } from '../schemas/verification/verificationCache';
 import type { VerifiedCandidate } from '../schemas/verification/schemaHintVerifier';
 
@@ -49,10 +50,7 @@ export function verifyForcedCells(
     }
 
     const opposite = value === 'star' ? 'cross' : 'star';
-    const assumed: PuzzleState = {
-      ...state,
-      cells: state.cells.map((row) => [...row]),
-    };
+    const assumed: PuzzleState = cloneState(state);
     assumed.cells[cell.row][cell.col] = opposite;
 
     const res = countSolutions(assumed, {

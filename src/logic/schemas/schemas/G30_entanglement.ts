@@ -50,10 +50,12 @@ import type {
   SchemaDeduction,
 } from '../types';
 import {
+  cloneState,
   colCells,
   countStars,
   emptyCells,
   getCell,
+  isAdjacent,
   neighbors8,
   regionCells,
   rowCells,
@@ -181,9 +183,9 @@ function hasSharedCells(units: ConstrainedUnit[]): boolean {
 
 /** The board with one cell marked, for a local counterfactual. */
 function withMark(state: PuzzleState, cell: Coords, value: 'star' | 'cross'): PuzzleState {
-  const cells = state.cells.map((row) => [...row]);
-  cells[cell.row][cell.col] = value;
-  return { def: state.def, cells };
+  const next = cloneState(state);
+  next.cells[cell.row][cell.col] = value;
+  return next;
 }
 
 /** The cells of the entangled units, once each, in unit order. */
@@ -296,7 +298,7 @@ function filterValidForcedCells(state: PuzzleState, forced: ForcedCell[]): Force
     if (touchesExisting) continue;
 
     const touchesForced = starCandidates.some(
-      (other) => !sameCell(other.cell, star.cell) && areNeighbors(other.cell, star.cell),
+      (other) => !sameCell(other.cell, star.cell) && isAdjacent(other.cell, star.cell),
     );
     if (touchesForced) continue;
 
@@ -304,12 +306,6 @@ function filterValidForcedCells(state: PuzzleState, forced: ForcedCell[]): Force
   }
 
   return valid;
-}
-
-function areNeighbors(a: Coords, b: Coords): boolean {
-  const rowDiff = Math.abs(a.row - b.row);
-  const colDiff = Math.abs(a.col - b.col);
-  return rowDiff <= 1 && colDiff <= 1 && (rowDiff > 0 || colDiff > 0);
 }
 
 /** Analysis of one entangled set: the marks it forces, and why. */

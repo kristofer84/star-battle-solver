@@ -10,6 +10,7 @@ import {
   setCached,
   setCachedConsistency,
 } from './verificationCache';
+import { cellLabel } from '../../helpers';
 
 export type VerifiedCellAssignment = {
   row: number;
@@ -325,10 +326,8 @@ function buildProofSummaryLine(proof: ProofStep[], a: VerifiedCellAssignment): s
     | Extract<ProofStep, { kind: 'assumption' }>
     | undefined;
 
-  const rc = (r: number, c: number) => `R${r + 1}C${c + 1}`;
-
   const assumedText = assumed
-    ? `Assume ${rc(assumed.cell.row, assumed.cell.col)} is ${assumed.assumed}.`
+    ? `Assume ${cellLabel(assumed.cell)} is ${assumed.assumed}.`
     : 'Assume the opposite.';
 
   if (!sr) return `${assumedText} No valid completion exists, so it is forced.`;
@@ -339,7 +338,7 @@ function buildProofSummaryLine(proof: ProofStep[], a: VerifiedCellAssignment): s
 
   if (sr.solutionsFound === 0) {
     const forcedText = a.value === 'star' ? 'a star' : 'a cross';
-    return `${assumedText} No valid completions exist, so ${rc(a.row, a.col)} must be ${forcedText}.`;
+    return `${assumedText} No valid completions exist, so ${cellLabel({ row: a.row, col: a.col })} must be ${forcedText}.`;
   }
 
   return `${assumedText} At least one completion exists, so it is not forced.`;

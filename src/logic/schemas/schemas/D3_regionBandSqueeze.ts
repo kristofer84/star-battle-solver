@@ -1,6 +1,6 @@
 import type { Schema, SchemaApplication, SchemaContext, ExplanationInstance } from '../types';
 import type { ColumnGroup, Region, RowGroup } from '../model/types';
-import { getStarCountInCells } from '../helpers/cellHelpers';
+import { countStarsInUnit } from '../helpers/units';
 import { createPlacementValidator } from '../helpers/placementHelpers';
 
 function buildSqueezeExplanation(
@@ -41,8 +41,8 @@ function processLineAndRegion(
   lineType: 'row' | 'col',
   lineIndex: number
 ) {
-  const lineStars = getStarCountInCells(state, line.cells);
-  const regionStars = getStarCountInCells(state, region.cells);
+  const lineStars = countStarsInUnit(state, line.cells);
+  const regionStars = countStarsInUnit(state, region.cells);
   const lineRemaining = starsPerLine - lineStars;
   const regionRemaining = starsPerLine - regionStars;
 

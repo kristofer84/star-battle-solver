@@ -96,6 +96,40 @@ export function emptyCells(state: PuzzleState, cells: Coords[]): Coords[] {
 }
 
 /**
+ * Stars a unit still needs: its quota minus the stars already placed in it.
+ *
+ * Deliberately not clamped: a negative result means the unit is over quota,
+ * which callers read as a contradiction (`placed > quota`). Sites that want the
+ * clamped "how many more can go here" pass it through `Math.max(0, ...)`.
+ */
+export function remainingStars(quota: number, placed: number): number {
+  return quota - placed;
+}
+
+/**
+ * Independent copy of the board. The def (and its `regions` matrix) is shared by
+ * reference, which is intentional: `def` never mutates after load, and the
+ * helper caches key on its identity.
+ */
+export function cloneState(state: PuzzleState): PuzzleState {
+  return { ...state, cells: state.cells.map((row) => [...row]) };
+}
+
+/**
+ * Monotonic hint id, unique for the life of the module: `<prefix>-<n>`.
+ *
+ * One counter for every producer. The counter used to be copied into each file
+ * that assembles hints, so a new technique meant another counter and another
+ * id shape to keep unique.
+ */
+let hintCounter = 0;
+
+export function nextHintId(prefix: string): string {
+  hintCounter += 1;
+  return `${prefix}-${hintCounter}`;
+}
+
+/**
  * Convert a number (0-9) to a letter (A-J) for display
  * This is the canonical implementation used throughout the codebase
  */
@@ -152,6 +186,17 @@ export function formatRegions(regionIds: number[]): string {
   const last = regionIds[regionIds.length - 1];
   const rest = regionIds.slice(0, -1);
   return `regions ${rest.map(idToLetter).join(', ')}, and ${idToLetter(last)}`;
+}
+
+/**
+ * 8-directional adjacency: touching rows and columns, excluding the cell
+ * itself. The canonical predicate; hand-rolled `Math.abs` pairs drifted between
+ * `<= 1 && <= 1`, `> 1 || > 1` and "same cell counts" variants.
+ */
+export function isAdjacent(a: Coords, b: Coords): boolean {
+  const rowDiff = Math.abs(a.row - b.row);
+  const colDiff = Math.abs(a.col - b.col);
+  return rowDiff <= 1 && colDiff <= 1 && (rowDiff !== 0 || colDiff !== 0);
 }
 
 export function neighbors8(coord: Coords, size: number): Coords[] {

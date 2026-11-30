@@ -78,6 +78,7 @@ import {
   formatRow,
   formatCol,
   cellLabelList,
+  remainingStars,
 } from '../../helpers';
 import { lineCaseSplitBranchesToSchemaBranches } from '../branchAdapters';
 import { commonDeductions } from '../branchResolver';
@@ -456,7 +457,7 @@ function trySaturation(
   for (const lineType of ['row', 'column'] as const) {
     for (let lineId = 0; lineId < size; lineId += 1) {
       const lineCellList = lineCellsOf(state, lineType, lineId);
-      const remaining = starsPerUnit - countStars(state, lineCellList);
+      const remaining = remainingStars(starsPerUnit, countStars(state, lineCellList));
       if (remaining <= 0) continue;
 
       const lineEmpties = emptyCells(state, lineCellList);

@@ -89,3 +89,16 @@ export function groupLabel(kind: string, id: string): string {
   return `${kind} ${id}`;
 }
 
+
+/**
+ * Join items as an English list: "a", "a and b", "a, b and c".
+ *
+ * The `slice(0, -1).join(', ') + ' and ' + last` form was hand-written six
+ * times in `templates.ts`, each with its own length guards; callers that need a
+ * different word for the empty list (e.g. "no unit") pass it explicitly.
+ */
+export function joinWithAnd(items: string[], emptyWord = ''): string {
+  if (items.length === 0) return emptyWord;
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}

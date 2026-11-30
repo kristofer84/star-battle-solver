@@ -31,6 +31,8 @@ import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, Sch
 import type { BoardState, CellId, Region } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
+import { countStarsInUnit } from '../helpers/units';
+import { remainingStars } from '../../helpers';
 
 interface StarCounts {
   rowStars: number[];
@@ -94,10 +96,6 @@ function viableCells(state: BoardState, region: Region, counts: StarCounts): Cel
   return viable;
 }
 
-function starCountInCells(state: BoardState, cells: CellId[]): number {
-  return cells.filter((cellId) => state.cellStates[cellId] === CellState.Star).length;
-}
-
 function buildExplanation(
   regionId: number,
   line: { kind: 'row' | 'column'; index: number },
@@ -138,11 +136,11 @@ export const G3Schema: Schema = {
 
     for (const region of state.regions) {
       const regionStars = counts.regionStars.get(region.id) ?? 0;
-      const remainingStars = region.starsRequired - regionStars;
-      if (remainingStars <= 0) continue;
+      const regionRemaining = remainingStars(region.starsRequired, regionStars);
+      if (regionRemaining <= 0) continue;
 
       const viable = viableCells(state, region, counts);
-      if (viable.length < remainingStars) continue;
+      if (viable.length < regionRemaining) continue;
 
       viableSet.clear();
       for (const cellId of viable) viableSet.add(cellId);
@@ -163,8 +161,8 @@ export const G3Schema: Schema = {
 
       // The rest of the containing unit cannot: the line has to spend exactly
       // its remaining stars on the region, so nothing else in it can be a star.
-      const lineRemaining = state.starsPerLine - starCountInCells(state, line.cells);
-      if (lineRemaining !== remainingStars) continue;
+      const lineRemaining = remainingStars(state.starsPerLine, countStarsInUnit(state, line.cells));
+      if (lineRemaining !== regionRemaining) continue;
 
       const forcedEmpty = line.cells.filter(
         (cellId) =>
@@ -180,7 +178,7 @@ export const G3Schema: Schema = {
           areaType: 'region',
           areaId: region.id,
           candidates: viable,
-          starsRequired: remainingStars,
+          starsRequired: regionRemaining,
         },
         ...forcedEmpty.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceEmpty' })),
       ];
@@ -192,12 +190,12 @@ export const G3Schema: Schema = {
           regionId: region.id,
           lineKind: line.kind,
           lineIndex: line.index,
-          remainingStars,
+          remainingStars: regionRemaining,
           candidates: viable.length,
           forcedEmpty,
         },
         deductions,
-        explanation: buildExplanation(region.id, line, remainingStars, forcedEmpty),
+        explanation: buildExplanation(region.id, line, regionRemaining, forcedEmpty),
       });
     }
 

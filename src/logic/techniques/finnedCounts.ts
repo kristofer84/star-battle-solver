@@ -15,15 +15,11 @@ import {
   formatCol,
   idToLetter,
   cellLabel,
+  isAdjacent,
+  nextHintId,
+  remainingStars,
 } from '../helpers';
 import { labelList } from './explanationText';
-
-let hintCounter = 0;
-
-function nextHintId() {
-  hintCounter += 1;
-  return `finned-counts-${hintCounter}`;
-}
 
 /**
  * Check if placing stars in all given cells would violate adjacency or 2×2 constraints
@@ -37,11 +33,9 @@ function canPlaceAllStars(state: PuzzleState, cells: Coords[]): boolean {
       const cell1 = cells[i];
       const cell2 = cells[j];
       
-      // Check if cells are adjacent (including diagonally)
-      const rowDiff = Math.abs(cell1.row - cell2.row);
-      const colDiff = Math.abs(cell1.col - cell2.col);
-      if (rowDiff <= 1 && colDiff <= 1 && !(rowDiff === 0 && colDiff === 0)) {
-        return false; // Adjacent cells cannot both be stars
+      // Adjacent cells (including diagonally) cannot both be stars
+      if (isAdjacent(cell1, cell2)) {
+        return false;
       }
     }
     
@@ -115,14 +109,14 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
   for (let r = 0; r < size; r += 1) {
     const row = rowCells(state, r);
     const rowStars = countStars(state, row);
-    const rowRemaining = starsPerUnit - rowStars;
+    const rowRemaining = remainingStars(starsPerUnit, rowStars);
     
     if (rowRemaining <= 0) continue;
     
     for (let regionId = 0; regionId < size; regionId += 1) {
       const region = regionCells(state, regionId);
       const regionStars = countStars(state, region);
-      const regionRemaining = starsPerUnit - regionStars;
+      const regionRemaining = remainingStars(starsPerUnit, regionStars);
       
       if (regionRemaining <= 0) continue;
       
@@ -181,7 +175,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
             const explanation = `${formatRow(r)} needs ${rowRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, with ${empties.length} empty cells between them. Counting with ${cellLabel(finCell)} as the fin: a cross there leaves ${nonFinCells.length} cells that must all be stars, and a star there still needs ${case1Needed} of ${labelList(nonFinCells)}.`;
             
             return {
-              id: nextHintId(),
+              id: nextHintId('finned-counts'),
               kind: 'place-star',
               technique: 'finned-counts',
               resultCells: nonFinCells,
@@ -202,14 +196,14 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
   for (let c = 0; c < size; c += 1) {
     const col = colCells(state, c);
     const colStars = countStars(state, col);
-    const colRemaining = starsPerUnit - colStars;
+    const colRemaining = remainingStars(starsPerUnit, colStars);
     
     if (colRemaining <= 0) continue;
     
     for (let regionId = 0; regionId < size; regionId += 1) {
       const region = regionCells(state, regionId);
       const regionStars = countStars(state, region);
-      const regionRemaining = starsPerUnit - regionStars;
+      const regionRemaining = remainingStars(starsPerUnit, regionStars);
       
       if (regionRemaining <= 0) continue;
       
@@ -251,7 +245,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
             const explanation = `${formatCol(c)} needs ${colRemaining} more star(s) and region ${idToLetter(regionId)} needs ${regionRemaining}, with ${empties.length} empty cells between them. Counting with ${cellLabel(finCell)} as the fin: a cross there leaves ${nonFinCells.length} cells that must all be stars: ${labelList(nonFinCells)}.`;
             
             return {
-              id: nextHintId(),
+              id: nextHintId('finned-counts'),
               kind: 'place-star',
               technique: 'finned-counts',
               resultCells: nonFinCells,
@@ -272,14 +266,14 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
   for (let r = 0; r < size; r += 1) {
     const row = rowCells(state, r);
     const rowStars = countStars(state, row);
-    const rowRemaining = starsPerUnit - rowStars;
+    const rowRemaining = remainingStars(starsPerUnit, rowStars);
     
     if (rowRemaining <= 0) continue;
     
     for (let regionId = 0; regionId < size; regionId += 1) {
       const region = regionCells(state, regionId);
       const regionStars = countStars(state, region);
-      const regionRemaining = starsPerUnit - regionStars;
+      const regionRemaining = remainingStars(starsPerUnit, regionStars);
       
       if (regionRemaining <= 0) continue;
       
@@ -363,7 +357,7 @@ export function findFinnedCountsHint(state: PuzzleState): Hint | null {
             const explanation = `${formatRow(r)} and region ${idToLetter(regionId)} can hold at most ${maxStars} star(s) between them, so with ${cellLabel(finCell)} as a star the rest of their intersection must be crosses: ${labelList(nonFinCells)}.`;
             
             return {
-              id: nextHintId(),
+              id: nextHintId('finned-counts'),
               kind: 'place-cross',
               technique: 'finned-counts',
               resultCells: nonFinCells,
