@@ -12,6 +12,8 @@ import type { Deduction, ExplanationInstance, SchemaApplication, SchemaBranch, S
 import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
 import { judgeCellSplit } from './verification/branchCompletion';
 import { renderExplanation } from './explanations/templates';
+import { renderClaims } from './explanation/render';
+import { validateClaims } from './explanation/validate';
 import { clearPackingCache } from './helpers/blockPacking';
 import type { SolverContext } from '../solverContext';
 import { contextNow, resolveSolverContext } from '../solverContext';
@@ -221,6 +223,21 @@ export function buildSchemaNarrative(
   state: PuzzleState
 ): { baseExplanation: string; baseHighlights?: HintHighlight } {
   const ctx: SchemaContext = { state: puzzleStateToBoardState(state), puzzleState: state };
+  // A schema that carries typed claims is described from them: the prose comes
+  // from the numbers it decided with, not from a parallel step list.
+  if (app.claims && app.claims.length > 0) {
+    const problems = validateClaims(app.claims, app.deductions, ctx.state);
+    if (problems.length === 0) {
+      const highlights: HintHighlight = { cells: [], rows: [], cols: [], regions: [] };
+      for (const claim of app.claims) {
+        highlights.cells?.push({ row: Math.floor(claim.cell / state.def.size), col: claim.cell % state.def.size });
+      }
+      return { baseExplanation: renderClaims(app.claims, ctx.state), baseHighlights: highlights };
+    }
+    // Invalid claims: say nothing rather than describe a deduction with a reason
+    // that does not hold. The caller drops the application.
+    return { baseExplanation: '', baseHighlights: undefined };
+  }
   const explanationLines = renderExplanation(app.explanation, ctx);
 
   const highlights: HintHighlight = { cells: [], rows: [], cols: [], regions: [] };

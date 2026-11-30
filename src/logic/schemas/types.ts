@@ -137,6 +137,14 @@ export interface SchemaApplication {
   params: Record<string, any>; // concrete parameter values
   deductions: SchemaDeduction[];
   explanation: ExplanationInstance;
+  /**
+   * Typed reasons for the deductions, one per mark. When present these are the
+   * source of the hint text and the `explanation` instance is ignored: the
+   * renderer reads the numbers the schema decided with, and `validateClaims`
+   * refuses an application whose claims and deductions disagree. See
+   * `explanation/claims.ts` for why.
+   */
+  claims?: import('./explanation/claims').CellClaim[];
 }
 
 /**

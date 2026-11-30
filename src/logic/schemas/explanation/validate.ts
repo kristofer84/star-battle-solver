@@ -1,0 +1,99 @@
+/**
+ * The invariants a (claim, deduction) pair has to satisfy before a hint exists.
+ *
+ * These are checks on structure, not on prose, which is why they hold for every
+ * schema: a claim that is not a mark cannot be emitted as one, a mark cannot be
+ * missing from the claims, a reason cannot be about a different cell, and a band
+ * budget cannot contain a contribution that is not exact.
+ */
+import type { BoardState } from '../model/types';
+import type { SchemaDeduction } from '../types';
+import type { CellClaim, Reason } from './claims';
+
+export interface ClaimProblem {
+  cell?: number;
+  problem: string;
+}
+
+function cellsOf(reason: Reason): number[] | null {
+  switch (reason.kind) {
+    case 'unitQuota':
+    case 'confinement':
+    case 'saturation':
+    case 'lastSharedCandidate':
+      return reason.cells;
+    case 'pattern':
+      return reason.proved;
+    case 'wouldStarve':
+      return reason.viable;
+    case 'exhaustedCase':
+      return [reason.assumption.cell];
+  }
+}
+
+/**
+ * Check that `claims` describes exactly `deductions` on `state`.
+ *
+ * Returns the problems found; an application with any problem must be dropped
+ * rather than shown, because the alternative - repairing the text - is what
+ * produced six wrong explanations in a row.
+ */
+export function validateClaims(
+  claims: CellClaim[],
+  deductions: SchemaDeduction[],
+  state: BoardState,
+): ClaimProblem[] {
+  const problems: ClaimProblem[] = [];
+  const size = state.size;
+
+  const deductionByCell = new Map<number, 'star' | 'cross'>();
+  for (const deduction of deductions) {
+    if ('kind' in deduction) continue;
+    deductionByCell.set(deduction.cell, deduction.type === 'forceStar' ? 'star' : 'cross');
+  }
+
+  const claimedCells = new Set<number>();
+  for (const claim of claims) {
+    if (claim.context === true) {
+      if (deductionByCell.has(claim.cell)) {
+        problems.push({ cell: claim.cell, problem: 'context claim is also a deduction' });
+      }
+      continue;
+    }
+    claimedCells.add(claim.cell);
+    const deductionValue = deductionByCell.get(claim.cell);
+    if (deductionValue === undefined) {
+      problems.push({ cell: claim.cell, problem: `mark claim has no deduction` });
+    } else if (deductionValue !== claim.value) {
+      problems.push({ cell: claim.cell, problem: `claim says ${claim.value}, deduction says ${deductionValue}` });
+    }
+
+    const reasonCells = cellsOf(claim.reason);
+    if (reasonCells && claim.reason.kind !== 'wouldStarve' && !reasonCells.includes(claim.cell)) {
+      problems.push({ cell: claim.cell, problem: `reason does not mention the cell` });
+    }
+    if (claim.cell < 0 || claim.cell >= size * size) {
+      problems.push({ cell: claim.cell, problem: 'cell out of bounds' });
+    }
+    if (claim.reason.kind === 'saturation' || claim.reason.kind === 'confinement') {
+      const budget = claim.reason.budget;
+      const committed = budget.contributions.reduce((sum, c) => sum + c.stars, 0);
+      if (committed + budget.remainingForTarget !== budget.needInBand) {
+        problems.push({ cell: claim.cell, problem: 'band budget does not close' });
+      }
+      for (const contribution of budget.contributions) {
+        if (!contribution.exact) {
+          problems.push({ cell: claim.cell, problem: `contribution for region ${contribution.region} is not exact` });
+        }
+      }
+    }
+  }
+
+  for (const cellId of deductionByCell.keys()) {
+    if (!claimedCells.has(cellId)) {
+      problems.push({ cell: cellId, problem: 'deduction has no claim' });
+    }
+  }
+
+  return problems;
+}

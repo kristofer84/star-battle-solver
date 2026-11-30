@@ -169,7 +169,22 @@ export const F1Schema: Schema = {
             const deductions = shared.map(c => ({ cell: c, type: 'forceEmpty' as const }));
 
             if (deductions.length > 0) {
+              // Typed reasons: the sentence is rendered from these, so it cannot
+              // describe cells the scheme does not mark, nor claim a bound as
+              // exact. See explanation/claims.ts.
+              const claims = shared.map((cellId) => ({
+                cell: cellId,
+                value: 'cross' as const,
+                reason: {
+                  kind: 'unitQuota' as const,
+                  unit: { kind: 'region' as const, index: A.id },
+                  need: remainingAInZone,
+                  cells: shared,
+                  placed: infoA.starsIn,
+                },
+              }));
               applications.push({
+                claims,
                 schemaId: 'F1_regionPairExclusion',
                 params: {
                   regionA: A.id,
