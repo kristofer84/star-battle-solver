@@ -49,7 +49,7 @@ describe('G21_bandBlockDeficit', () => {
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
       'columns 3–4 must contain 4 stars, and 1 placed there leaves 3 needed.',
-      '2 disjoint 2×2 blocks that hold no star cover the 6 empty cells of the band that do not touch C5, so at most 2 of those stars can fall there. That forces at least 1 star into the 3 cells touching C5, so C5 must be a cross.',
+      '2 disjoint 2×2 blocks that hold no star cover the 6 empty cells of the band that do not touch R3C5, so at most 2 of those stars can fall there. That forces at least 1 star into the 3 cells touching R3C5, so R3C5 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);

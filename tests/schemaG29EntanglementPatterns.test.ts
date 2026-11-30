@@ -118,10 +118,9 @@ describe('G29_entanglementPatterns', () => {
     expect(typeof app.params.patternId).toBe('string');
     const lines = renderExplanation(app.explanation, ctxOf(state));
     expect(lines.join(' ')).toContain(`[${app.params.patternId}]`);
-    // The explanation names the ruled-out cells in schema cell style (A1..J10).
+    // The explanation names the ruled-out cells the way the board does: R#C#.
     for (const cell of cells) {
-      const label = `${String.fromCharCode(65 + cell.row)}${cell.col + 1}`;
-      expect(lines.join(' ')).toContain(label);
+      expect(lines.join(' ')).toContain(`R${cell.row + 1}C${cell.col + 1}`);
     }
     expect(app.params.provedCells).toBe(cells.length);
   });

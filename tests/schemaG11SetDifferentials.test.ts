@@ -88,7 +88,7 @@ describe('G11_setDifferentials', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star, and the cells row 1 shares with regions A and B can hold at most 1 of them. Region A needs at least 1 of those, so Region B can hold none there: A6, A7, A8, A9 and A10 must be crosses.',
+      'Row 1 needs 1 more star, and the cells row 1 shares with regions A and B can hold at most 1 of them. Region A needs at least 1 of those, so Region B can hold none there: R1C6, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -125,7 +125,7 @@ describe('G11_setDifferentials', () => {
       { cell: 5, type: 'forceStar' },
     ]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 2 more stars, and at least 2 of them must fall in the cells row 1 shares with regions A and F. Region A can hold at most 1, so Region F must hold the remaining 1: A6 must be a star.',
+      'Row 1 needs 2 more stars, and at least 2 of them must fall in the cells row 1 shares with regions A and F. Region A can hold at most 1, so Region F must hold the remaining 1: R1C6 must be a star.',
     ]);
   });
 

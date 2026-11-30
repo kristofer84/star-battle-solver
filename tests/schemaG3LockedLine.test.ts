@@ -54,7 +54,7 @@ describe('G3_lockedLine', () => {
     })));
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region G must place all 2 of its remaining stars inside row 9, so every other cell in row 9 must be a cross: I1, I2, I6, I7, I8, I9 and I10.',
+      'Region G must place all 2 of its remaining stars inside row 9, so every other cell in row 9 must be a cross: R9C1, R9C2, R9C6, R9C7, R9C8, R9C9 and R9C10.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -88,7 +88,7 @@ describe('G3_lockedLine', () => {
     })));
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region I must place all 2 of its remaining stars inside column 8, so every other cell in column 8 must be a cross: A8, B8, C8, D8, E8 and F8.',
+      'Region I must place all 2 of its remaining stars inside column 8, so every other cell in column 8 must be a cross: R1C8, R2C8, R3C8, R4C8, R5C8 and R6C8.',
     ]);
   });
 

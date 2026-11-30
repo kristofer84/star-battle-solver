@@ -49,7 +49,7 @@ describe('G7_exclusion', () => {
 
     expect(app!.deductions).toEqual([{ cell: 1, type: 'forceEmpty' }]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 is already full at 2 stars and Region B is already full at 2 stars, so A2 must be a cross.',
+      'Row 1 is already full at 2 stars and Region B is already full at 2 stars, so R1C2 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -83,7 +83,7 @@ describe('G7_exclusion', () => {
     expect(deductionCells(app!)).toEqual([{ cell: 0, type: 'forceEmpty' }]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Column 1 needs 2 more stars but has only 1 empty cell left, so A1 must be a cross.',
+      'Column 1 needs 2 more stars but has only 1 empty cell left, so R1C1 must be a cross.',
     ]);
   });
 
@@ -100,7 +100,7 @@ describe('G7_exclusion', () => {
     expect(app!.params.units).toEqual(['region']);
     expect(app!.params.areaIds).toEqual([0]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region A is already full at 2 stars, so A2 must be a cross.',
+      'Region A is already full at 2 stars, so R1C2 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -119,7 +119,7 @@ describe('G7_exclusion', () => {
     expect(app).toBeDefined();
     expect(app!.params.units).toEqual(['row']);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 is already full at 2 stars, so A1 must be a cross.',
+      'Row 1 is already full at 2 stars, so R1C1 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);

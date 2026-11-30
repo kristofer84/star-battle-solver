@@ -47,7 +47,7 @@ describe('G20_partialUndercount', () => {
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
       'row 1 together must contain 1 star.',
       'region F has no candidate outside the band, so all 1 of its stars fall there.',
-      'Those contributions already fill the band, and region F has exactly as many candidates inside it as stars to place there, so A6 must be a star.',
+      'Those contributions already fill the band, and region F has exactly as many candidates inside it as stars to place there, so R1C6 must be a star.',
     ]);
 
     const narrative = buildSchemaNarrative(app, state);

@@ -53,7 +53,7 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-        'Row 6 needs 1 more star and its only 2 empty cells are next to each other, F5 and F6. Whichever of them holds it, every cell above and below the pair touches one of them, so E5, E6, G5 and G6 must be crosses.',
+        'Row 6 needs 1 more star and its only 2 empty cells are next to each other, R6C5 and R6C6. Whichever of them holds it, every cell above and below the pair touches one of them, so R5C5, R5C6, R7C5 and R7C6 must be crosses.',
       ]);
 
       const narrative = buildSchemaNarrative(app!, state);
@@ -79,7 +79,7 @@ describe('G9_crossPressure', () => {
         { cell: 56, type: 'forceEmpty' },
       ]);
       expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-        'Column 6 needs 1 more star and its only 2 empty cells are next to each other, E6 and F6. Whichever of them holds it, every cell to the left and right of the pair touches one of them, so E5, E7, F5 and F7 must be crosses.',
+        'Column 6 needs 1 more star and its only 2 empty cells are next to each other, R5C6 and R6C6. Whichever of them holds it, every cell to the left and right of the pair touches one of them, so R5C5, R5C7, R6C5 and R6C7 must be crosses.',
       ]);
     });
 
@@ -156,8 +156,8 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-        'Row 6 needs 2 stars and its 3 empty cells are consecutive, F5, F6 and F7. Two stars cannot touch, so only the two ends are far enough apart: F5 and F7 must be stars.',
-        'That also rules out the cells next to the stars: E4, E5, E6, E7, E8, F6, G4, G5, G6, G7 and G8 must be crosses.',
+        'Row 6 needs 2 stars and its 3 empty cells are consecutive, R6C5, R6C6 and R6C7. Two stars cannot touch, so only the two ends are far enough apart: R6C5 and R6C7 must be stars.',
+        'That also rules out the cells next to the stars: R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5, R7C6, R7C7 and R7C8 must be crosses.',
       ]);
     });
 
@@ -191,8 +191,8 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-        'Row 6 needs 2 stars and has 3 empty cells, F5, F6 and F10. F5 and F6 touch each other, so at most one of them can be a star and F10 must be the other.',
-        'That also rules out the cells next to the star: E9, E10, G9 and G10 must be crosses.',
+        'Row 6 needs 2 stars and has 3 empty cells, R6C5, R6C6 and R6C10. R6C5 and R6C6 touch each other, so at most one of them can be a star and R6C10 must be the other.',
+        'That also rules out the cells next to the star: R5C9, R5C10, R7C9 and R7C10 must be crosses.',
       ]);
     });
 

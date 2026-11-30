@@ -136,7 +136,7 @@ describe('G31_atSea', () => {
     const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
 
     expect(text).toContain('Row 10 needs 2 more stars');
-    expect(text).toContain('J2 and J8 must be stars');
+    expect(text).toContain('R10C2 and R10C8 must be stars');
     // Names the shape of the argument, not only the conclusion.
     expect(text).toMatch(/only as many empty cells left/);
   });

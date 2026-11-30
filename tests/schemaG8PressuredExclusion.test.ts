@@ -69,8 +69,8 @@ describe('G8_pressuredExclusion', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at F6 would rule out the 6 cells touching it.',
-      'Region H would then have 1 cell left for the 2 stars it still needs, so F6 must be a cross.',
+      'A star at R6C6 would rule out the 6 cells touching it.',
+      'Region H would then have 1 cell left for the 2 stars it still needs, so R6C6 must be a cross.',
     ]);
 
     // The conclusion is a cross on a cell that is still empty, and it keeps
@@ -109,8 +109,8 @@ describe('G8_pressuredExclusion', () => {
     expect(app!.deductions[0]).toEqual({ cell: 22, type: 'forceEmpty' });
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at C3 would rule out the 7 cells touching it.',
-      'Row 4 would then have 0 cells left for the 2 stars it still needs, so C3 must be a cross.',
+      'A star at R3C3 would rule out the 7 cells touching it.',
+      'Row 4 would then have 0 cells left for the 2 stars it still needs, so R3C3 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);

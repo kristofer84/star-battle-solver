@@ -46,7 +46,7 @@ describe('G2_unitExactFill', () => {
     expect(app.deductions).toEqual([{ cell: 5, type: 'forceStar' }]);
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star and has exactly 1 empty cell left, so A6 must be a star.',
+      'Row 1 needs 1 more star and has exactly 1 empty cell left, so R1C6 must be a star.',
     ]);
 
     const narrative = buildSchemaNarrative(app, state);
@@ -70,7 +70,7 @@ describe('G2_unitExactFill', () => {
     expect(apps[0].params.areaId).toBe(0);
     expect(apps[0].deductions).toEqual([{ cell: 70, type: 'forceStar' }]);
     expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Column 1 needs 1 more star and has exactly 1 empty cell left, so H1 must be a star.',
+      'Column 1 needs 1 more star and has exactly 1 empty cell left, so R8C1 must be a star.',
     ]);
   });
 
@@ -89,7 +89,7 @@ describe('G2_unitExactFill', () => {
     expect(app!.params.case).toBe('forcedStar');
     expect(app!.deductions).toEqual([{ cell: 97, type: 'forceStar' }]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region I needs 1 more star and has exactly 1 empty cell left, so J8 must be a star.',
+      'Region I needs 1 more star and has exactly 1 empty cell left, so R10C8 must be a star.',
     ]);
   });
 
@@ -106,7 +106,7 @@ describe('G2_unitExactFill', () => {
     expect(app!.params.remainingStars).toBe(0);
     expect(app!.deductions).toEqual([1, 2, 3, 4, 6, 7, 8, 9].map((col) => ({ cell: col, type: 'forceEmpty' })));
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 already has all its stars, so A2, A3, A4, A5, A7, A8, A9 and A10 must be crosses.',
+      'Row 1 already has all its stars, so R1C2, R1C3, R1C4, R1C5, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
     ]);
   });
 

@@ -4,7 +4,6 @@
 
 import type { ExplanationInstance, SchemaContext } from '../types';
 import {
-  formatCell,
   formatRowBand,
   formatColumnBand,
   idToLetterQuota,
@@ -14,10 +13,22 @@ import {
   joinWithAnd,
 } from './phrasing';
 import { idToLetter } from '../../helpers';
+import { cellIdToCoord } from '../model/types';
 
-/** "A1", "A1 and B2", "A1, B2 and C3" — cells in schema coordinate style. */
+/** The app's own cell label: `R3C5`, 1-based, as the board and hint panel print it. */
+function cellLabelOf(cellId: number, size: number): string {
+  const coord = cellIdToCoord(cellId, size);
+  return `R${coord.row + 1}C${coord.col + 1}`;
+}
+
+/**
+ * "R1C7", "R1C7 and R1C9" — the same `R#C#` label the hint panel and the board
+ * use. The schema model's own `formatCell` gives "A7" (row letter, column
+ * number), which is the schema's internal coordinate style and reads as a cell
+ * the user cannot find; it must not reach hint text.
+ */
 function formatCellList(cells: number[], size: number): string {
-  return joinWithAnd(cells.map((cellId) => formatCell(cellId, size)));
+  return joinWithAnd(cells.map((cellId) => cellLabelOf(cellId, size)));
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -241,7 +252,8 @@ export function renderExplanation(
                 : `So ${regionName} places no stars in this band.`
             );
           } else if (cellNames && Array.isArray(cells) && cells.length === remaining) {
-            lines.push(`So all ${remaining} of its candidates here must be stars: ${cellNames}.`);
+            const both = remaining === 2 ? 'both' : `all ${remaining}`;
+            lines.push(`So ${both} of ${regionName}'s empty cells here must be stars: ${cellNames}.`);
           } else {
             lines.push(`So ${regionName} must place exactly ${remaining} star${remaining !== 1 ? 's' : ''} in this band.`);
           }
@@ -261,8 +273,8 @@ export function renderExplanation(
         if (step.entities.block?.cells) {
           const blockCells = step.entities.block.cells as number[];
           const forcedEmpty = (step.entities.forcedEmpty ?? []) as number[];
-          const from = formatCell(blockCells[0], size);
-          const to = formatCell(blockCells[blockCells.length - 1], size);
+          const from = cellLabelOf(blockCells[0], size);
+          const to = cellLabelOf(blockCells[blockCells.length - 1], size);
           lines.push(
             `A 2×2 block holds at most one star. ${from} to ${to} already has one, so ${formatCellList(forcedEmpty, size)} cannot be ${forcedEmpty.length === 1 ? 'a star' : 'stars'}.`
           );
@@ -289,10 +301,10 @@ export function renderExplanation(
           const blockCells = step.entities.block.cells as number[];
           const region = step.entities.region as { regionId: number };
           const cellId = step.entities.cell as number;
-          const from = formatCell(blockCells[0], size);
-          const to = formatCell(blockCells[blockCells.length - 1], size);
+          const from = cellLabelOf(blockCells[0], size);
+          const to = cellLabelOf(blockCells[blockCells.length - 1], size);
           const regionName = formatGroup('region', `region_${region.regionId}`);
-          const cell = formatCell(cellId, size);
+          const cell = cellLabelOf(cellId, size);
           lines.push(
             `A 2×2 block holds at most one star. ${regionName} must place a star in ${from} to ${to}, and ${cell} is the only cell still open there, so ${cell} is a star.`
           );
@@ -362,7 +374,7 @@ export function renderExplanation(
         const starWord = remaining === 1 ? 'star' : 'stars';
 
         if (step.entities.case === 'allStars') {
-          const cell = formatCell(runCells[0], size);
+          const cell = cellLabelOf(runCells[0], size);
           lines.push(
             `${unitName} needs ${remaining} more ${starWord} and has exactly one empty cell left, ${cell}, so it must be a star.`
           );
@@ -370,8 +382,8 @@ export function renderExplanation(
         }
 
         const direction = unit.kind === 'row' ? 'above and below' : 'to the left and right of';
-        const from = formatCell(runCells[0], size);
-        const to = formatCell(runCells[runCells.length - 1], size);
+        const from = cellLabelOf(runCells[0], size);
+        const to = cellLabelOf(runCells[runCells.length - 1], size);
         const verb = remaining === 1 ? 'holds' : 'hold';
         lines.push(
           `${unitName} needs ${remaining} ${starWord} and its ${runCells.length} empty cells form one contiguous run, ${from} to ${to}. Whichever ${remaining} of them ${verb} the ${starWord}, every cell ${direction} the run touches one of them, so ${formatCellList(forced, size)} must be ${forced.length === 1 ? 'a cross' : 'crosses'}.`
@@ -465,7 +477,7 @@ export function renderExplanation(
           starsRequired: number;
           empties: number;
         }>;
-        const cellName = formatCell(cellId, size);
+        const cellName = cellLabelOf(cellId, size);
 
         const clauses = units.map((unit) => {
           const unitName = groupLabel(unit.kind, unit.id);
@@ -488,7 +500,7 @@ export function renderExplanation(
         const needed = (step.entities.neededStars ?? 0) as number;
         const candidateCells = (step.entities.candidateCells ?? []) as number[];
         const blockedCount = ((step.entities.blockedCells ?? []) as number[]).length;
-        const cellName = formatCell(cellId, size);
+        const cellName = cellLabelOf(cellId, size);
         const unitName = groupLabel(unit.kind, unit.id);
 
         if (blockedCount > 0) {
@@ -509,7 +521,7 @@ export function renderExplanation(
         const remaining = (step.entities.remainingStars ?? 0) as number;
         const blocked = ((step.entities.blockedCells ?? []) as number[]).length;
         const outside = (step.entities.outsideCells ?? []) as number[];
-        const cellName = formatCell(cellId, size);
+        const cellName = cellLabelOf(cellId, size);
         const unitName = groupLabel(unit.kind, unit.id);
         const starWord = remaining === 1 ? 'star' : 'stars';
 
@@ -687,7 +699,7 @@ export function renderExplanation(
         if (step.entities.case === 'blocks') {
           const blocks = (step.entities.blocks ?? []) as number[];
           const windows = blocks
-            .map((topLeft) => `${formatCell(topLeft, size)} to ${formatCell(topLeft + size + 1, size)}`)
+            .map((topLeft) => `${cellLabelOf(topLeft, size)} to ${cellLabelOf(topLeft + size + 1, size)}`)
             .join('; ');
           lines.push(
             `${bandStart} need ${starsText}, and every packing of them uses the same ${blocks.length} non-overlapping 2×2 window${blocks.length !== 1 ? 's' : ''}, at ${windows}, so each of those windows holds exactly one star.`
@@ -891,7 +903,7 @@ export function renderExplanation(
           const starWord = reason.needed === 1 ? 'star' : 'stars';
           const cellWord = reason.viable === 1 ? 'cell' : 'cells';
           lines.push(
-            `${assumed} at ${formatCell(reason.cell, size)} would leave ${unitName} only ${reason.viable} ${cellWord} for the ${reason.needed} ${starWord} it still needs.`
+            `${assumed} at ${cellLabelOf(reason.cell, size)} would leave ${unitName} only ${reason.viable} ${cellWord} for the ${reason.needed} ${starWord} it still needs.`
           );
         }
 
@@ -940,7 +952,7 @@ export function renderExplanation(
         const assumedStar = hypothesis.every((entry) => entry.type === 'forceStar');
         const assumed = assumedStar ? 'a star' : 'a cross';
         const opposite = assumedStar ? 'a cross' : 'a star';
-        const subject = cells.length === 1 ? formatCell(cells[0], size) : formatCellList(cells, size);
+        const subject = cells.length === 1 ? cellLabelOf(cells[0], size) : formatCellList(cells, size);
         lines.push(
           `Assuming ${subject} is ${assumed} is impossible: ${contradiction}. So ${subject} must be ${opposite}.`,
         );
@@ -1008,7 +1020,7 @@ export function renderExplanation(
         const farCells = (step.entities.farCells ?? []) as number[];
         const nearCells = (step.entities.nearCells ?? []) as number[];
         const target = step.entities.cell as number;
-        const targetName = formatCell(target, size);
+        const targetName = cellLabelOf(target, size);
         const bandLabel = formatBand(
           band.kind === 'rowBand' ? (band.rows ?? []) : (band.cols ?? []),
           band.kind === 'rowBand' ? 'row' : 'column',

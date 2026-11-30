@@ -100,7 +100,7 @@ describe('G16_byAThread', () => {
       branchExplanation('G16_byAThread', branches, marks),
       ctxOf(state),
     ).join(' ');
-    expect(text).toContain('Assuming C4 is a cross is impossible');
+    expect(text).toContain('Assuming R3C4 is a cross is impossible');
     expect(text).toContain('must be a star');
   });
 });

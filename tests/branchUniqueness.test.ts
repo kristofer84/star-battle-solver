@@ -237,9 +237,9 @@ describe('completion verdicts for one cell split', () => {
       state: puzzleStateToBoardState(state),
       puzzleState: state,
     }).join(' ');
-    expect(text).toContain('Assuming A3 is a star is impossible');
+    expect(text).toContain('Assuming R1C3 is a star is impossible');
     expect(text).toContain('a full search finds no completion with that mark');
-    expect(text).toContain('So A3 must be a cross');
+    expect(text).toContain('So R1C3 must be a cross');
 
     // And it survives the gate that hands marks to the user: the verifier proves
     // the same statement from its own count of the opposite assumption, which is

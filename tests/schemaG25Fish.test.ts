@@ -98,7 +98,7 @@ describe('G25_fish', () => {
     });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'X-Wing: row 3 and row 6 can only place their remaining 2 stars in column 4 and column 8, and together they claim all 2 remaining stars there, so the rest of those columns is out: B4, B8, D4, D8, E4, E8, G4, G8, H4, H8, I4, I8, J4 and J8 must be crosses.',
+      'X-Wing: row 3 and row 6 can only place their remaining 2 stars in column 4 and column 8, and together they claim all 2 remaining stars there, so the rest of those columns is out: R2C4, R2C8, R4C4, R4C8, R5C4, R5C8, R7C4, R7C8, R8C4, R8C8, R9C4, R9C8, R10C4 and R10C8 must be crosses.',
     ]);
   });
 
@@ -114,7 +114,7 @@ describe('G25_fish', () => {
     expect(crossesOf(app)).toEqual([43, 44, 83, 84]);
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'X-Wing: column 2 and column 7 can only place their remaining 2 stars in row 5 and row 9, and together they claim all 2 remaining stars there, so the rest of those rows is out: E4, E5, I4 and I5 must be crosses.',
+      'X-Wing: column 2 and column 7 can only place their remaining 2 stars in row 5 and row 9, and together they claim all 2 remaining stars there, so the rest of those rows is out: R5C4, R5C5, R9C4 and R9C5 must be crosses.',
     ]);
   });
 

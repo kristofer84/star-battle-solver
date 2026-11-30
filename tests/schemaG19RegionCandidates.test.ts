@@ -58,8 +58,8 @@ describe('G19_regionCandidates', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region A needs 2 more stars in 1 valid placement, and A1 and A3 appear in every one of them, so those cells are stars.',
-      'Region A needs 2 more stars in 1 valid placement, and A2 appears in none of them, so it is a cross.',
+      'Region A needs 2 more stars in 1 valid placement, and R1C1 and R1C3 appear in every one of them, so those cells are stars.',
+      'Region A needs 2 more stars in 1 valid placement, and R1C2 appears in none of them, so it is a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);

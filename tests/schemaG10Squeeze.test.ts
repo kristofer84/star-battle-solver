@@ -62,7 +62,7 @@ describe('G10_squeeze', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star and region F needs 2, but only 1 of the cells they share can still hold a star, so A6 must be a star.',
+      'Row 1 needs 1 more star and region F needs 2, but only 1 of the cells they share can still hold a star, so R1C6 must be a star.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -108,7 +108,7 @@ describe('G10_squeeze', () => {
       { cell: 34, type: 'forceStar' },
     ]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 4 needs 2 more stars and region A needs 2, but only 2 of the cells they share can still hold a star, so D4 and D5 must be stars.',
+      'Row 4 needs 2 more stars and region A needs 2, but only 2 of the cells they share can still hold a star, so R4C4 and R4C5 must be stars.',
     ]);
   });
 

@@ -73,8 +73,8 @@ describe('G17_adjacentExclusion', () => {
     expect(app!.deductions).toEqual([{ cell: 81, type: 'forceEmpty' }]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at I2 would rule out the 6 cells of Region H that touch it.',
-      'Region H would then have no cell left for the 2 stars it still needs, so I2 must be a cross.',
+      'A star at R9C2 would rule out the 6 cells of Region H that touch it.',
+      'Region H would then have no cell left for the 2 stars it still needs, so R9C2 must be a cross.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -98,8 +98,8 @@ describe('G17_adjacentExclusion', () => {
     expect(app).toBeDefined();
     expect(app!.params).toMatchObject({ unitKind: 'row', areaId: 3, blockedCount: 3, outsideCount: 0 });
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at C5 would rule out the 3 cells of Row 4 that touch it.',
-      'Row 4 would then have no cell left for the 2 stars it still needs, so C5 must be a cross.',
+      'A star at R3C5 would rule out the 3 cells of Row 4 that touch it.',
+      'Row 4 would then have no cell left for the 2 stars it still needs, so R3C5 must be a cross.',
     ]);
   });
 

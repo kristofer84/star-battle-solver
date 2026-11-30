@@ -62,7 +62,7 @@ describe('G23_theM', () => {
     expect(marks(app)).toEqual({ stars: [], crosses: [33] });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an M-shape and still needs 2 stars, but a star at D4 would leave it no cell to place them in, so D4 must be a cross.',
+      'Region C is an M-shape and still needs 2 stars, but a star at R4C4 would leave it no cell to place them in, so R4C4 must be a cross.',
     ]);
   });
 
@@ -78,7 +78,7 @@ describe('G23_theM', () => {
     expect(marks(app)).toEqual({ stars: [22, 24], crosses: [] });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an M-shape with exactly 2 cells that can still hold a star, so C3 and C5 must be stars.',
+      'Region C is an M-shape with exactly 2 cells that can still hold a star, so R3C3 and R3C5 must be stars.',
     ]);
   });
 

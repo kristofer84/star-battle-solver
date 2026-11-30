@@ -169,9 +169,9 @@ describe('G32_byAThreadAtSea', () => {
     expect(app.deductions).toEqual([{ cell: 9 * 10 + 1, type: 'forceStar' }]);
 
     const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-    expect(text).toContain('Assuming J2 is a cross is impossible');
+    expect(text).toContain('Assuming R10C2 is a cross is impossible');
     expect(text).toContain('row 10 could no longer reach 2 stars');
-    expect(text).toContain('So J2 must be a star');
+    expect(text).toContain('So R10C2 must be a star');
   });
 
   it('does not change what the branch pass emits: G16 already answers this cell', async () => {

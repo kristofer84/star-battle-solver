@@ -84,7 +84,7 @@ describe('G22_kissingLs', () => {
     expect(narrative.baseHighlights?.cells).toContainEqual({ row: 4, col: 4 });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an L-shape that touches region D and still needs 2 stars, but a star at E5 would leave it no cell to place them in, so E5 must be a cross.',
+      'Region C is an L-shape that touches region D and still needs 2 stars, but a star at R5C5 would leave it no cell to place them in, so R5C5 must be a cross.',
     ]);
   });
 

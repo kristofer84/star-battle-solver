@@ -61,7 +61,7 @@ describe('G14_compositeShapes', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 6 needs 2 more stars and regions A, B and C together need 3, while row 6 meets them in 2 empty cells that all fit a star: F1 and F3 must be stars.',
+      'Row 6 needs 2 more stars and regions A, B and C together need 3, while row 6 meets them in 2 empty cells that all fit a star: R6C1 and R6C3 must be stars.',
     ]);
   });
 
@@ -87,7 +87,7 @@ describe('G14_compositeShapes', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 6 needs 2 more stars and regions A, B and C together need 4, but the cells where row 6 meets them hold none of them under the 2×2 rule: F1, F2 and F3 must be crosses.',
+      'Row 6 needs 2 more stars and regions A, B and C together need 4, but the cells where row 6 meets them hold none of them under the 2×2 rule: R6C1, R6C2 and R6C3 must be crosses.',
     ]);
   });
 

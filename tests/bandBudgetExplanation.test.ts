@@ -140,7 +140,9 @@ describe('band-budget explanations state numbers that add up', () => {
           const regionId = target?.entities.targetRegion?.regionId;
           expect(typeof regionId).toBe('number');
           const markedRegionIds = new Set(
-            app.deductions.map((deduction) => board.regionByCell?.[deduction.cell] ?? board.regions.find((r) => r.cells.includes(deduction.cell))?.id),
+            app.deductions
+              .filter((deduction): deduction is Extract<typeof deduction, { cell: number }> => !('kind' in deduction))
+              .map((deduction) => board.regions.find((r) => r.cells.includes(deduction.cell))?.id),
           );
           expect(markedRegionIds.has(regionId)).toBe(true);
         }

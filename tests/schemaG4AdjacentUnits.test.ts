@@ -51,7 +51,7 @@ describe('G4_adjacentUnits', () => {
     })));
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 5 needs 1 star and its 2 empty cells form one contiguous run, E6 to E7. Whichever 1 of them holds the star, every cell above and below the run touches one of them, so D6, F6, D7 and F7 must be crosses.',
+      'Row 5 needs 1 star and its 2 empty cells form one contiguous run, R5C6 to R5C7. Whichever 1 of them holds the star, every cell above and below the run touches one of them, so R4C6, R6C6, R4C7 and R6C7 must be crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app, state);
@@ -83,7 +83,7 @@ describe('G4_adjacentUnits', () => {
     })));
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Column 7 needs 1 star and its 2 empty cells form one contiguous run, F7 to G7. Whichever 1 of them holds the star, every cell to the left and right of the run touches one of them, so F6, F8, G6 and G8 must be crosses.',
+      'Column 7 needs 1 star and its 2 empty cells form one contiguous run, R6C7 to R7C7. Whichever 1 of them holds the star, every cell to the left and right of the run touches one of them, so R6C6, R6C8, R7C6 and R7C8 must be crosses.',
     ]);
   });
 
@@ -105,7 +105,7 @@ describe('G4_adjacentUnits', () => {
       { cell: 47, type: 'forceStar' },
     ]);
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 5 needs 1 more star and has exactly one empty cell left, E8, so it must be a star.',
+      'Row 5 needs 1 more star and has exactly one empty cell left, R5C8, so it must be a star.',
     ]);
   });
 

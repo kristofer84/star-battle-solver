@@ -468,6 +468,21 @@ export async function findBestSchemaApplication(
       schemaTimings[schema.id] = schemaTime;
       schemaApplicationCounts[schema.id] = applications.length;
 
+      // Drop an application whose deductions are not all still new. A partially
+      // satisfied application keeps its full explanation while only the surviving
+      // cells are marked, so the hint says "both cells must be stars: R1C7 and
+      // R1C9" and then marks one. If any cell in the application is already
+      // settled, the explanation no longer describes the position; the schema can
+      // produce it intact on a later call.
+      applications = applications.filter(app =>
+        app.deductions.every(ded => {
+          if ('kind' in ded) return true;
+          const row = Math.floor(ded.cell / state.def.size);
+          const col = ded.cell % state.def.size;
+          return state.cells[row][col] === 'empty';
+        })
+      );
+
       // Filter deductions immediately (so we can early-exit on real work)
       applications = applications
         .map(app => ({

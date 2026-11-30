@@ -64,7 +64,7 @@ describe('G6_overcount', () => {
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
       'rows 4–6 together must contain 3 stars.',
       'region E has no candidate outside the band, so all 1 of its stars fall there; region F has no candidate outside the band, so all 1 of its stars fall there; region G has no candidate outside the band, so all 1 of its stars fall there.',
-      'Those contributions already fill the band, so regions B, C and D must place every star outside it: D1, E1 and F1 are crosses.',
+      'Those contributions already fill the band, so regions B, C and D must place every star outside it: R4C1, R5C1 and R6C1 are crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -119,7 +119,7 @@ describe('G6_overcount', () => {
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
       'rows 1–2 together must contain 4 stars.',
       'region A needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region B needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region C needs 2 stars but can place at most 1 outside, so at least 1 must fall there; region D needs 2 stars but can place at most 1 outside, so at least 1 must fall there.',
-      'Those contributions already fill the band, so regions E, F, G, H, I and J must place every star outside it: A5, A6, A7, A8, A9, A10, B5, B6, B7, B8, B9 and B10 are crosses.',
+      'Those contributions already fill the band, so regions E, F, G, H, I and J must place every star outside it: R1C5, R1C6, R1C7, R1C8, R1C9, R1C10, R2C5, R2C6, R2C7, R2C8, R2C9 and R2C10 are crosses.',
     ]);
   });
 

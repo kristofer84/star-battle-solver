@@ -71,13 +71,13 @@ describe('G35_forcedPlacement', () => {
     ]);
 
     expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Region C needs 2 stars but has only 2 candidate cells left after filtering out placements that break a quota: C6 and D8.',
+      'Region C needs 2 stars but has only 2 candidate cells left after filtering out placements that break a quota: R3C6 and R4C8.',
     ]);
     expect(renderExplanation(apps[1].explanation, ctxOf(state))).toEqual([
-      "Every quota-respecting placement of region C's stars puts at least 1 of them in row 3, among C6.",
+      "Every quota-respecting placement of region C's stars puts at least 1 of them in row 3, among R3C6.",
     ]);
     expect(renderExplanation(apps[2].explanation, ctxOf(state))).toEqual([
-      "Every quota-respecting placement of region C's stars puts at least 1 of them in column 8, among D8.",
+      "Every quota-respecting placement of region C's stars puts at least 1 of them in column 8, among R4C8.",
     ]);
 
     const narrative = buildSchemaNarrative(apps[1], state);

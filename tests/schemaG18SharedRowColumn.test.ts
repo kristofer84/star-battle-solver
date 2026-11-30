@@ -81,7 +81,7 @@ describe('G18_sharedRowColumn', () => {
     ]);
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Regions B and C can each place their remaining stars nowhere but row 1, and row 1 has 2 stars left to place, so the stars it is still waiting for are theirs: A8, A9 and A10 must be crosses.',
+      'Regions B and C can each place their remaining stars nowhere but row 1, and row 1 has 2 stars left to place, so the stars it is still waiting for are theirs: R1C8, R1C9 and R1C10 must be crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -109,7 +109,7 @@ describe('G18_sharedRowColumn', () => {
       forcedEmpty: [70, 80, 90],
     });
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Regions B and D can each place their remaining stars nowhere but column 1, and column 1 has 2 stars left to place, so the stars it is still waiting for are theirs: H1, I1 and J1 must be crosses.',
+      'Regions B and D can each place their remaining stars nowhere but column 1, and column 1 has 2 stars left to place, so the stars it is still waiting for are theirs: R8C1, R9C1 and R10C1 must be crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);

@@ -48,7 +48,7 @@ describe('G34_trivialMarks', () => {
     expect(typesOf(app)).toEqual(new Array(8).fill('forceEmpty'));
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 1 already has all its stars, so A2, A3, A5, A6, A7, A8, A9 and A10 must be crosses.',
+      'Row 1 already has all its stars, so R1C2, R1C3, R1C5, R1C6, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
     ]);
 
     const narrative = buildSchemaNarrative(app, state);
@@ -74,12 +74,12 @@ describe('G34_trivialMarks', () => {
     expect(apps[0].params).toMatchObject({ case: 'saturated', unitKind: 'column' });
     expect(cellsOf(apps[0])).toEqual([10, 20, 30, 50, 60, 70, 80, 90]);
     expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Column 1 already has all its stars, so B1, C1, D1, F1, G1, H1, I1 and J1 must be crosses.',
+      'Column 1 already has all its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must be crosses.',
     ]);
 
     expect(apps[1].params).toMatchObject({ case: 'saturated', unitKind: 'region', areaId: 0 });
     expect(renderExplanation(apps[1].explanation, ctxOf(state))).toEqual([
-      'Region A already has all its stars, so B1, C1, D1, F1, G1, H1, I1 and J1 must be crosses.',
+      'Region A already has all its stars, so R2C1, R3C1, R4C1, R6C1, R7C1, R8C1, R9C1 and R10C1 must be crosses.',
     ]);
   });
 
@@ -93,7 +93,7 @@ describe('G34_trivialMarks', () => {
     expect(cellsOf(app)).toEqual([33, 34, 35, 43, 45, 53, 54, 55]);
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Stars cannot touch, not even diagonally, so every empty cell next to E5 must be a cross: D4, D5, D6, E4, E6, F4, F5 and F6.',
+      'Stars cannot touch, not even diagonally, so every empty cell next to R5C5 must be a cross: R4C4, R4C5, R4C6, R5C4, R5C6, R6C4, R6C5 and R6C6.',
     ]);
 
     const narrative = buildSchemaNarrative(app, state);

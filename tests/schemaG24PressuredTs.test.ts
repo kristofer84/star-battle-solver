@@ -58,7 +58,7 @@ describe('G24_pressuredTs', () => {
     expect(marks(app)).toEqual({ stars: [], crosses: [34] });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is a T-shape and still needs 2 stars, but a star at D5 would leave it no cell to place them in, so D5 must be a cross.',
+      'Region C is a T-shape and still needs 2 stars, but a star at R4C5 would leave it no cell to place them in, so R4C5 must be a cross.',
     ]);
   });
 
@@ -75,7 +75,7 @@ describe('G24_pressuredTs', () => {
     expect(marks(app)).toEqual({ stars: [25, 44], crosses: [] });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is a T-shape with exactly 2 cells that can still hold a star, so C6 and E5 must be stars.',
+      'Region C is a T-shape with exactly 2 cells that can still hold a star, so R3C6 and R5C5 must be stars.',
     ]);
   });
 

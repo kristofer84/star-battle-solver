@@ -109,7 +109,7 @@ describe('G30_entanglement', () => {
     // The explanation names the units and the cell the conclusion is about.
     const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
     expect(text).toMatch(/row \d+/);
-    expect(text).toMatch(/\b[A-J](?:10|[1-9])\b/);
+    expect(text).toMatch(/\bR(?:10|[1-9])C(?:10|[1-9])\b/);
     expect(text).toMatch(/must be/);
   });
 

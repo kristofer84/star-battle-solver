@@ -59,7 +59,7 @@ describe('G5_undercount', () => {
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
       'Row 1 needs 1 more star and region F needs 1 more star.',
-      'Outside the 1 cell they share, at most 0 stars fit in the row and 0 in the region, so every shared cell must be a star: A6.',
+      'Outside the 1 cell they share, at most 0 stars fit in the row and 0 in the region, so every shared cell must be a star: R1C6.',
     ]);
 
     const narrative = buildSchemaNarrative(app!, state);
@@ -102,7 +102,7 @@ describe('G5_undercount', () => {
 
     expect(renderExplanation(unionApp!.explanation, ctxOf(state))).toEqual([
       'Row 1 needs 2 more stars and regions A and C together need 2 more stars.',
-      'Outside the 2 cells they share, at most 2 stars fit in the row and 0 in the regions, so every shared cell must be a star: A1 and A3.',
+      'Outside the 2 cells they share, at most 2 stars fit in the row and 0 in the regions, so every shared cell must be a star: R1C1 and R1C3.',
     ]);
   });
 

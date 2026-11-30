@@ -79,7 +79,7 @@ describe('G1_blockSingleStar', () => {
 
     const ctx = { state: puzzleStateToBoardState(state) };
     expect(renderExplanation(app.explanation, ctx)).toEqual([
-      'A 2×2 block holds at most one star. A1 to B2 already has one, so A2, B1 and B2 cannot be stars.',
+      'A 2×2 block holds at most one star. R1C1 to R2C2 already has one, so R1C2, R2C1 and R2C2 cannot be stars.',
     ]);
 
     // The whole window is highlighted, not just the result cell.
@@ -101,8 +101,8 @@ describe('G1_blockSingleStar', () => {
     const ctx = { state: puzzleStateToBoardState(state) };
     const lines = renderExplanation(app!.explanation, ctx);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('C3 to D4');
-    expect(lines[0]).toContain('C4 is the only cell still open there, so C4 is a star');
+    expect(lines[0]).toContain('R3C3 to R4C4');
+    expect(lines[0]).toContain('R3C4 is the only cell still open there, so R3C4 is a star');
   });
 
   it('does not fire when the same 2×2 still has more than one open cell', async () => {

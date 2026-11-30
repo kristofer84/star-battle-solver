@@ -71,7 +71,7 @@ describe('G12_squareCounting', () => {
     expect(bandApp(apps, 'stars')).toBeUndefined();
 
     expect(renderExplanation(blocks!.explanation, ctxOf(state))).toEqual([
-      'Rows 1–2 need 2 more stars, and every packing of them uses the same 2 non-overlapping 2×2 windows, at A1 to B2; A3 to B4, so each of those windows holds exactly one star.',
+      'Rows 1–2 need 2 more stars, and every packing of them uses the same 2 non-overlapping 2×2 windows, at R1C1 to R2C2; R1C3 to R2C4, so each of those windows holds exactly one star.',
     ]);
 
     const narrative = buildSchemaNarrative(blocks!, state);
@@ -104,7 +104,7 @@ describe('G12_squareCounting', () => {
     ]);
 
     expect(renderExplanation(stars!.explanation, ctxOf(state))).toEqual([
-      'Rows 1–2 need 2 more stars, and every packing of them into non-overlapping 2×2 windows puts a star in A1 and B3, so those cells are stars.',
+      'Rows 1–2 need 2 more stars, and every packing of them into non-overlapping 2×2 windows puts a star in R1C1 and R2C3, so those cells are stars.',
     ]);
   });
 

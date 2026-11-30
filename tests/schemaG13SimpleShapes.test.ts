@@ -59,8 +59,8 @@ describe('G13_simpleShapes', () => {
     }
 
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region B is a four-cell strip and must place both of its stars in row 5, so the rest of that row is empty: E1, E2, E3, E8, E9 and E10 must be crosses.',
-      'Region B needs 2 more stars in its 4 remaining cells, and every valid arrangement of them either puts a star next to D4, D5, D6, D7, F4, F5, F6 and F7 or fills a row or column they sit in, so those cells are crosses.',
+      'Region B is a four-cell strip and must place both of its stars in row 5, so the rest of that row is empty: R5C1, R5C2, R5C3, R5C8, R5C9 and R5C10 must be crosses.',
+      'Region B needs 2 more stars in its 4 remaining cells, and every valid arrangement of them either puts a star next to R4C4, R4C5, R4C6, R4C7, R6C4, R6C5, R6C6 and R6C7 or fills a row or column they sit in, so those cells are crosses.',
     ]);
   });
 

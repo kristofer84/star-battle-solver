@@ -65,7 +65,7 @@ describe('G26_nRooks', () => {
     expect(app.deductions[0]).toEqual({ kind: 'block', topLeft: 2, maxStars: 0 });
 
     expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Every block row and every block column of a 10×10 two-star board holds exactly one empty 2×2 block. Block column 2 has no empty block yet and no other block left to spend one on, and block row 1 is in the same position, so A3, A4, B3 and B4 must be crosses.',
+      'Every block row and every block column of a 10×10 two-star board holds exactly one empty 2×2 block. Block column 2 has no empty block yet and no other block left to spend one on, and block row 1 is in the same position, so R1C3, R1C4, R2C3 and R2C4 must be crosses.',
     ]);
   });
 
