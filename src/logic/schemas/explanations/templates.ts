@@ -202,8 +202,14 @@ export function renderExplanation(
           }
         } else if (step.entities.region) {
           const region = step.entities.region;
-          const quota = step.entities.quota || step.entities.remainingStars;
-          lines.push(idToLetterQuota(region.regionId, quota));
+          const quota = step.entities.quota ?? step.entities.remainingStars;
+          if (quota === undefined) break;
+          const where = step.entities.band
+            ? ` in ${step.entities.band.kind === 'rowBand'
+              ? formatRowBand(step.entities.band.rows)
+              : formatColumnBand(step.entities.band.cols)}`
+            : '';
+          lines.push(`region ${idToLetter(region.regionId)} must place ${quota} star${quota !== 1 ? 's' : ''}${where}.`);
         } else if (step.entities.group) {
           // C4: group quota within a 2×2 block
           const group = step.entities.group as { kind: string; id: string };
@@ -267,9 +273,9 @@ export function renderExplanation(
           } else {
             lines.push(`So ${regionName} must place exactly ${remaining} star${remaining !== 1 ? 's' : ''} in this band.`);
           }
-        } else {
-          lines.push(`Compute remaining stars: ${remaining}.`);
         }
+        // No target region and no numbers: nothing a reader can use, so say
+        // nothing rather than rendering a placeholder.
         break;
       }
 

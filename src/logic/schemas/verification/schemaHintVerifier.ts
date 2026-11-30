@@ -283,7 +283,16 @@ export async function verifyAndBuildSchemaHint(
     const narrowed = narrowExplanationToCell(app.explanation, cellId);
     const context: SchemaContext = { state: puzzleStateToBoardState(state) };
     const narrowedLines = renderExplanation(narrowed, context).filter((line) => line.trim().length > 0);
-    const narrative = narrowedLines.length > 0 ? narrowedLines.join(' ') : baseExplanation;
+    let narrative = narrowedLines.length > 0 ? narrowedLines.join(' ') : baseExplanation;
+    // A hint has to say what it marks. Several schemas narrate the argument and
+    // never mention the cell, and one of them used to render a placeholder
+    // ("Compute remaining stars: undefined"). Appending the conclusion from the
+    // mark itself is one place to guarantee it, whatever the schema wrote.
+    const markLabel = `R${a.row + 1}C${a.col + 1}`;
+    const markWord = a.value === 'star' ? 'a star' : 'a cross';
+    if (!narrative.includes(markLabel)) {
+      narrative = `${narrative.replace(/\s+$/, '')} So ${markLabel} must be ${markWord}.`;
+    }
 
     const hint: Hint = {
       id: `schema-verified-${app.schemaId}-${Date.now()}`,

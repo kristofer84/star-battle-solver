@@ -123,3 +123,34 @@ describe('walk on the user board', () => {
     expect(hints).toBeGreaterThan(0);
   }, 120_000);
 });
+
+  it('the second hint, after applying the first, still holds', async () => {
+    const state = parse(BOARD);
+    const solution = solvePuzzle(state.def);
+    expect(solution).not.toBeNull();
+    if (!solution) return;
+
+    const first = await findNextHint(state);
+    expect(first).not.toBeNull();
+    if (!first) return;
+    for (const cell of first.resultCells) {
+      state.cells[cell.row][cell.col] = first.kind === 'place-star' ? 'star' : 'cross';
+    }
+
+    const second = await findNextHint(state);
+    expect(second).not.toBeNull();
+    if (!second) return;
+
+    for (const cell of second.resultCells) {
+      const target = second.schemaCellTypes?.get(`${cell.row},${cell.col}`)
+        ?? (second.kind === 'place-star' ? 'star' : 'cross');
+      const solutionIsStar = solution.cells[cell.row][cell.col] === 'star';
+      expect(target === 'star').toBe(solutionIsStar);
+    }
+
+    // Whatever the schema narrated, the hint names the cell it marks.
+    const text = second.explanation.split('\n\nProof:')[0];
+    for (const cell of second.resultCells) {
+      expect(text).toContain(`R${cell.row + 1}C${cell.col + 1}`);
+    }
+  }, 60_000);

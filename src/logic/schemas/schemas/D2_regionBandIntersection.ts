@@ -37,8 +37,11 @@ function buildD2Explanation(
       {
         kind: 'countRemainingStars',
         entities: {
-          candidates: candidates.length,
-          note: 'Only these candidates remain valid',
+          // Stated as the conclusion it is: this region must spend its stars on
+          // exactly these cells, so they are stars.
+          targetRegion: { kind: 'region', regionId: region.id },
+          remainingStars: quota,
+          cells: candidates,
         },
       },
     ],
