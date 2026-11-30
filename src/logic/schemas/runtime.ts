@@ -13,7 +13,8 @@ import { commonDeductions, deadHypothesisDeductions } from './branchResolver';
 import { judgeCellSplit } from './verification/branchCompletion';
 import { renderExplanation } from './explanations/templates';
 import { clearPackingCache } from './helpers/blockPacking';
-import { store } from '../../store/puzzleStore';
+import type { SolverContext } from '../solverContext';
+import { contextNow, resolveSolverContext } from '../solverContext';
 
 /**
  * Tier 3 gate: run branch-capable schemas when no plain schema fires.
@@ -74,6 +75,12 @@ export interface SchemaSearchOptions {
    * pass had its own, and the collection pass had none at all.
    */
   deadline?: number;
+  /**
+   * The host context: progress label, clock, solve signal. Resolved from the
+   * active scope when omitted, so a caller that only wants a deadline keeps
+   * working.
+   */
+  context?: SolverContext;
 }
 
 /**
@@ -383,7 +390,9 @@ export async function findBestSchemaApplication(
     return null;
   }
 
-  const startTime = performance.now();
+  const host = resolveSolverContext(options.context);
+  const now = () => contextNow(host);
+  const startTime = now();
   const schemaTimings = lastSchemaTimings;
   const schemaApplicationCounts: Record<string, number> = {};
   let totalSchemasChecked = 0;
@@ -391,7 +400,7 @@ export async function findBestSchemaApplication(
     startTime + PLAIN_PASS_BUDGET_MS,
     options.deadline ?? Number.POSITIVE_INFINITY,
   );
-  const signal = store.solveAbortController?.signal ?? null;
+  const signal = host.signal ?? null;
 
   resetSchemaTimings();
   lastSchemaPass.schemasChecked = 0;
@@ -414,12 +423,13 @@ export async function findBestSchemaApplication(
   // Apply schemas with timing + hard global budget
   const allSchemas = getAllSchemas();
 
-  // Store original technique name to restore later
-  const originalTechnique = store.currentTechnique;
+  // The label the caller was showing, restored when the pass ends so the
+  // spinner goes back to the technique name after a partial schema label.
+  const originalProgress = host.progress?.() ?? null;
 
   const finish = <T>(value: T): T => {
-    store.currentTechnique = originalTechnique;
-    lastSchemaPass.totalMs = performance.now() - startTime;
+    host.onProgress?.(originalProgress);
+    lastSchemaPass.totalMs = now() - startTime;
     // The plain loop is the whole pass unless the branch pass ran after it.
     if (lastSchemaPass.plainMs === 0) lastSchemaPass.plainMs = lastSchemaPass.totalMs;
     lastSchemaPass.schemasChecked = totalSchemasChecked;
@@ -433,15 +443,15 @@ export async function findBestSchemaApplication(
     }
     // Checked before the schema runs, not only after it: the old check let one
     // more schema start once the budget was already spent.
-    if (performance.now() > deadline) {
+    if (now() > deadline) {
       lastSchemaPass.stoppedByBudget = true;
       break;
     }
     totalSchemasChecked++;
-    const schemaStartTime = performance.now();
-    
+    const schemaStartTime = now();
+
     // Update UI to show current schema being tested
-    store.currentTechnique = `Schema: ${schema.id}`;
+    host.onProgress?.(`Schema: ${schema.id}`);
     
     // No frame yield per schema. This loop used to await two `requestAnimationFrame`
     // turns every third schema; on a full pass that is 24 macrotasks of latency in
@@ -454,7 +464,7 @@ export async function findBestSchemaApplication(
     
     try {
       let applications = await schema.apply(ctx);
-      const schemaTime = performance.now() - schemaStartTime;
+      const schemaTime = now() - schemaStartTime;
       schemaTimings[schema.id] = schemaTime;
       schemaApplicationCounts[schema.id] = applications.length;
 
@@ -491,7 +501,7 @@ export async function findBestSchemaApplication(
         return finish({ app, baseExplanation, baseHighlights });
       }
     } catch (error) {
-      const schemaTime = performance.now() - schemaStartTime;
+      const schemaTime = now() - schemaStartTime;
       schemaTimings[schema.id] = schemaTime;
       schemaApplicationCounts[schema.id] = 0;
       console.warn(`Error applying schema ${schema.id}:`, error);
@@ -500,10 +510,10 @@ export async function findBestSchemaApplication(
   }
 
   // Tier 3: no plain schema fired, so give branch schemas a turn.
-  lastSchemaPass.plainMs = performance.now() - startTime;
+  lastSchemaPass.plainMs = now() - startTime;
   if (options.branchSchemasEnabled ?? BRANCH_SCHEMAS_ENABLED) {
-    const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - performance.now());
-    const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs });
+    const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - now());
+    const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs, context: host });
     if (branchApp) {
       const { baseExplanation, baseHighlights } = buildSchemaNarrative(branchApp, state);
       lastSchemaPass.hit = branchApp.schemaId;
@@ -553,11 +563,13 @@ export async function findBestSchemaApplication(
 export async function findBranchSchemaApplication(
   state: PuzzleState,
   ctx: SchemaContext = { state: puzzleStateToBoardState(state), puzzleState: state },
-  options: { signal?: AbortSignal | null; budgetMs?: number } = {},
+  options: { signal?: AbortSignal | null; budgetMs?: number; context?: SolverContext } = {},
 ): Promise<SchemaApplication | null> {
-  const signal = options.signal ?? null;
+  const host = resolveSolverContext(options.context);
+  const now = () => contextNow(host);
+  const signal = options.signal ?? (host.signal ?? null);
   const budgetMs = options.budgetMs ?? BRANCH_BUDGET_MS;
-  const startTime = performance.now();
+  const startTime = now();
 
   // Reset the telemetry for this pass; the fields are read by the tests and by
   // `SCHEMA_DEBUG=1`, and they are the only place a `unique-case` verdict lands
@@ -574,7 +586,7 @@ export async function findBranchSchemaApplication(
       const judged = await judgeCellSplit(state, branches, {
         // The verdicts belong to this pass, so they share its remaining budget
         // and never push the pass past its own deadline.
-        budgetMs: Math.max(0, Math.min(VERDICT_BUDGET_MS, budgetMs - (performance.now() - startTime))),
+        budgetMs: Math.max(0, Math.min(VERDICT_BUDGET_MS, budgetMs - (now() - startTime))),
         perCheckTimeoutMs: VERDICT_CHECK_TIMEOUT_MS,
         signal,
       });
@@ -589,7 +601,7 @@ export async function findBranchSchemaApplication(
       if (deductions.length === 0) continue;
 
       lastBranchPass.hit = schema.id;
-      lastBranchPass.totalMs = performance.now() - startTime;
+      lastBranchPass.totalMs = now() - startTime;
       return {
         schemaId: schema.id,
         params: {
@@ -604,13 +616,13 @@ export async function findBranchSchemaApplication(
       console.warn(`Error branching schema ${schema.id}:`, error);
     }
 
-    if (performance.now() - startTime > budgetMs) {
+    if (now() - startTime > budgetMs) {
       lastBranchPass.stoppedByBudget = true;
       break;
     }
   }
 
-  lastBranchPass.totalMs = performance.now() - startTime;
+  lastBranchPass.totalMs = now() - startTime;
   return null;
 }
 
@@ -727,7 +739,7 @@ const MAX_CACHED_COLLECTIONS = 4;
  */
 export async function getAllSchemaApplications(
   state: PuzzleState,
-  options: { deadline?: number } = {},
+  options: { deadline?: number; context?: SolverContext } = {},
 ): Promise<SchemaApplication[]> {
   // A complete board cannot produce a mark, and the deduction pool exists to
   // produce one; the wide facts a schema may still state here (G35's row and
@@ -747,25 +759,27 @@ export async function getAllSchemaApplications(
   const ctx: SchemaContext = { state: boardState, puzzleState: state };
   const allSchemas = getAllSchemas();
   const allApplications: SchemaApplication[] = [];
-  const signal = store.solveAbortController?.signal ?? null;
+  const host = resolveSolverContext(options.context);
+  const now = () => contextNow(host);
+  const signal = host.signal ?? null;
   const deadline = options.deadline ?? Number.POSITIVE_INFINITY;
   let complete = true;
 
-  // Store original technique name to restore later
-  const originalTechnique = store.currentTechnique;
+  // The label the caller was showing, restored when the pass ends.
+  const originalProgress = host.progress?.() ?? null;
 
   for (const schema of allSchemas) {
     if (signal?.aborted) {
       complete = false;
       break;
     }
-    if (performance.now() > deadline) {
+    if (now() > deadline) {
       complete = false;
       break;
     }
     try {
       // Update UI to show current schema being tested
-      store.currentTechnique = `Schema: ${schema.id}`;
+      host.onProgress?.(`Schema: ${schema.id}`);
 
       const applications = await schema.apply(ctx);
       allApplications.push(...applications);
@@ -775,8 +789,8 @@ export async function getAllSchemaApplications(
     }
   }
 
-  // Restore original technique name (or null if it was null)
-  store.currentTechnique = originalTechnique;
+  // Restore the caller's label (or null if it had none)
+  host.onProgress?.(originalProgress);
 
   // Filter out applications with no valid deductions
   const applications = allApplications.map(app => {

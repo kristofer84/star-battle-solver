@@ -4,45 +4,12 @@
 console.log = () => {};
 console.debug = () => {};
 
-// requestAnimationFrame shim, installed per-global and only when absent.
-//
-// This is load-bearing, not cosmetic: `findNextHint` (src/logic/techniques.ts)
-// and the schema runtime await a bare `requestAnimationFrame` to yield a frame
-// before each expensive technique. jsdom does not implement rAF (and node has
-// none at all), so without a shim the solver throws
-// `ReferenceError: requestAnimationFrame is not defined`.
-//
-// It is guarded so it never creates a browser: with `environment: 'node'`
-// (the default, see vitest.config.ts) `window` does not exist and only the two
-// globalThis branches run. jsdom aliases `globalThis` to `window`, so the
-// global branches cover it; the explicit window branch below keeps the previous
-// behaviour of replacing jsdom's native rAF, because a real paint callback can
-// stall a test.
-const rafShim = (callback: FrameRequestCallback): number =>
-  setTimeout(() => {
-    try {
-      callback(performance.now());
-    } catch {
-      // Ignore errors in test environment
-    }
-  }, 0) as unknown as number;
-
-const cafShim = (id: number): void => {
-  clearTimeout(id);
-};
-
-if (typeof globalThis.requestAnimationFrame !== 'function') {
-  globalThis.requestAnimationFrame = rafShim;
-}
-
-if (typeof globalThis.cancelAnimationFrame !== 'function') {
-  globalThis.cancelAnimationFrame = cafShim;
-}
-
-if (typeof window !== 'undefined') {
-  window.requestAnimationFrame = rafShim;
-  window.cancelAnimationFrame = cafShim;
-}
+// No `requestAnimationFrame` shim any more (review P1-14). The solver used to
+// await a bare rAF before each expensive technique, which forced this shim into
+// every test file; the frame now comes from the injected `SolverContext`
+// (`src/logic/solverContext.ts`), whose default resolves immediately, and only
+// the browser implementation (`src/utils/browserSolverContext.ts`) touches rAF.
+// A logic test that needs a frame installs a context instead of a global.
 
 // Module-level caches keep the last board they saw. When a test calls a
 // technique directly (instead of findNextHint, which clears on the way out),

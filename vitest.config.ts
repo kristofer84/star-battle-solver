@@ -23,12 +23,13 @@ import vue from '@vitejs/plugin-vue';
  *   `typeof window === 'undefined'` guards make it safe under node, but a test
  *   that asserts store behaviour belongs in jsdom so it exercises the real
  *   branch). Today that is `tests/playToolsAndEditorUndo.test.ts` only.
- *   Logic tests still *import* the store transitively (techniques.ts,
- *   schemas/runtime.ts) and that is fine: the store degrades to an in-memory
- *   object with no persistence.
- * - `tests/setup.ts` runs in both environments and installs its globals
- *   (requestAnimationFrame shim) per-global, so it is inert wherever the real
- *   thing exists.
+ *   Nothing under `src/logic` imports the store any more: the DOM and the store
+ *   reach the solver only through the injected `SolverContext` (review P1-14),
+ *   and `tests/logicLayerImports.test.ts` fails if that changes. Tests that call
+ *   `findNextHint` therefore get the headless default context: no callbacks, no
+ *   frame yield, no store writes.
+ * - `tests/setup.ts` installs no DOM globals of its own any more; it only
+ *   silences `console.log`/`console.debug` and resets the module caches.
  *
  * Slow split lives in package.json (`test:fast` / `test:slow`), not here, so a
  * plain `vitest run` / `npm test` always covers the whole suite.

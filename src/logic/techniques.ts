@@ -1,7 +1,8 @@
 import type { PuzzleState } from '../types/puzzle';
 import type { Hint, TechniqueId } from '../types/hints';
 import type { TechniqueResult, Deduction } from '../types/deductions';
-import { addLogEntry, store, updateDeductionStats } from '../store/puzzleStore';
+import type { SolverContext } from './solverContext';
+import { contextNow, contextYield, resolveSolverContext, setActiveSolverContext } from './solverContext';
 import { analyzeDeductionsWithContext } from './mainSolver';
 import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
@@ -23,8 +24,10 @@ export interface Technique {
   /**
    * The technique's one entry point. Returns a ready hint, deductions the main
    * solver can resolve into a hint, or nothing. `findNextHint` calls only this.
+   * The context is the one `findNextHint` was given (or resolved); a technique
+   * that needs nothing from the host ignores it.
    */
-  findResult(state: PuzzleState): TechniqueResult | Promise<TechniqueResult>;
+  findResult(state: PuzzleState, context?: SolverContext): TechniqueResult | Promise<TechniqueResult>;
 }
 
 /**
@@ -85,41 +88,53 @@ export const techniquesInOrder: Technique[] = [
   //    G29_entanglementPatterns and G30_entanglement, the last tier-3 schemas.
 ];
 
-/** Single requestAnimationFrame yield — lets the browser paint one frame. */
-function yieldFrame(): Promise<void> {
-  return new Promise(resolve => requestAnimationFrame(() => resolve()));
-}
+/**
+ * One hint attempt.
+ *
+ * Everything this function used to read from the store or from the DOM — the
+ * solve signal, the disabled technique list, the progress label, the deduction
+ * pool, the developer log, the spinner and the frame yield — comes in through
+ * `context`. Without one, the attempt runs headless: no callbacks fire and
+ * `yield` resolves immediately, which is why the benchmark and the node tests
+ * need neither a browser nor a `requestAnimationFrame` shim.
+ */
+export async function findNextHint(state: PuzzleState, context?: SolverContext): Promise<Hint | null> {
+  const ctx = resolveSolverContext(context);
+  const now = () => contextNow(ctx);
+  const yieldControl = (reason: 'frame' | 'tick') => contextYield(ctx, reason);
 
-export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
-  const startTime = performance.now();
+  // Scope the context for helpers that cannot take a parameter (the solve
+  // signal is read inside `schemas/helpers/bandHelpers.ts`' search loop).
+  const previousContext = setActiveSolverContext(ctx);
+
+  const startTime = now();
   const testedTechniques: Array<{ technique: string; timeMs: number }> = [];
   let accumulatedDeductions: Deduction[] = [];
   const allGeneratedDeductions: Deduction[] = [];
-  const signal = store.solveAbortController?.signal ?? null;
+  const signal = ctx.signal ?? null;
 
   const MAX_TOTAL_TIME_MS = 30000;
   const MAX_TECHNIQUE_TIME_MS = 10000;
 
-  store.isThinking = true;
-  store.currentTechnique = null;
-  store.filteredDeductions = [];
+  ctx.onThinking?.(true);
+  ctx.onProgress?.(null);
+  ctx.onDeductions?.([]);
 
   // One initial yield so the UI can paint "thinking" state before we start.
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await yieldControl('tick');
 
   // Build shared cache once and install it as ambient — techniques retrieve it
   // via getPuzzleCache(state) without needing to thread a param.
   setActivePuzzleCache(state, buildPuzzleCache(state));
 
   function logAndReturn(hint: Hint, techName: string, techTimeMs: number, deductionList: Deduction[]): Hint {
-    store.filteredDeductions = deductionList;
-    updateDeductionStats(allGeneratedDeductions, deductionList);
+    ctx.onDeductions?.(deductionList, allGeneratedDeductions);
     const n = hint.resultCells.length;
     const kind = hint.kind === 'place-star' ? (n !== 1 ? 'stars' : 'star') : (n !== 1 ? 'crosses' : 'cross');
     const contributingTechniques = deductionList.length > 0
       ? [...new Set(deductionList.map(d => techniqueNameById[d.technique] ?? d.technique).filter(t => t !== techName))]
       : undefined;
-    addLogEntry({
+    ctx.onLog?.({
       timestamp: Date.now(),
       technique: techName,
       timeMs: techTimeMs,
@@ -149,34 +164,34 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
       for (const tech of tier) {
         if (signal?.aborted) return null;
 
-        const elapsedTotal = performance.now() - startTime;
+        const elapsedTotal = now() - startTime;
         if (elapsedTotal > MAX_TOTAL_TIME_MS) {
           console.error(`[TIMEOUT] findNextHint exceeded ${MAX_TOTAL_TIME_MS}ms`);
           break tiers;
         }
 
-        if (store.disabledTechniques.includes(tech.id)) continue;
+        if (ctx.disabledTechniques?.includes(tech.id)) continue;
 
-        store.currentTechnique = tech.name;
+        ctx.onProgress?.(tech.name);
 
         // Yield one animation frame before expensive techniques so the UI can
         // paint the technique name and stay responsive. Fast techniques (the
         // basics) skip this to avoid ~32 ms of unnecessary frame-wait per step.
         if (tech.expensive) {
-          await yieldFrame();
+          await yieldControl('frame');
           if (signal?.aborted) return null;
         }
 
-        const techStartTime = performance.now();
+        const techStartTime = now();
         let result: TechniqueResult;
 
         try {
-          const r = tech.findResult(state);
+          const r = tech.findResult(state, ctx);
           result = r instanceof Promise ? await r : r;
 
           if (signal?.aborted) return null;
 
-          const duration = performance.now() - techStartTime;
+          const duration = now() - techStartTime;
           if (duration > MAX_TECHNIQUE_TIME_MS) {
             console.error(`[TIMEOUT] ${tech.name} took ${duration.toFixed(0)}ms`);
             result = { type: 'none' };
@@ -186,7 +201,7 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
           result = { type: 'none' };
         }
 
-        const techTimeMs = performance.now() - techStartTime;
+        const techTimeMs = now() - techStartTime;
         testedTechniques.push({ technique: tech.name, timeMs: techTimeMs });
 
         if (techTimeMs > 200) {
@@ -207,7 +222,7 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
           accumulatedDeductions = mergeDeductions(accumulatedDeductions, result.deductions);
 
           const analysis = analyzeDeductionsWithContext(accumulatedDeductions, state);
-          store.filteredDeductions = analysis.hint ? analysis.supportingDeductions : analysis.validDeductions;
+          ctx.onDeductions?.(analysis.hint ? analysis.supportingDeductions : analysis.validDeductions);
 
           if (analysis.hint) {
             return logAndReturn(analysis.hint, tech.name, techTimeMs, analysis.supportingDeductions);
@@ -216,10 +231,10 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
       }
     }
 
-    const totalTimeMs = performance.now() - startTime;
-    store.filteredDeductions = filterValidDeductions(accumulatedDeductions, state);
-    updateDeductionStats(allGeneratedDeductions, store.filteredDeductions);
-    addLogEntry({
+    const totalTimeMs = now() - startTime;
+    const remainingDeductions = filterValidDeductions(accumulatedDeductions, state);
+    ctx.onDeductions?.(remainingDeductions, allGeneratedDeductions);
+    ctx.onLog?.({
       timestamp: Date.now(),
       technique: 'None',
       timeMs: totalTimeMs,
@@ -230,8 +245,9 @@ export async function findNextHint(state: PuzzleState): Promise<Hint | null> {
     return null;
   } finally {
     clearActivePuzzleCache();
-    store.isThinking = false;
-    store.currentTechnique = null;
+    ctx.onThinking?.(false);
+    ctx.onProgress?.(null);
+    setActiveSolverContext(previousContext);
   }
 }
 

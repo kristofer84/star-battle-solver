@@ -13,7 +13,8 @@ import { findBestSchemaApplication, getAllSchemaApplications, buildSchemaNarrati
 import { verifyAndBuildSchemaHint, verifyForcedCell } from '../schemas/verification/schemaHintVerifier';
 import { toCanonicalDeductions } from '../schemas/deductionBridge';
 import { validateState } from '../validation';
-import { getSolveSignal } from '../../store/puzzleStore';
+import type { SolverContext } from '../solverContext';
+import { contextNow, resolveSolverContext } from '../solverContext';
 // Ensure schemas are registered when this technique is loaded
 import { initSchemas } from '../schemas/index';
 initSchemas();
@@ -55,19 +56,26 @@ const SCHEMA_ATTEMPT_BUDGET_MS = 9000;
  */
 export async function findSchemaBasedHint(
   state: PuzzleState,
-  deadline: number = performance.now() + SCHEMA_ATTEMPT_BUDGET_MS,
+  deadline?: number,
+  context?: SolverContext,
 ): Promise<Hint | null> {
-  const startTime = performance.now();
-  const best = await findBestSchemaApplication(state, { deadline });
+  const ctx = resolveSolverContext(context);
+  const now = () => contextNow(ctx);
+  const attemptDeadline = deadline ?? Math.min(
+    now() + SCHEMA_ATTEMPT_BUDGET_MS,
+    ctx.deadlineMs ?? Number.POSITIVE_INFINITY,
+  );
+  const startTime = now();
+  const best = await findBestSchemaApplication(state, { deadline: attemptDeadline, context: ctx });
 
   if (process.env?.SCHEMA_DEBUG === '1') {
-    console.debug(`[SCHEMA-BASED DEBUG] Total time: ${(performance.now() - startTime).toFixed(2)}ms`);
+    console.debug(`[SCHEMA-BASED DEBUG] Total time: ${(now() - startTime).toFixed(2)}ms`);
     console.debug(`[SCHEMA-BASED DEBUG] Best application found: ${best ? 'YES' : 'NO'}`);
   }
 
   if (!best) return null;
 
-  const verifyStart = performance.now();
+  const verifyStart = now();
   const verified = await verifyAndBuildSchemaHint(
     state,
     best.app,
@@ -76,13 +84,13 @@ export async function findSchemaBasedHint(
     {
       perCheckTimeoutMs: 250,
       maxSolutionsToFind: 1,
-      signal: getSolveSignal() ?? undefined,
+      signal: ctx.signal ?? undefined,
     }
   );
 
   if (process.env?.SCHEMA_DEBUG === '1') {
     console.debug(
-      `[SCHEMA-BASED DEBUG] verify ${(performance.now() - verifyStart).toFixed(2)}ms -> ${verified.kind}`,
+      `[SCHEMA-BASED DEBUG] verify ${(now() - verifyStart).toFixed(2)}ms -> ${verified.kind}`,
     );
   }
 
@@ -119,14 +127,17 @@ async function verifySchemaDeductions(
   applications: SchemaApplication[],
   maxDeductions: number = 10,
   deadline: number = Number.POSITIVE_INFINITY,
+  context?: SolverContext,
 ): Promise<Deduction[]> {
+  const ctx = resolveSolverContext(context);
+  const now = () => contextNow(ctx);
   const verifiedDeductions: Deduction[] = [];
-  const signal = getSolveSignal() ?? undefined;
+  const signal = ctx.signal ?? undefined;
 
   for (const app of applications) {
     if (verifiedDeductions.length >= maxDeductions) break;
     if (signal?.aborted) break;
-    if (performance.now() > deadline) break;
+    if (now() > deadline) break;
 
     // Build explanation once per app — all deductions share the same narrative.
     const { baseExplanation } = buildSchemaNarrative(app, state);
@@ -135,7 +146,7 @@ async function verifySchemaDeductions(
     for (const ded of app.deductions) {
       if (verifiedDeductions.length >= maxDeductions) break;
       if (signal?.aborted) break;
-      if (performance.now() > deadline) break;
+      if (now() > deadline) break;
       // Only cell deductions become marks here; wider facts travel through the
       // deduction bridge once the resolver consumes them.
       if ('kind' in ded) continue;
@@ -192,36 +203,44 @@ function debugPhase(label: string, fields: Record<string, number | string | bool
 /**
  * Find result with deductions support
  */
-export async function findSchemaBasedResult(state: PuzzleState): Promise<TechniqueResult> {
+export async function findSchemaBasedResult(
+  state: PuzzleState,
+  context?: SolverContext,
+): Promise<TechniqueResult> {
+  const ctx = resolveSolverContext(context);
+  const now = () => contextNow(ctx);
   const debug = process.env?.SCHEMA_DEBUG === '1';
-  const started = debug ? performance.now() : 0;
-  const deadline = performance.now() + SCHEMA_ATTEMPT_BUDGET_MS;
+  const started = debug ? now() : 0;
+  const deadline = Math.min(
+    now() + SCHEMA_ATTEMPT_BUDGET_MS,
+    ctx.deadlineMs ?? Number.POSITIVE_INFINITY,
+  );
 
   // Try to find a verified hint first (this only returns verified deductions)
-  const hint = await findSchemaBasedHint(state, deadline);
+  const hint = await findSchemaBasedHint(state, deadline, ctx);
   if (hint) {
-    if (debug) debugPhase('hint', { total: performance.now() - started, hit: true });
+    if (debug) debugPhase('hint', { total: now() - started, hit: true });
     // Only return verified hints - don't pass unverified deductions to main solver
     return { type: 'hint', hint };
   }
-  const hintPhaseMs = debug ? performance.now() - started : 0;
+  const hintPhaseMs = debug ? now() - started : 0;
 
   // If no single verified hint, try to verify a limited number of deductions
   // This allows the main solver to combine verified deductions from multiple schemas
-  const collectStart = debug ? performance.now() : 0;
-  const applications = await getAllSchemaApplications(state, { deadline });
-  const collectMs = debug ? performance.now() - collectStart : 0;
+  const collectStart = debug ? now() : 0;
+  const applications = await getAllSchemaApplications(state, { deadline, context: ctx });
+  const collectMs = debug ? now() - collectStart : 0;
   if (applications.length === 0) {
     if (debug) {
-      debugPhase('miss', { total: performance.now() - started, hint: hintPhaseMs, collect: collectMs, apps: 0 });
+      debugPhase('miss', { total: now() - started, hint: hintPhaseMs, collect: collectMs, apps: 0 });
     }
     return { type: 'none' };
   }
 
   // Verify up to 10 deductions (main solver has a limit of 10 cells per hint)
-  const verifyStart = debug ? performance.now() : 0;
-  const verifiedDeductions = await verifySchemaDeductions(state, applications, 10, deadline);
-  const verifyMs = debug ? performance.now() - verifyStart : 0;
+  const verifyStart = debug ? now() : 0;
+  const verifiedDeductions = await verifySchemaDeductions(state, applications, 10, deadline, ctx);
+  const verifyMs = debug ? now() - verifyStart : 0;
 
   // Projections join the pool beside them: bounds over cells are not marks, so
   // the verifier has nothing to prove for them, and `mainSolver` is what turns
@@ -231,7 +250,7 @@ export async function findSchemaBasedResult(state: PuzzleState): Promise<Techniq
 
   if (debug) {
     debugPhase('pool', {
-      total: performance.now() - started,
+      total: now() - started,
       hint: hintPhaseMs,
       collect: collectMs,
       verify: verifyMs,

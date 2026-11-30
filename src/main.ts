@@ -1,7 +1,13 @@
 import { createApp } from 'vue';
 import App from './App.vue';
+import { installBrowserSolverContext } from './utils/browserSolverContext';
 
 import './style.css';
+
+// The solver runs headless unless a host wires it: this is the wire. Progress,
+// the spinner, the deduction pool and the developer log reach the store through
+// it, and `src/logic` stays free of store and DOM imports (review P1-14).
+installBrowserSolverContext();
 
 // const shouldEnableEruda = (): boolean => {
 //   if (typeof window === 'undefined') return false;

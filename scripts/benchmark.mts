@@ -18,11 +18,6 @@ import { fileURLToPath } from 'url';
 import { performance } from 'perf_hooks';
 import { join, dirname } from 'path';
 
-// Polyfill requestAnimationFrame for Node.js (used by some schema runtime yield patterns)
-if (typeof globalThis.requestAnimationFrame === 'undefined') {
-  (globalThis as any).requestAnimationFrame = (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 0);
-}
-
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle.js';
 import { createEmptyPuzzleState } from '../src/types/puzzle.js';
 import { techniquesInOrder, cheapTier, expensiveTier } from '../src/logic/techniques.js';
