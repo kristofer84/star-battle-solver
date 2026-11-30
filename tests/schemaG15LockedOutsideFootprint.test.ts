@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G15Schema } from '../src/logic/schemas/schemas/G15_lockedOutsideFootprint';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { CellState, PuzzleDef } from '../src/types/puzzle';
@@ -144,9 +144,17 @@ describe('G15_lockedOutsideFootprint', () => {
     expect(rowBand).toBeDefined();
     if (!rowBand) return;
 
-    const text = renderExplanation(rowBand.explanation, { state: board, puzzleState: state }).join(' ');
-    expect(text).toContain('rows 1–3 must contain exactly 6 stars');
-    expect(text).toContain('must place exactly 1 star outside the band');
-    expect(text).toContain('must be crosses');
+    // The band's own budget is not stated: every contribution is a lower bound
+    // that the schema proves exact by summing, and `buildBandBudget` certifies
+    // only its three closed cases, so it refuses this position (probed:
+    // {kind:'inexact', region:2}). What is stated is the single-region
+    // consequence each cross rests on.
+    expect(rowBand.claims?.map((claim) => claim.reason.kind)).toEqual(
+      new Array(8).fill('wouldStarve'),
+    );
+    const text = buildSchemaNarrative(rowBand, state).baseExplanation;
+    expect(text).toMatch(/would leave region [A-J] with \d+ cells? for the \d+ stars? it still needs/);
+    expect(text).toContain('so R4C3 must be a cross');
+    expect(text).toContain('so R4C8 must be a cross');
   });
 });

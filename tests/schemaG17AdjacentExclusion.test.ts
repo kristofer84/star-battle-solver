@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G17Schema } from '../src/logic/schemas/schemas/G17_adjacentExclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
@@ -53,6 +54,21 @@ function sparseState(empties: Array<[number, number]>): PuzzleState {
   return state;
 }
 
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: { claims?: unknown }, state: PuzzleState): string {
+  const claims = app.claims as Parameters<typeof renderClaims>[0] | undefined;
+  expect(claims, 'the application carries claims').toBeDefined();
+  return renderClaims(claims!, puzzleStateToBoardState(state));
+}
+
+/** The one hypothesis reason a cross rests on. */
+function reasonOf(app: { claims?: unknown }): Reason {
+  const claims = app.claims as Array<{ reason: Reason }> | undefined;
+  expect(claims, 'the application carries claims').toBeDefined();
+  expect(claims).toHaveLength(1);
+  return claims![0].reason;
+}
+
 describe('G17_adjacentExclusion', () => {
   it('crosses the cell whose region cannot place a star away from it (the deleted technique’s user scenario)', async () => {
     const state = userScenarioState();
@@ -72,14 +88,25 @@ describe('G17_adjacentExclusion', () => {
     });
     expect(app!.deductions).toEqual([{ cell: 81, type: 'forceEmpty' }]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at R9C2 would rule out the 6 cells of Region H that touch it.',
-      'Region H would then have no cell left for the 2 stars it still needs, so R9C2 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'A star at R9C2 would leave region H with 0 cells for the 2 stars it still needs, ' +
+      'so R9C2 must be a cross.',
+    );
+    // The hypothesis, with the numbers the rule decided with: the region still
+    // needs two stars and has no viable cell left once the cell is a star.
+    expect(reasonOf(app!)).toEqual({
+      kind: 'wouldStarve',
+      cell: 81,
+      unit: { kind: 'region', index: 7 },
+      needed: 2,
+      viable: [],
+    });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.cells).toContainEqual({ row: 8, col: 1 });
-    expect(narrative.baseHighlights?.regions).toEqual([7]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 8, col: 1 }]);
+    // The witness unit is carried by the claim's `reason`, not by a region
+    // highlight: the claims path highlights cells.
+    expect(narrative.baseHighlights?.regions).toEqual([]);
   });
 
   it('crosses a cell whose row cannot place its stars away from it', async () => {
@@ -97,10 +124,17 @@ describe('G17_adjacentExclusion', () => {
     const app = apps.find((entry) => entry.params.cell === 24);
     expect(app).toBeDefined();
     expect(app!.params).toMatchObject({ unitKind: 'row', areaId: 3, blockedCount: 3, outsideCount: 0 });
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at R3C5 would rule out the 3 cells of Row 4 that touch it.',
-      'Row 4 would then have no cell left for the 2 stars it still needs, so R3C5 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'A star at R3C5 would leave row 4 with 0 cells for the 2 stars it still needs, ' +
+      'so R3C5 must be a cross.',
+    );
+    expect(reasonOf(app!)).toEqual({
+      kind: 'wouldStarve',
+      cell: 24,
+      unit: { kind: 'row', index: 3 },
+      needed: 2,
+      viable: [],
+    });
   });
 
   it('does not test the units the cell belongs to', async () => {

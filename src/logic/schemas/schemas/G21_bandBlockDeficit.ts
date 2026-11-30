@@ -37,6 +37,13 @@
  * Tier 2, priority 21: the last of the projection schemas. It is a feasibility
  * search per strip and per cell, so it runs after everything that reads quotas
  * directly.
+ *
+ * Explanations: the cross is stated as an `exhaustedCase` claim (see
+ * `buildClaims`). The strip's own star count is exact by counting here, so no
+ * band budget is needed or built: `buildBandBudget` on the strip refuses this
+ * board - five of the six regions reaching into columns 3–4 do not have a quota
+ * that counting settles - and gating the rule on it would delete the only
+ * application it has on the fixture board, for a sum the argument never uses.
  */
 
 import type {
@@ -48,6 +55,8 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
+import { bandLabel, cellLabel, starWord } from '../explanation/labels';
 
 /** Strip width. `n = 1` reduces this rule to adjacent exclusion, G17's job. */
 const STRIP_WIDTH = 2;
@@ -216,6 +225,43 @@ function buildExplanation(state: BoardState, candidate: Candidate): ExplanationI
   };
 }
 
+/**
+ * The claim behind the cross: assume the opposite and it cannot hold.
+ *
+ * This is the one rule in the band family whose reason is not a sum over
+ * regions' quotas but a capacity bound (k disjoint star-free 2×2 windows hold at
+ * most k stars), so `saturation`/`confinement` do not describe it: they speak
+ * about a band budget built from regions, and two of the parents of that budget
+ * do not even exist here. `wouldStarve` speaks about a unit running out of
+ * *cells*, which is not the argument either (the far cells are there, they are
+ * just capped at k). `exhaustedCase` is the shape that fits: the star at the
+ * target is assumed and dies, and the numbers the contradiction uses are the
+ * ones the search already decided with.
+ */
+function buildClaims(state: BoardState, candidate: Candidate): CellClaim[] {
+  const { strip, target, farCells, blockCells } = candidate;
+  const label = cellLabel(target, state.size);
+  const band = strip.orientation === 'col'
+    ? bandLabel(strip.indices, 'column')
+    : bandLabel(strip.indices, 'row');
+  const blockCount = blockCells.length / 4;
+  const contradiction =
+    `${band} would then have to place the ${strip.needed} ${starWord(strip.needed)} it still needs ` +
+    `in the ${farCells.length} cells that do not touch ${label}, and the ${blockCount} disjoint ` +
+    `2×2 block${blockCount === 1 ? '' : 's'} that cover those cells and hold no star can take ` +
+    `at most ${blockCount} of them.`;
+
+  return [{
+    cell: target,
+    value: 'cross',
+    reason: {
+      kind: 'exhaustedCase',
+      assumption: { cell: target, value: 'star' },
+      contradiction,
+    },
+  }];
+}
+
 export const G21Schema: Schema = {
   id: 'G21_bandBlockDeficit',
   kind: 'bandBudget',
@@ -253,6 +299,7 @@ export const G21Schema: Schema = {
           const deductions: SchemaDeduction[] = [{ cell: target, type: 'forceEmpty' }];
 
           applications.push({
+            claims: buildClaims(state, candidate),
             schemaId: 'G21_bandBlockDeficit',
             params: {
               bandKind: orientation === 'col' ? 'column' : 'row',

@@ -61,6 +61,7 @@ import {
   shapePressureStep,
   survivorsAfterStar,
 } from '../helpers/shapePressure';
+import type { CellClaim } from '../explanation/claims';
 import { findMShapes } from '../../helpers';
 import type { MShapePattern } from '../../helpers';
 
@@ -70,6 +71,52 @@ function isSupportedBoard(state: BoardState): boolean {
 
 function cellIdsOf(shape: MShapePattern, size: number): CellId[] {
   return shape.cells.map((cell) => cell.row * size + cell.col);
+}
+
+/**
+ * The typed reasons for one M, or null when a cell cannot be justified.
+ *
+ * Arm 1 (all stars): the region's viable cells are exactly the stars it still
+ * needs, so the region is saturated and each mark is a `unitQuota` over it.
+ * Arm 2 (crosses): a star at X is one of the stars the region needs, so it must
+ * still place `need - 1` among the cells that survive X. Fewer survivors than
+ * that is `wouldStarve`, with the survivor list the count produced.
+ */
+function shapeClaims(
+  regionId: number,
+  need: number,
+  placed: number,
+  viable: CellId[],
+  stars: CellId[],
+  crosses: CellId[],
+  size: number,
+): CellClaim[] | null {
+  const unit = { kind: 'region' as const, index: regionId };
+  if (stars.length > 0) {
+    return stars.map((cellId) => ({
+      cell: cellId,
+      value: 'star' as const,
+      reason: { kind: 'unitQuota' as const, unit, need, cells: viable, placed },
+    }));
+  }
+
+  const claims: CellClaim[] = [];
+  for (const cellId of crosses) {
+    const survivors = survivorsAfterStar(cellId, viable, size);
+    if (survivors.length >= need - 1) return null;
+    claims.push({
+      cell: cellId,
+      value: 'cross',
+      reason: {
+        kind: 'wouldStarve',
+        cell: cellId,
+        unit,
+        needed: need - 1,
+        viable: survivors,
+      },
+    });
+  }
+  return claims.length > 0 ? claims : null;
 }
 
 function buildExplanation(
@@ -170,7 +217,17 @@ export const G23Schema: Schema = {
         ...crosses.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceEmpty' })),
       ];
 
+      const claims = shapeClaims(
+        shape.regionId,
+        need,
+        state.starsPerRegion - need,
+        viable,
+        stars,
+        crosses,
+        state.size,
+      );
       applications.push({
+        ...(claims ? { claims } : {}),
         schemaId: 'G23_theM',
         params: {
           regionId: shape.regionId,

@@ -51,6 +51,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -117,6 +118,42 @@ function crossesAgainst(
   size: number,
 ): CellId[] {
   return pressuredCrosses(pool.viable, target.viable, target.remaining, size);
+}
+
+/**
+ * The typed reason for one application's crosses, or null when a cell cannot be
+ * justified.
+ *
+ * Each cross exists because a star there would leave the *other* L's region with
+ * fewer cells than the stars it still needs, so the reason is `wouldStarve`
+ * naming that region, its remaining count and the cells that survive the star.
+ * No count is carried in prose: the survivors and the remaining stars are the
+ * numbers the footprint count used.
+ */
+function kissingClaims(
+  against: { target: RegionView; partner: RegionView; forced: CellId[] }[],
+  size: number,
+): CellClaim[] | null {
+  const claims: CellClaim[] = [];
+  for (const entry of against) {
+    for (const cellId of entry.forced) {
+      const survivors = survivorsAfterStar(cellId, entry.target.viable, size);
+      // The count the schema used: a star here leaves fewer cells than stars.
+      if (survivors.length >= entry.target.remaining) return null;
+      claims.push({
+        cell: cellId,
+        value: 'cross',
+        reason: {
+          kind: 'wouldStarve',
+          cell: cellId,
+          unit: { kind: 'region', index: entry.target.regionId },
+          needed: entry.target.remaining,
+          viable: survivors,
+        },
+      });
+    }
+  }
+  return claims.length > 0 ? claims : null;
 }
 
 function buildExplanation(
@@ -208,7 +245,9 @@ export const G22Schema: Schema = {
           deductions.push({ cell: cellId, type: 'forceEmpty' });
         }
 
+        const claims = kissingClaims(steps, state.size);
         applications.push({
+          ...(claims ? { claims } : {}),
           schemaId: 'G22_kissingLs',
           params: {
             regions: [a.regionId, b.regionId].sort((left, right) => left - right),

@@ -48,6 +48,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
 
 type UnitKind = 'row' | 'column' | 'region';
 
@@ -147,6 +148,39 @@ function claimingUnits(cellId: CellId, exclude: UnitView, index: UnitIndex, size
   return claims;
 }
 
+/**
+ * The typed reason for each cell of the sea unit, or null when a cell has no
+ * claimant.
+ *
+ * The force behind a sea star is not the unit that owes it: it is the *claiming*
+ * unit, which is tight - as many empty cells as stars to place - so every one of
+ * its empty cells is a star. That is a saturated unit in the `unitQuota` sense,
+ * and it is the claim stated here, with the claimant's own count. What the claim
+ * model cannot say is the second half of the rule (the sea unit owes exactly as
+ * many stars as it has claimed cells, so its other empties are crosses); no
+ * reason shape counts claimed cells, so it stays in the legacy narrative.
+ */
+function seaClaims(isolated: CellId[], claimantFor: Map<CellId, UnitView>): CellClaim[] | null {
+  const claims: CellClaim[] = [];
+  for (const cellId of isolated) {
+    const claimant = claimantFor.get(cellId);
+    if (!claimant) return null;
+    if (claimant.remaining <= 0 || claimant.empties.length !== claimant.remaining) return null;
+    claims.push({
+      cell: cellId,
+      value: 'star',
+      reason: {
+        kind: 'unitQuota',
+        unit: { kind: claimant.kind, index: claimant.areaId },
+        need: claimant.remaining,
+        cells: claimant.empties,
+        placed: claimant.starsPlaced,
+      },
+    });
+  }
+  return claims.length > 0 ? claims : null;
+}
+
 function buildExplanation(
   unit: UnitView,
   isolated: CellId[],
@@ -193,10 +227,14 @@ export const G31Schema: Schema = {
 
       const isolated: CellId[] = [];
       const claimants = new Map<string, UnitView>();
+      const claimantFor = new Map<CellId, UnitView>();
       for (const cellId of unit.empties) {
         const claims = claimingUnits(cellId, unit, index, state.size);
         if (claims.length === 0) continue;
         isolated.push(cellId);
+        // The first claimant in unit order is the one whose quota forces the
+        // cell, so that is the unit the claim names.
+        claimantFor.set(cellId, claims[0]);
         for (const claim of claims) claimants.set(`${claim.kind}_${claim.areaId}`, claim);
       }
 
@@ -224,7 +262,9 @@ export const G31Schema: Schema = {
         deductions.push({ cell: cellId, type: 'forceStar' });
       }
 
+      const claims = seaClaims(isolated, claimantFor);
       applications.push({
+        ...(claims ? { claims } : {}),
         schemaId: 'G31_atSea',
         params: {
           unitKind: unit.kind,

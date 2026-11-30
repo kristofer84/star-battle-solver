@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G23Schema } from '../src/logic/schemas/schemas/G23_theM';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -61,9 +61,10 @@ describe('G23_theM', () => {
     expect(app.params.viable).toEqual([22, 24, 33, 34]);
     expect(marks(app)).toEqual({ stars: [], crosses: [33] });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an M-shape and still needs 2 stars, but a star at R4C4 would leave it no cell to place them in, so R4C4 must be a cross.',
-    ]);
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['wouldStarve']);
+    expect(buildSchemaNarrative(app, state).baseExplanation).toBe(
+      'A star at R4C4 would leave region C with 0 cells for the 1 star it still needs, so R4C4 must be a cross.',
+    );
   });
 
   it('stars both peaks when they are all the region has left', async () => {
@@ -77,9 +78,11 @@ describe('G23_theM', () => {
     expect(app.params.viable).toEqual([22, 24]);
     expect(marks(app)).toEqual({ stars: [22, 24], crosses: [] });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an M-shape with exactly 2 cells that can still hold a star, so R3C3 and R3C5 must be stars.',
-    ]);
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
+    expect(buildSchemaNarrative(app, state).baseExplanation).toBe(
+      'region C still needs 2 stars and has only 2 cells left, so R3C3 and R3C5 must both be stars. '
+      + 'region C still needs 2 stars and has only 2 cells left, so R3C3 and R3C5 must both be stars.',
+    );
   });
 
   it('says nothing when the forced cell is already crossed', async () => {

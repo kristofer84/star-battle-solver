@@ -45,6 +45,8 @@ import type {
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
+import { bandLabel, cellLabel } from '../explanation/labels';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -211,6 +213,34 @@ function evaluateBand(
   return { band, arrangements, forcedStars, uniqueWindows };
 }
 
+/**
+ * The star claims: a cell every window packing uses.
+ *
+ * There is no unit whose quota states this (the argument is a band of two units
+ * and a packing of 2×2 windows, not a row, column or region quota), and a
+ * `pattern` claim reads as "rules out", which is the wrong direction for a star.
+ * So the claim is the case split the rule actually ran: assume the cell is a
+ * cross and the band can no longer place its remaining stars in non-overlapping
+ * windows.
+ */
+function starClaims(result: BandResult, size: number): CellClaim[] {
+  const { band } = result;
+  const rowsOrCols = band.kind === 'row'
+    ? bandLabel(band.units, 'row')
+    : bandLabel(band.units, 'column');
+  return result.forcedStars.map((cellId) => ({
+    cell: cellId,
+    value: 'star',
+    reason: {
+      kind: 'exhaustedCase',
+      assumption: { cell: cellId, value: 'cross' },
+      contradiction:
+        `${rowsOrCols} place their remaining stars in non-overlapping 2×2 windows, ` +
+        `and every such packing uses ${cellLabel(cellId, size)}.`,
+    },
+  }));
+}
+
 function buildStarsExplanation(result: BandResult): ExplanationInstance {
   const { band } = result;
   return {
@@ -279,6 +309,7 @@ export const G12Schema: Schema = {
       if (result.forcedStars.length > 0) {
         applications.push({
           schemaId: 'G12_squareCounting',
+          claims: starClaims(result, state.size),
           params: {
             case: 'stars',
             unitKind: band.kind,
@@ -295,6 +326,10 @@ export const G12Schema: Schema = {
       }
 
       if (result.uniqueWindows.length > 0) {
+        // No claims: this application states a set fact ("these four cells hold
+        // exactly one star") and marks no cell, so there is no `CellClaim` to
+        // make. `buildSchemaNarrative` falls back to the explanation instance,
+        // which is why it is still here.
         applications.push({
           schemaId: 'G12_squareCounting',
           params: {

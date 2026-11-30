@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { G18Schema } from '../src/logic/schemas/schemas/G18_sharedRowColumn';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
+import type { SchemaApplication } from '../src/logic/schemas/types';
 
 const ctxOf = (state: PuzzleState) => ({
   state: puzzleStateToBoardState(state),
@@ -50,6 +52,26 @@ function boardWith(regions: number[][], empties: Array<[number, number]>): Puzzl
   return state;
 }
 
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/**
+ * The band budget every claim rests on: the unit's remaining stars, and one star
+ * per confined region - the two numbers that make the rest of the unit empty.
+ */
+function budgetOf(app: SchemaApplication): Extract<Reason, { kind: 'saturation' }> {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  for (const claim of app.claims!) {
+    expect(claim.reason.kind).toBe('saturation');
+  }
+  const reason = app.claims![0].reason;
+  if (reason.kind !== 'saturation') throw new Error('expected a saturation claim');
+  return reason;
+}
+
 describe('G18_sharedRowColumn', () => {
   it('crosses the rest of a row two regions have to fill (the deleted technique’s row case)', async () => {
     // Regions B and C each need two stars and have candidates only in row 1, so
@@ -80,13 +102,29 @@ describe('G18_sharedRowColumn', () => {
       { cell: 9, type: 'forceEmpty' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Regions B and C can each place their remaining stars nowhere but row 1, and row 1 has 2 stars left to place, so the stars it is still waiting for are theirs: R1C8, R1C9 and R1C10 must be crosses.',
+    expect(claimsText(app!, state)).toBe(
+      'row 1 still needs 2 stars; region B still needs 1 star in row 1; region C still needs 1 star in row 1; '
+      + 'so R1C8 must be a cross. ' +
+      'row 1 still needs 2 stars; region B still needs 1 star in row 1; region C still needs 1 star in row 1; '
+      + 'so R1C9 must be a cross. ' +
+      'row 1 still needs 2 stars; region B still needs 1 star in row 1; region C still needs 1 star in row 1; '
+      + 'so R1C10 must be a cross.',
+    );
+    // The saturated band: the row's two stars, and one star each from B and C.
+    const budget = budgetOf(app!);
+    expect(budget.budget.needInBand).toBe(2);
+    expect(budget.budget.contributions).toEqual([
+      { region: 1, stars: 1, placed: 0, exact: true },
+      { region: 2, stars: 1, placed: 0, exact: true },
     ]);
+    expect(budget.budget.remainingForTarget).toBe(0);
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.rows).toEqual([0]);
-    expect(narrative.baseHighlights?.regions).toEqual([1, 2]);
+    expect(narrative.baseHighlights?.cells).toEqual([
+      { row: 0, col: 7 },
+      { row: 0, col: 8 },
+      { row: 0, col: 9 },
+    ]);
   });
 
   it('crosses the rest of a column two regions have to fill (the deleted technique’s column case)', async () => {
@@ -108,12 +146,24 @@ describe('G18_sharedRowColumn', () => {
       regionIds: [1, 3],
       forcedEmpty: [70, 80, 90],
     });
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Regions B and D can each place their remaining stars nowhere but column 1, and column 1 has 2 stars left to place, so the stars it is still waiting for are theirs: R8C1, R9C1 and R10C1 must be crosses.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'column 1 still needs 2 stars; region B still needs 1 star in column 1; region D still needs 1 star in column 1; '
+      + 'so R8C1 must be a cross. ' +
+      'column 1 still needs 2 stars; region B still needs 1 star in column 1; region D still needs 1 star in column 1; '
+      + 'so R9C1 must be a cross. ' +
+      'column 1 still needs 2 stars; region B still needs 1 star in column 1; region D still needs 1 star in column 1; '
+      + 'so R10C1 must be a cross.',
+    );
+    const budget = budgetOf(app!);
+    expect(budget.budget.band).toEqual({ kind: 'colBand', indices: [0] });
+    expect(budget.budget.contributions.map((entry) => entry.region)).toEqual([1, 3]);
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.cols).toEqual([0]);
+    expect(narrative.baseHighlights?.cells).toEqual([
+      { row: 7, col: 0 },
+      { row: 8, col: 0 },
+      { row: 9, col: 0 },
+    ]);
   });
 
   it('keeps only one region when the unit has one star left', async () => {

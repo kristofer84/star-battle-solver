@@ -55,6 +55,8 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
+import { regionListLabel } from '../explanation/labels';
 import { buildPackingView, starCountInRegion, type PackingView } from '../helpers/packingCapacity';
 
 /** Largest candidate set this rule enumerates; the deleted body's bound. */
@@ -161,6 +163,54 @@ function candidatesOf(state: BoardState, view: PackingView, cells: CellId[]): Ce
   return candidates;
 }
 
+/**
+ * Typed reasons for one region's marks.
+ *
+ * A star is a quota claim: the region still needs `need` stars, it has exactly
+ * these `candidates` to spend them on, and this cell is in every placement. A
+ * cross is a `pattern` claim: the enumeration proved the cell is in no
+ * placement, and the source string names the enumeration and its two counts.
+ */
+function buildClaims(
+  enumeration: RegionEnumeration,
+  stars: CellId[],
+  crosses: CellId[],
+  placed: number,
+): CellClaim[] {
+  const claims: CellClaim[] = [];
+
+  for (const cellId of stars) {
+    claims.push({
+      cell: cellId,
+      value: 'star',
+      reason: {
+        kind: 'unitQuota',
+        unit: { kind: 'region', index: enumeration.regionId },
+        need: enumeration.need,
+        cells: enumeration.candidates,
+        placed,
+      },
+    });
+  }
+
+  if (crosses.length > 0) {
+    const source =
+      `${regionListLabel([enumeration.regionId])} still needs ${enumeration.need} ` +
+      `${enumeration.need === 1 ? 'star' : 'stars'}, has ${enumeration.candidates.length} ` +
+      `${enumeration.candidates.length === 1 ? 'candidate' : 'candidates'}, and every ` +
+      `valid placement of them`;
+    for (const cellId of crosses) {
+      claims.push({
+        cell: cellId,
+        value: 'cross',
+        reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: crosses },
+      });
+    }
+  }
+
+  return claims;
+}
+
 function buildExplanation(enumeration: RegionEnumeration, stars: CellId[], crosses: CellId[]): ExplanationInstance {
   return {
     schemaId: 'G19_regionCandidates',
@@ -227,6 +277,7 @@ export const G19Schema: Schema = {
 
       applications.push({
         schemaId: 'G19_regionCandidates',
+        claims: buildClaims(enumeration, stars, crosses, starCountInRegion(view, region.id)),
         params: {
           regionId: region.id,
           need,

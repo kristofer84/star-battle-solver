@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G24Schema } from '../src/logic/schemas/schemas/G24_pressuredTs';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -57,9 +57,10 @@ describe('G24_pressuredTs', () => {
     expect(app.params.stem).toEqual([34, 44]);
     expect(marks(app)).toEqual({ stars: [], crosses: [34] });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is a T-shape and still needs 2 stars, but a star at R4C5 would leave it no cell to place them in, so R4C5 must be a cross.',
-    ]);
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['wouldStarve']);
+    expect(buildSchemaNarrative(app, state).baseExplanation).toBe(
+      'A star at R4C5 would leave region C with 0 cells for the 1 star it still needs, so R4C5 must be a cross.',
+    );
   });
 
   it('stars the two non-adjacent cells when they are all the region has left', async () => {
@@ -74,9 +75,11 @@ describe('G24_pressuredTs', () => {
     expect(app.params.viable).toEqual([25, 44]);
     expect(marks(app)).toEqual({ stars: [25, 44], crosses: [] });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is a T-shape with exactly 2 cells that can still hold a star, so R3C6 and R5C5 must be stars.',
-    ]);
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
+    expect(buildSchemaNarrative(app, state).baseExplanation).toBe(
+      'region C still needs 2 stars and has only 2 cells left, so R3C6 and R5C5 must both be stars. '
+      + 'region C still needs 2 stars and has only 2 cells left, so R3C6 and R5C5 must both be stars.',
+    );
   });
 
   it('uses a full row of the crossbar as pressure', async () => {

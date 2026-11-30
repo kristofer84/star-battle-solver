@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G8Schema } from '../src/logic/schemas/schemas/G8_pressuredExclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -43,6 +44,19 @@ function appAt(apps: SchemaApplication[], row: number, col: number): SchemaAppli
   return apps.find((app) => app.params.row === row && app.params.col === col);
 }
 
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The hypothesis reason: a star here starves the witness unit. */
+function reasonOf(app: SchemaApplication): Reason {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  expect(app.claims).toHaveLength(1);
+  return app.claims![0].reason;
+}
+
 describe('G8_pressuredExclusion', () => {
   it('crosses the cell whose star would leave region H one cell short', async () => {
     const state = exampleBoardAfterTwoSteps();
@@ -68,10 +82,19 @@ describe('G8_pressuredExclusion', () => {
       { kind: 'area', areaType: 'region', areaId: 7, candidates: [55], starsRequired: 2 },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at R6C6 would rule out the 6 cells touching it.',
-      'Region H would then have 1 cell left for the 2 stars it still needs, so R6C6 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'A star at R6C6 would leave region H with 1 cell for the 2 stars it still needs (R6C6), ' +
+      'so R6C6 must be a cross.',
+    );
+    // The numbers the rule decided with: two stars still needed, one cell left
+    // for them under the hypothesis.
+    expect(reasonOf(app!)).toEqual({
+      kind: 'wouldStarve',
+      cell: 55,
+      unit: { kind: 'region', index: 7 },
+      needed: 2,
+      viable: [55],
+    });
 
     // The conclusion is a cross on a cell that is still empty, and it keeps
     // every quota: the same assertion the deleted technique's regression test made.
@@ -81,9 +104,11 @@ describe('G8_pressuredExclusion', () => {
       technique: 'G8_pressuredExclusion',
     });
 
-    // The witness unit is named as a unit, so the panel can highlight it.
+    // The narrative highlights the cell the claim marks, not the witness unit:
+    // a `CellClaim` carries cells, and the unit is named in `reason.unit`.
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.regions).toEqual([7]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 5, col: 5 }]);
+    expect(narrative.baseHighlights?.regions).toEqual([]);
   });
 
   it('is the first application on the board, as the technique’s row-major scan was', async () => {
@@ -108,13 +133,21 @@ describe('G8_pressuredExclusion', () => {
     expect(app!.params).toMatchObject({ unitKind: 'row', areaId: 3, neededStars: 2, candidateCount: 0 });
     expect(app!.deductions[0]).toEqual({ cell: 22, type: 'forceEmpty' });
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'A star at R3C3 would rule out the 7 cells touching it.',
-      'Row 4 would then have 0 cells left for the 2 stars it still needs, so R3C3 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'A star at R3C3 would leave row 4 with 0 cells for the 2 stars it still needs, ' +
+      'so R3C3 must be a cross.',
+    );
+    expect(reasonOf(app!)).toEqual({
+      kind: 'wouldStarve',
+      cell: 22,
+      unit: { kind: 'row', index: 3 },
+      needed: 2,
+      viable: [],
+    });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.rows).toEqual([3]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 2, col: 2 }]);
+    expect(narrative.baseHighlights?.rows).toEqual([]);
   });
 
   it('declines when crossing the cell would leave a unit at exact fill', async () => {

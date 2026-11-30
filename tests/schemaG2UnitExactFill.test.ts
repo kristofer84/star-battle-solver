@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G2Schema } from '../src/logic/schemas/schemas/G2_unitExactFill';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -21,6 +22,18 @@ function forcedStarsIn(apps: SchemaApplication[], cellId: number): number {
 }
 
 const ctxOf = (state: PuzzleState) => ({ state: puzzleStateToBoardState(state) });
+
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The single quota reason an application states, one per mark. */
+function reasonsOf(app: SchemaApplication): Reason[] {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return app.claims!.map((claim) => claim.reason);
+}
 
 // The three states below are the cases of the deleted tests/oneByN.test.ts,
 // which was the exact-fill unit test.
@@ -45,12 +58,18 @@ describe('G2_unitExactFill', () => {
     expect(app.params.areaId).toBe(0);
     expect(app.deductions).toEqual([{ cell: 5, type: 'forceStar' }]);
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star and has exactly 1 empty cell left, so R1C6 must be a star.',
+    expect(claimsText(app, state)).toBe(
+      'row 1 still needs 1 star and has only R1C6 left, so R1C6 must be a star.',
+    );
+    // The sentence keeps the numbers the rule counted; assert them as values.
+    expect(reasonsOf(app)).toEqual([
+      { kind: 'unitQuota', unit: { kind: 'row', index: 0 }, need: 1, cells: [5], placed: 1 },
     ]);
 
     const narrative = buildSchemaNarrative(app, state);
-    expect(narrative.baseHighlights?.rows).toContain(0);
+    // The narrative now highlights the cells the claim names, not the unit; the
+    // unit stays visible in the sentence and in the claim's `unit`.
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 5 }]);
   });
 
   it('stars the last empty cell of a column that needs exactly that many', async () => {
@@ -69,8 +88,11 @@ describe('G2_unitExactFill', () => {
     expect(apps[0].params.unitKind).toBe('column');
     expect(apps[0].params.areaId).toBe(0);
     expect(apps[0].deductions).toEqual([{ cell: 70, type: 'forceStar' }]);
-    expect(renderExplanation(apps[0].explanation, ctxOf(state))).toEqual([
-      'Column 1 needs 1 more star and has exactly 1 empty cell left, so R8C1 must be a star.',
+    expect(claimsText(apps[0], state)).toBe(
+      'column 1 still needs 1 star and has only R8C1 left, so R8C1 must be a star.',
+    );
+    expect(reasonsOf(apps[0])).toEqual([
+      { kind: 'unitQuota', unit: { kind: 'column', index: 0 }, need: 1, cells: [70], placed: 1 },
     ]);
   });
 
@@ -88,8 +110,11 @@ describe('G2_unitExactFill', () => {
     expect(app).toBeDefined();
     expect(app!.params.case).toBe('forcedStar');
     expect(app!.deductions).toEqual([{ cell: 97, type: 'forceStar' }]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region I needs 1 more star and has exactly 1 empty cell left, so R10C8 must be a star.',
+    expect(claimsText(app!, state)).toBe(
+      'region I still needs 1 star and has only R10C8 left, so R10C8 must be a star.',
+    );
+    expect(reasonsOf(app!)).toEqual([
+      { kind: 'unitQuota', unit: { kind: 'region', index: 8 }, need: 1, cells: [97], placed: 1 },
     ]);
   });
 
@@ -105,9 +130,28 @@ describe('G2_unitExactFill', () => {
     expect(app!.params.case).toBe('forcedEmpty');
     expect(app!.params.remainingStars).toBe(0);
     expect(app!.deductions).toEqual([1, 2, 3, 4, 6, 7, 8, 9].map((col) => ({ cell: col, type: 'forceEmpty' })));
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 already has all its stars, so R1C2, R1C3, R1C4, R1C5, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
-    ]);
+    // One sentence per cross, each naming the cell it marks.
+    expect(claimsText(app!, state)).toBe(
+      'row 1 still needs 0 stars among 8 cells, so R1C2 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C3 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C4 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C5 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C7 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C8 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C9 must be a cross. ' +
+      'row 1 still needs 0 stars among 8 cells, so R1C10 must be a cross.',
+    );
+    // The complement is the same quota count with nothing left to place, and the
+    // two stars already in the row are the `placed` number.
+    expect(reasonsOf(app!)).toEqual(
+      [1, 2, 3, 4, 6, 7, 8, 9].map(() => ({
+        kind: 'unitQuota' as const,
+        unit: { kind: 'row' as const, index: 0 },
+        need: 0,
+        cells: [1, 2, 3, 4, 6, 7, 8, 9],
+        placed: 2,
+      })),
+    );
   });
 
   // The two guards below are the cases of the deleted

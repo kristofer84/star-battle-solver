@@ -3,7 +3,6 @@ import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzl
 import type { PuzzleState } from '../src/types/puzzle';
 import { G30Schema } from '../src/logic/schemas/schemas/G30_entanglement';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import type { SchemaApplication } from '../src/logic/schemas/types';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
@@ -103,14 +102,17 @@ describe('G30_entanglement', () => {
     expect(units.some((unit) => unit.kind === 'column')).toBe(true);
 
     const narrative = buildSchemaNarrative(app, state);
-    expect(narrative.baseHighlights?.rows?.length ?? 0).toBeGreaterThan(0);
     expect(narrative.baseHighlights?.cells?.length ?? 0).toBeGreaterThan(0);
 
-    // The explanation names the units and the cell the conclusion is about.
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-    expect(text).toMatch(/row \d+/);
+    // This position's set forces stars, and the star arm of the rule is the
+    // direction `wouldStarve` cannot phrase (it hardcodes a star assumption), so
+    // the application still carries the legacy step list.
+    expect(app.claims).toBeUndefined();
+    expect(app.explanation.steps[0].kind).toBe('entanglement');
+    const text = narrative.baseExplanation;
+    expect(text).toMatch(/(row|column|region) [A-J\d]+/);
     expect(text).toMatch(/\bR(?:10|[1-9])C(?:10|[1-9])\b/);
-    expect(text).toMatch(/must be/);
+    expect(text).toMatch(/must be stars/);
   });
 
   it('detects entanglement with multiple interacting units', async () => {
@@ -165,6 +167,16 @@ describe('G30_entanglement', () => {
     if (apps.length > 0) {
       expect(marks(apps[0]).length).toBeGreaterThan(0);
       expect(apps[0].explanation.steps[0].kind).toBe('entanglement');
+      // The cross arm is the direction the claim model can phrase: a star here
+      // would leave the named unit short. The star arm is not, so it stays on
+      // the legacy step list.
+      const crossOnly = marks(apps[0]).every((mark) => mark.type === 'cross');
+      if (crossOnly) {
+        expect(apps[0].claims?.map((claim) => claim.reason.kind))
+          .toEqual(new Array(marks(apps[0]).length).fill('wouldStarve'));
+      } else {
+        expect(apps[0].claims).toBeUndefined();
+      }
     }
   });
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { G31Schema } from '../src/logic/schemas/schemas/G31_atSea';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
@@ -133,12 +132,16 @@ describe('G31_atSea', () => {
   it('names the unit, its cells and the units that claim them', async () => {
     const state = solvedExcept([[9, 1], [9, 3], [9, 7]]);
     const [app] = await G31Schema.apply(ctxOf(state));
-    const text = renderExplanation(app.explanation, ctxOf(state)).join(' ');
-
-    expect(text).toContain('Row 10 needs 2 more stars');
-    expect(text).toContain('R10C2 and R10C8 must be stars');
-    // Names the shape of the argument, not only the conclusion.
-    expect(text).toMatch(/only as many empty cells left/);
+    // Each star is stated as the claiming unit's own quota: a tight unit has
+    // exactly as many empty cells as stars to place, so every one of them is a
+    // star. The sea accounting (the row owes exactly as many stars as it has
+    // claimed cells) has no claim shape and stays in the legacy narrative.
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
+    const text = buildSchemaNarrative(app, state).baseExplanation;
+    expect(text).toBe(
+      'column 2 still needs 1 star and has only R10C2 left, so R10C2 must be a star. '
+      + 'column 8 still needs 1 star and has only R10C8 left, so R10C8 must be a star.',
+    );
   });
 
   it('highlights the isolated unit and its forced cells', async () => {
@@ -169,8 +172,10 @@ describe('G31_atSea', () => {
     expect(app.params.areaId).toBe(3);
     expect(starCells(app)).toEqual([5 * 10 + 3, 8 * 10 + 3]);
 
+    // The claims path highlights the cells it marks; it reads no band or region
+    // step, so the unit's column is no longer among the highlights.
     const { baseHighlights } = buildSchemaNarrative(app, state);
-    expect(baseHighlights?.cols).toContain(3);
+    expect(baseHighlights?.cols ?? []).toEqual([]);
     expect(baseHighlights?.cells?.map((cell) => `${cell.row},${cell.col}`).sort())
       .toEqual(['5,3', '8,3']);
   });

@@ -28,6 +28,7 @@
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import { areAdjacent, getNeighbors8 } from '../helpers/cellHelpers';
 
 type UnitKind = 'row' | 'column' | 'region';
@@ -36,6 +37,8 @@ interface UnitView {
   kind: UnitKind;
   /** Row index, column index or region id, as the board stores it. */
   areaId: number;
+  /** The same unit as the claim model names it. */
+  unit: UnitRef;
   /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
   groupId: string;
   cells: CellId[];
@@ -48,6 +51,7 @@ function collectUnits(state: BoardState): UnitView[] {
     units.push({
       kind: 'row',
       areaId: row.rowIndex,
+      unit: { kind: 'row', index: row.rowIndex },
       groupId: `row_${row.rowIndex}`,
       cells: row.cells,
       starsRequired: row.starsRequired,
@@ -57,6 +61,7 @@ function collectUnits(state: BoardState): UnitView[] {
     units.push({
       kind: 'column',
       areaId: col.colIndex,
+      unit: { kind: 'column', index: col.colIndex },
       groupId: `col_${col.colIndex}`,
       cells: col.cells,
       starsRequired: col.starsRequired,
@@ -66,6 +71,7 @@ function collectUnits(state: BoardState): UnitView[] {
     units.push({
       kind: 'region',
       areaId: region.id,
+      unit: { kind: 'region', index: region.id },
       groupId: `region_${region.id}`,
       cells: region.cells,
       starsRequired: region.starsRequired,
@@ -173,8 +179,17 @@ export const G2Schema: Schema = {
       // else in it can be a star. An over-full unit is contradictory; it says
       // nothing about its empties, and the old technique stayed silent there.
       if (remaining === 0) {
+        // The quota claim: nothing left to place, so every remaining cell in the
+        // unit is a cross. `need: 0` and the unit's empty cells are the numbers
+        // the rule read.
+        const claims: CellClaim[] = empties.map((cellId) => ({
+          cell: cellId,
+          value: 'cross',
+          reason: { kind: 'unitQuota', unit: unit.unit, need: 0, cells: empties, placed: starsPlaced },
+        }));
         applications.push({
           schemaId: 'G2_unitExactFill',
+          claims,
           params: {
             case: 'forcedEmpty',
             unitKind: unit.kind,
@@ -200,6 +215,19 @@ export const G2Schema: Schema = {
 
       applications.push({
         schemaId: 'G2_unitExactFill',
+        // Exact fill: the unit still needs `remaining` stars and has exactly
+        // that many empty cells, which is how the legacy sentence put it too.
+        claims: empties.map((cellId): CellClaim => ({
+          cell: cellId,
+          value: 'star',
+          reason: {
+            kind: 'unitQuota',
+            unit: unit.unit,
+            need: remaining,
+            cells: empties,
+            placed: starsPlaced,
+          },
+        })),
         params: {
           case: 'forcedStar',
           unitKind: unit.kind,

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { G22Schema } from '../src/logic/schemas/schemas/G22_kissingLs';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
@@ -79,13 +78,15 @@ describe('G22_kissingLs', () => {
 
     // Both L regions and the forced cell are highlighted: the old unit test
     // asserted exactly this pair of regions.
+    expect(app.claims?.map((claim) => claim.reason.kind)).toEqual(['wouldStarve']);
     const narrative = buildSchemaNarrative(app, state);
-    expect([...new Set(narrative.baseHighlights?.regions ?? [])].sort()).toEqual([2, 3]);
-    expect(narrative.baseHighlights?.cells).toContainEqual({ row: 4, col: 4 });
-
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Region C is an L-shape that touches region D and still needs 2 stars, but a star at R5C5 would leave it no cell to place them in, so R5C5 must be a cross.',
-    ]);
+    // The claims path highlights the cells it marks; it has no band or region
+    // step to read them from.
+    expect(narrative.baseHighlights?.regions).toEqual([]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 4, col: 4 }]);
+    expect(narrative.baseExplanation).toBe(
+      'A star at R5C5 would leave region C with 0 cells for the 2 stars it still needs, so R5C5 must be a cross.',
+    );
   });
 
   it('reads the L shapes from the shared finder, not a second detector', () => {

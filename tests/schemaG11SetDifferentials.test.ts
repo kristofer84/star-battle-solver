@@ -87,6 +87,13 @@ describe('G11_setDifferentials', () => {
       { cell: 9, type: 'forceEmpty' },
     ]);
 
+    // The crosses case is not ported: no reason shape states "the smaller shape
+    // absorbs the unit's remaining star, so the difference holds none". A
+    // `saturation` budget is the argument, and `buildBandBudget` refuses it here
+    // (region B's zero contribution is not one of the three cases it certifies),
+    // so the application keeps the legacy narrative instead of a hand-built
+    // budget.
+    expect(app!.claims).toBeUndefined();
     expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
       'Row 1 needs 1 more star, and the cells row 1 shares with regions A and B can hold at most 1 of them. Region A needs at least 1 of those, so Region B can hold none there: R1C6, R1C7, R1C8, R1C9 and R1C10 must be crosses.',
     ]);
@@ -124,9 +131,14 @@ describe('G11_setDifferentials', () => {
       { kind: 'exclusive-set', cells: [5], starsRequired: 1 },
       { cell: 5, type: 'forceStar' },
     ]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 2 more stars, and at least 2 of them must fall in the cells row 1 shares with regions A and F. Region A can hold at most 1, so Region F must hold the remaining 1: R1C6 must be a star.',
-    ]);
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota']);
+    // The stars case is stated as the saturated unit it rests on: row 1 needs
+    // two stars and has exactly two cells left. The differential itself is not a
+    // unit, so the sentence names row 1's whole live set rather than only the
+    // difference the hint marks.
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
+      'row 1 still needs 2 stars and has only 2 cells left, so R1C1 and R1C6 must both be stars.',
+    );
   });
 
   it('does not fire when the difference is only partly bounded', async () => {

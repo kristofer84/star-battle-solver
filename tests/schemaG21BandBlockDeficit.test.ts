@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G21Schema } from '../src/logic/schemas/schemas/G21_bandBlockDeficit';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import { validateClaims } from '../src/logic/schemas/explanation/validate';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import { parsePuzzleString } from './helpers/parsePuzzleString';
@@ -47,14 +47,29 @@ describe('G21_bandBlockDeficit', () => {
     });
     expect(app!.deductions).toEqual([{ cell: 24, type: 'forceEmpty' }]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'columns 3–4 must contain 4 stars, and 1 placed there leaves 3 needed.',
-      '2 disjoint 2×2 blocks that hold no star cover the 6 empty cells of the band that do not touch R3C5, so at most 2 of those stars can fall there. That forces at least 1 star into the 3 cells touching R3C5, so R3C5 must be a cross.',
-    ]);
+    // The reason is a case split: the star at R3C5 is assumed and it dies, because
+    // the strip cannot place its remaining stars in the cells the star leaves.
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['exhaustedCase']);
+    expect(app!.claims?.[0].value).toBe('cross');
+    const reason = app!.claims![0].reason;
+    if (reason.kind !== 'exhaustedCase') throw new Error('expected an exhaustedCase claim');
+    expect(reason.assumption).toEqual({ cell: 24, value: 'star' });
+    // The numbers the rule decided with, in the sentence it renders.
+    expect(reason.contradiction).toContain('the 3 stars it still needs');
+    expect(reason.contradiction).toContain('the 6 cells that do not touch R3C5');
+    expect(reason.contradiction).toContain('the 2 disjoint 2×2 blocks');
+    expect(reason.contradiction).toContain('at most 2 of them');
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.cols).toEqual([2, 3]);
-    expect(narrative.baseHighlights?.cells).toContainEqual({ row: 2, col: 4 });
+    expect(narrative.baseExplanation).toBe(
+      'Assuming R3C5 as a star fails: columns 3–4 would then have to place the 3 stars it still needs '
+      + 'in the 6 cells that do not touch R3C5, and the 2 disjoint 2×2 blocks that cover those cells and '
+      + 'hold no star can take at most 2 of them. So R3C5 must be a cross.',
+    );
+    // Claims carry the cells, so the narrative highlights the cross and not the
+    // strip. The strip is named in the sentence instead.
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 2, col: 4 }]);
+    expect(validateClaims(app!.claims!, app!.deductions, ctxOf(state).state)).toEqual([]);
   });
 
   it('always crosses a cell outside the strip it reasons about', async () => {

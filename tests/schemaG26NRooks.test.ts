@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G26Schema } from '../src/logic/schemas/schemas/G26_nRooks';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -64,9 +64,12 @@ describe('G26_nRooks', () => {
     // The block itself is stated as a 2×2 fact, addressed by its top-left cell.
     expect(app.deductions[0]).toEqual({ kind: 'block', topLeft: 2, maxStars: 0 });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'Every block row and every block column of a 10×10 two-star board holds exactly one empty 2×2 block. Block column 2 has no empty block yet and no other block left to spend one on, and block row 1 is in the same position, so R1C3, R1C4, R2C3 and R2C4 must be crosses.',
-    ]);
+    expect(app.claims?.every((claim) => claim.reason.kind === 'pattern')).toBe(true);
+    const expected = [[1, 3], [1, 4], [2, 3], [2, 4]]
+      .map(([row, col]) =>
+        `The empty-block permutation of block column 2 and block row 1 rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
+      .join(' ');
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
   });
 
   it('covers every cell of the board with exactly one block', () => {

@@ -46,6 +46,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
+import type { Band, BandBudget, CellClaim } from '../explanation/claims';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -58,6 +59,8 @@ import {
 
 interface RegionView {
   regionId: number;
+  /** Every cell of the region, placed stars included: the budget counts them. */
+  cells: CellId[];
   remaining: number;
   /** Viable cells of the region, in board order. */
   candidates: CellId[];
@@ -99,6 +102,53 @@ function confinedRegions(
   return confined;
 }
 
+/**
+ * The band budget behind one confinement, in the currency the claim model closes.
+ *
+ * Each selected region still has to place at least one star in the unit - that
+ * is what "confined" proved - and the selected regions together account for the
+ * unit's whole remaining quota, so each one places exactly one. That is why the
+ * contributions are `exact: true` with `stars: 1`: the lower bound is not spent
+ * as a total, it is pinned to it by the sum closing on `needInBand`.
+ */
+function buildBudget(
+  state: BoardState,
+  confinement: Confinement,
+  selected: RegionView[],
+): BandBudget {
+  const { size } = state;
+  const band: Band = confinement.unitKind === 'row'
+    ? { kind: 'rowBand', indices: [confinement.unitIndex] }
+    : { kind: 'colBand', indices: [confinement.unitIndex] };
+
+  const inUnit = (cellId: CellId): boolean =>
+    isInUnit(confinement.unitKind, confinement.unitIndex, cellId, size);
+
+  const unitCells = confinement.unitKind === 'row'
+    ? state.rows[confinement.unitIndex].cells
+    : state.cols[confinement.unitIndex].cells;
+  const placedInBand = unitCells.filter(
+    (cellId) => state.cellStates[cellId] === CellState.Star,
+  ).length;
+
+  const contributions = selected.map((region) => ({
+    region: region.regionId,
+    stars: 1,
+    placed: region.cells.filter(
+      (cellId) => inUnit(cellId) && state.cellStates[cellId] === CellState.Star,
+    ).length,
+    exact: true,
+  }));
+
+  return {
+    band,
+    needInBand: confinement.remaining,
+    placedInBand,
+    contributions,
+    remainingForTarget: confinement.remaining - contributions.reduce((sum, c) => sum + c.stars, 0),
+  };
+}
+
 function buildExplanation(confinement: Confinement): ExplanationInstance {
   return {
     schemaId: 'G18_sharedRowColumn',
@@ -138,6 +188,7 @@ export const G18Schema: Schema = {
       const remaining = Math.max(0, region.starsRequired - starCountInRegion(view, region.id));
       return {
         regionId: region.id,
+        cells: region.cells,
         remaining,
         candidates,
         // A region that still needs stars but cannot place them is a broken
@@ -194,8 +245,18 @@ export const G18Schema: Schema = {
           (cellId): SchemaDeduction => ({ cell: cellId, type: 'forceEmpty' }),
         );
 
+        // Saturating the unit's quota with the confined regions is what rules
+        // the other cells out, so the claim is a band budget: the unit's
+        // remaining stars, and the one star each selected region has to spend
+        // there.
+        const budget = buildBudget(state, confinement, selected);
         applications.push({
           schemaId: 'G18_sharedRowColumn',
+          claims: crosses.map((cellId): CellClaim => ({
+            cell: cellId,
+            value: 'cross',
+            reason: { kind: 'saturation', budget, cells: crosses },
+          })),
           params: {
             unitKind: kind,
             areaId: index,

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { G1Schema } from '../src/logic/schemas/schemas/G1_blockSingleStar';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
+import type { CellClaim } from '../src/logic/schemas/explanation/claims';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -58,6 +59,12 @@ function blockApp(apps: SchemaApplication[], topLeft: number): SchemaApplication
   return apps.find((app) => app.params.topLeft === topLeft);
 }
 
+/** The claims of an application, asserted to exist so a missing one fails loudly. */
+function claimsOf(app: SchemaApplication): CellClaim[] {
+  expect(app.claims, `${app.params.case} carries claims`).toBeDefined();
+  return app.claims!;
+}
+
 describe('G1_blockSingleStar', () => {
   it('crosses the other cells of a 2×2 that already holds a star', async () => {
     const def = createEmptyPuzzleDef();
@@ -77,14 +84,32 @@ describe('G1_blockSingleStar', () => {
       { cell: 11, type: 'forceEmpty' },
     ]);
 
-    const ctx = { state: puzzleStateToBoardState(state) };
-    expect(renderExplanation(app.explanation, ctx)).toEqual([
-      'A 2×2 block holds at most one star. R1C1 to R2C2 already has one, so R1C2, R2C1 and R2C2 cannot be stars.',
-    ]);
+    const board = puzzleStateToBoardState(state);
+    expect(renderClaims(claimsOf(app), board)).toBe(
+      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
+      'so R1C2 must be a cross. ' +
+      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
+      'so R2C1 must be a cross. ' +
+      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
+      'so R2C2 must be a cross.',
+    );
 
-    // The whole window is highlighted, not just the result cell.
+    // The claim is the window rule, and it proves the three cells the window
+    // still leaves open (the star at R1C1 is not one of them).
+    const [first] = claimsOf(app);
+    expect(first.reason.kind).toBe('pattern');
+    if (first.reason.kind === 'pattern') {
+      expect(first.reason.proved).toEqual([1, 10, 11]);
+      expect(first.reason.source.kind === 'catalogue' && first.reason.source.label).toContain('R1C1 to R2C2');
+    }
+
+    // The narrative highlights the cells the claims name.
     const narrative = buildSchemaNarrative(app, state);
-    expect(narrative.baseHighlights?.cells).toHaveLength(4);
+    expect(narrative.baseHighlights?.cells).toEqual([
+      { row: 0, col: 1 },
+      { row: 1, col: 0 },
+      { row: 1, col: 1 },
+    ]);
   });
 
   it('stars the last open cell of a 2×2 that must hold a region star', async () => {
@@ -98,11 +123,20 @@ describe('G1_blockSingleStar', () => {
     expect(app!.params.case).toBe('forcedStar');
     expect(app!.deductions).toEqual([{ cell: 23, type: 'forceStar' }]);
 
-    const ctx = { state: puzzleStateToBoardState(state) };
-    const lines = renderExplanation(app!.explanation, ctx);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('R3C3 to R4C4');
-    expect(lines[0]).toContain('R3C4 is the only cell still open there, so R3C4 is a star');
+    const board = puzzleStateToBoardState(state);
+    expect(renderClaims(claimsOf(app!), board)).toBe(
+      'Assuming R3C4 as a cross fails: the 2×2 window R3C3 to R4C4 has to hold one of region 10\'s stars ' +
+      'and its other three cells are already crosses. So R3C4 must be a star.',
+    );
+
+    // The pigeonhole is a case split: the star claim is the assumption that the
+    // cell is a cross, and that assumption is what dies.
+    const [claim] = claimsOf(app!);
+    expect(claim.reason.kind).toBe('exhaustedCase');
+    if (claim.reason.kind === 'exhaustedCase') {
+      expect(claim.reason.assumption).toEqual({ cell: 23, value: 'cross' });
+      expect(claim.reason.contradiction).toContain('region 10');
+    }
   });
 
   it('does not fire when the same 2×2 still has more than one open cell', async () => {

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { G19Schema } from '../src/logic/schemas/schemas/G19_regionCandidates';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
+import type { SchemaApplication } from '../src/logic/schemas/types';
 
 const ctxOf = (state: PuzzleState) => ({
   state: puzzleStateToBoardState(state),
@@ -28,6 +30,18 @@ function boardWith(regions: number[][], empties: Array<[number, number]>): Puzzl
   }
   for (const [row, col] of empties) state.cells[row][col] = 'empty';
   return state;
+}
+
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The reasons of an application's claims, in mark order. */
+function reasonsOf(app: SchemaApplication): Reason[] {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return app.claims!.map((claim) => claim.reason);
 }
 
 describe('G19_regionCandidates', () => {
@@ -57,13 +71,35 @@ describe('G19_regionCandidates', () => {
       { cell: 2, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region A needs 2 more stars in 1 valid placement, and R1C1 and R1C3 appear in every one of them, so those cells are stars.',
-      'Region A needs 2 more stars in 1 valid placement, and R1C2 appears in none of them, so it is a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'region A still needs 2 stars among 3 cells, so R1C1 must be a star. ' +
+      'region A still needs 2 stars among 3 cells, so R1C3 must be a star. ' +
+      'region A still needs 2 stars, has 3 candidates, and every valid placement of them rules out R1C2, '
+      + 'so R1C2 must be a cross.',
+    );
+    // A star keeps the region's quota numbers; a cross is the enumeration fact,
+    // with the placement count it decided with.
+    const reasons = reasonsOf(app!);
+    expect(reasons[0]).toEqual({
+      kind: 'unitQuota',
+      unit: { kind: 'region', index: 0 },
+      need: 2,
+      cells: [0, 1, 2],
+      placed: 0,
+    });
+    expect(reasons[2]).toEqual({
+      kind: 'pattern',
+      source: { kind: 'catalogue', label: 'region A still needs 2 stars, has 3 candidates, and every valid placement of them' },
+      proved: [1],
+    });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.regions).toEqual([0]);
+    // Claim order: the two stars first, then the cross.
+    expect(narrative.baseHighlights?.cells).toEqual([
+      { row: 0, col: 0 },
+      { row: 0, col: 2 },
+      { row: 0, col: 1 },
+    ]);
   });
 
   it('drops a candidate whose column is already full (the row/column quota test)', async () => {

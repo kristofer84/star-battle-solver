@@ -45,6 +45,8 @@
 
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance, SchemaDeduction } from '../types';
 import type { BoardState, CellId } from '../model/types';
+import { CellState } from '../model/types';
+import type { Band, BandBudget, CellClaim } from '../explanation/claims';
 import {
   buildPackingView,
   canPackTogether,
@@ -98,6 +100,46 @@ function inBand(
   size: number,
 ): boolean {
   return indexSet.has(kind === 'row' ? Math.floor(cellId / size) : cellId % size);
+}
+
+/**
+ * The band budget the saturated band states, in the claim model's currency.
+ *
+ * `stars` is the region's minimum in the band (`minIn`), and it is `exact` only
+ * because the minima sum to the band's whole quota - the check the rule already
+ * made before it emitted anything. That is the one place a lower bound may be
+ * spent as a total: when the sum closes on `needInBand`.
+ */
+function buildBudget(state: BoardState, candidate: BandCandidate): BandBudget {
+  const indexSet = new Set(candidate.indices);
+  const inBandCell = (cellId: CellId): boolean =>
+    inBand(candidate.kind, indexSet, cellId, state.size);
+
+  let placedInBand = 0;
+  for (let cellId = 0; cellId < state.size * state.size; cellId += 1) {
+    if (inBandCell(cellId) && state.cellStates[cellId] === CellState.Star) placedInBand += 1;
+  }
+
+  const contributions = candidate.contributions.map((contribution) => {
+    const region = state.regions.find((entry) => entry.id === contribution.regionId);
+    const placed = region
+      ? region.cells.filter(
+          (cellId) => inBandCell(cellId) && state.cellStates[cellId] === CellState.Star,
+        ).length
+      : 0;
+    return { region: contribution.regionId, stars: contribution.minIn, placed, exact: true };
+  });
+
+  const committed = contributions.reduce((sum, contribution) => sum + contribution.stars, 0);
+  return {
+    band: candidate.kind === 'row'
+      ? { kind: 'rowBand', indices: candidate.indices } as Band
+      : { kind: 'colBand', indices: candidate.indices } as Band,
+    needInBand: candidate.bandStars,
+    placedInBand,
+    contributions,
+    remainingForTarget: candidate.bandStars - committed,
+  };
 }
 
 function buildExplanation(candidate: BandCandidate): ExplanationInstance {
@@ -254,8 +296,18 @@ export const G20Schema: Schema = {
         ...candidate.forcedStars.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceStar' })),
       ];
 
+      // Every forced star is a saturation claim over the band: the band needs
+      // these stars, and the per-region minima already fill that need.
+      const budget = buildBudget(state, candidate);
+      const claims: CellClaim[] = candidate.forcedStars.map((cellId) => ({
+        cell: cellId,
+        value: 'star',
+        reason: { kind: 'saturation', budget, cells: candidate.forcedStars },
+      }));
+
       return {
         schemaId: 'G20_partialUndercount',
+        claims,
         params: {
           bandKind: candidate.kind,
           bandIndices: candidate.indices,

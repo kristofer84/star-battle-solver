@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { G10Schema } from '../src/logic/schemas/schemas/G10_squeeze';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -61,13 +60,13 @@ describe('G10_squeeze', () => {
       { cell: 5, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 needs 1 more star and region F needs 2, but only 1 of the cells they share can still hold a star, so R1C6 must be a star.',
-    ]);
-
+    // The claim the hint renders from: the row's remaining star exactly fills its
+    // viable cells, so the row is saturated and every mark names that quota.
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota']);
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.rows).toEqual([0]);
-    expect(narrative.baseHighlights?.regions).toEqual([5]);
+    expect(narrative.baseExplanation).toBe(
+      'row 1 still needs 1 star and has only R1C6 left, so R1C6 must be a star.',
+    );
     expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 5 }]);
   });
 
@@ -107,9 +106,13 @@ describe('G10_squeeze', () => {
       { cell: 33, type: 'forceStar' },
       { cell: 34, type: 'forceStar' },
     ]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 4 needs 2 more stars and region A needs 2, but only 2 of the cells they share can still hold a star, so R4C4 and R4C5 must be stars.',
-    ]);
+    // One sentence per claim: the renderer dedupes by (cell, value, kind), and a
+    // filled set renders the same sentence for every cell of the set. The model
+    // has no set-level claim, so a k-cell sweep repeats it k times.
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
+      'row 4 still needs 2 stars and has only 2 cells left, so R4C4 and R4C5 must both be stars. '
+      + 'row 4 still needs 2 stars and has only 2 cells left, so R4C4 and R4C5 must both be stars.',
+    );
   });
 
   it('does not fire when the intersection offers more cells than the quotas need', async () => {

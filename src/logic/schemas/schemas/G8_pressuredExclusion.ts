@@ -48,6 +48,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import { getNeighbors8 } from '../helpers/cellHelpers';
 
 type UnitKind = 'row' | 'column' | 'region';
@@ -56,6 +57,8 @@ interface UnitView {
   kind: UnitKind;
   /** Row index, column index or region id, as the board stores it. */
   areaId: number;
+  /** The same unit as the claim model names it. */
+  unit: UnitRef;
   /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
   groupId: string;
   cells: CellId[];
@@ -98,7 +101,16 @@ function unitView(
   starsRequired: number,
 ): UnitView {
   const { starsPlaced, unknownCount } = summarise(state, cells);
-  return { kind, areaId, groupId, cells, starsRequired, starsPlaced, unknownCount };
+  return {
+    kind,
+    areaId,
+    unit: { kind, index: areaId },
+    groupId,
+    cells,
+    starsRequired,
+    starsPlaced,
+    unknownCount,
+  };
 }
 
 /** Rows first, then columns, then regions: the order the old body checked. */
@@ -255,8 +267,27 @@ export const G8Schema: Schema = {
         },
       ];
 
+      // The hypothesis claim: a star here leaves the witness unit more stars to
+      // place than cells to place them in. `neededStars` counts the cell itself
+      // as one of the unit's stars when it lies in the unit, which is why the
+      // candidate list is compared against it as it stands.
+      const claims: CellClaim[] = [
+        {
+          cell: candidate.cell,
+          value: 'cross',
+          reason: {
+            kind: 'wouldStarve',
+            cell: candidate.cell,
+            unit: candidate.witness.unit.unit,
+            needed: candidate.witness.neededStars,
+            viable: candidate.witness.candidates,
+          },
+        },
+      ];
+
       return {
         schemaId: 'G8_pressuredExclusion',
+        claims,
         params: {
           cell: candidate.cell,
           row: cellIdToCoord(candidate.cell, size).row,

@@ -44,23 +44,35 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const unit = unitLabel(reason.unit);
       const options = cellListLabel(reason.cells, size, 8);
       const filled = reason.cells.length === reason.need;
-      return filled
-        ? `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${reason.cells.length} ${cellWord(reason.cells.length)} left, so ${claim.value === 'star' ? `${options} must all be stars` : `${options} cannot be stars`}.`
-        : `${unit} still needs ${reason.need} ${starWord(reason.need)} among ${reason.cells.length} ${cellWord(reason.cells.length)}, so ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+      const verdict = claim.value === 'star' ? 'a star' : 'a cross';
+      if (!filled) {
+        return `${unit} still needs ${reason.need} ${starWord(reason.need)} among ${reason.cells.length} ${cellWord(reason.cells.length)}, so ${label} must be ${verdict}.`;
+      }
+      if (reason.cells.length === 1) {
+        return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${options} left, so ${label} must be ${verdict}.`;
+      }
+      const verdictAll = claim.value === 'star'
+        ? `${options} must ${reason.cells.length === 2 ? 'both' : 'all'} be stars`
+        : `${options} cannot be stars`;
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${reason.cells.length} ${cellWord(reason.cells.length)} left, so ${verdictAll}.`;
     }
 
     case 'confinement': {
       const sentences = [contributionText(reason.budget, size, reason.region)].filter(Boolean);
       const cells = cellListLabel(reason.cells, size, 8);
+      const cellVerdict = reason.cells.length === 1
+        ? 'must be a star'
+        : `must ${reason.cells.length === 2 ? 'both' : 'all'} be stars`;
       sentences.push(
-        `everything that region can still place sits in ${bandText(reason.budget.band)}, so ${cells} must ${reason.cells.length === 1 ? 'be a star' : 'all be stars'}.`,
+        `everything that region can still place sits in ${bandText(reason.budget.band)}, so ${cells} ${cellVerdict}.`,
       );
       return sentences.join('; ');
     }
 
     case 'saturation': {
+      const bandVerb = reason.budget.band.indices.length === 1 ? 'still needs' : 'still need';
       const parts: string[] = [
-        `${bandText(reason.budget.band)} still needs ${reason.budget.needInBand} ${starWord(reason.budget.needInBand)}${reason.budget.placedInBand > 0 ? ` (${reason.budget.placedInBand} already placed there)` : ''}`,
+        `${bandText(reason.budget.band)} ${bandVerb} ${reason.budget.needInBand} ${starWord(reason.budget.needInBand)}${reason.budget.placedInBand > 0 ? ` (${reason.budget.placedInBand} already placed there)` : ''}`,
       ];
       for (const contribution of reason.budget.contributions) {
         const text = contributionText(reason.budget, size, contribution.region);
@@ -97,7 +109,18 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
 
     case 'pattern': {
       const proved = cellListLabel(reason.proved, size, 8);
-      return `${reason.source} rules out ${proved}, so ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+      const verdict = `so ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}`;
+      const source = reason.source;
+      switch (source.kind) {
+        case 'catalogue':
+          return `${source.label} rules out ${proved}, ${verdict}.`;
+        case 'mined':
+          return `Mined pattern [${source.patternId}] rules out ${proved}, ${verdict}.`;
+        case 'placements':
+          return `${regionListLabel([source.region])} still needs ${source.need} ${starWord(source.need)} in its ${source.cells.length} remaining ${cellWord(source.cells.length)}, and every valid arrangement of them rules out ${proved}, ${verdict}.`;
+        case 'stripInLine':
+          return `${regionListLabel([source.region])} is a four-cell strip whose stars all fall in ${unitLabel(source.line)}, which rules out ${proved}, ${verdict}.`;
+      }
     }
   }
 }

@@ -76,6 +76,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -154,6 +155,60 @@ function collectRegions(state: BoardState, view: PackingView): RegionView[] {
 /** Cells of `cells` that lie outside `exclude`. */
 function without(cells: CellId[], exclude: Set<CellId>): CellId[] {
   return cells.filter((cellId) => !exclude.has(cellId));
+}
+
+/**
+ * The typed reason for the stars case, or null when no single unit carries it.
+ *
+ * The stars case fires when `lowB - capA` equals the viable count of the
+ * difference. Both bounds are sums over one unit and its regions, so the
+ * difference is not itself a unit; what the claim model can state is a unit
+ * whose remaining stars exactly fill its own viable cells ("every one of these
+ * is a star"). Whichever unit is saturated is named, in the order
+ * `row/column, region A, region B`: the first one whose quota the difference's
+ * cells sit inside. When none is saturated the claim model has no shape for the
+ * differential, so the application keeps its legacy narrative rather than
+ * inventing one.
+ */
+function starsClaims(
+  unit: UnitView,
+  unitViableCells: CellId[],
+  regionA: RegionView,
+  regionViableA: CellId[],
+  regionB: RegionView,
+  regionViableB: CellId[],
+  forced: CellId[],
+  view: PackingView,
+): CellClaim[] | null {
+  const candidates: Array<{ unit: UnitRef; need: number; cells: CellId[]; placed: number }> = [
+    {
+      unit: { kind: unit.kind, index: unit.index },
+      need: unit.remaining,
+      cells: unitViableCells,
+      placed: starCountInLine(view, unit.kind, unit.index),
+    },
+    {
+      unit: { kind: 'region', index: regionA.id },
+      need: regionA.remaining,
+      cells: regionViableA,
+      placed: starCountInRegion(view, regionA.id),
+    },
+    {
+      unit: { kind: 'region', index: regionB.id },
+      need: regionB.remaining,
+      cells: regionViableB,
+      placed: starCountInRegion(view, regionB.id),
+    },
+  ];
+
+  const saturated = candidates.find((entry) => entry.need > 0 && entry.need === entry.cells.length);
+  if (!saturated) return null;
+
+  return forced.map((cellId) => ({
+    cell: cellId,
+    value: 'star' as const,
+    reason: { kind: 'unitQuota' as const, ...saturated },
+  }));
 }
 
 function buildExplanation(candidate: Differential): ExplanationInstance {
@@ -331,7 +386,18 @@ export const G11Schema: Schema = {
           if (!canPackTogether(view, viableDifference)) continue;
 
           seen.add(seenKey);
+          const claims = starsClaims(
+            unit,
+            viability.only(unit.cells),
+            regionA,
+            viability.only(regionA.cells),
+            regionB,
+            viability.only(regionB.cells),
+            viableDifference,
+            view,
+          );
           applications.push({
+            ...(claims ? { claims } : {}),
             schemaId: 'G11_setDifferentials',
             params: {
               case: 'stars',

@@ -4,6 +4,14 @@
  * This is essentially a more concrete instantiation of A1,
  * but framed as a schema that emphasizes specific regions in the band.
  * All candidate cells within a row band belong to a small set of regions.
+ *
+ * The accounting is the same as A1's and so is its rule: every region reaching
+ * into the band must contribute an exact number of stars (`exactRegionBandQuota`
+ * — counting only, never the search lower bound `getRegionBandQuota` returns),
+ * and `buildBandBudget` is what refuses the band when one of them cannot be
+ * stated exactly. The band's remaining stars minus the other regions' exact
+ * contributions is the target's figure, and the sentence is rendered from that
+ * budget rather than restated in prose.
  * 
  * Priority: 3
  */
@@ -16,20 +24,19 @@ import type {
   ExplanationStepKind,
   DeductionType,
 } from '../types';
-import type { RowBand, Region } from '../model/types';
+import type { CellId, RowBand, Region } from '../model/types';
 import { CellState } from '../model/types';
 import { countStarsInUnit } from '../helpers/units';
 import { enumerateRowBands } from '../helpers/bandHelpers';
 import {
   getRegionsIntersectingRows,
   regionFullyInsideRows,
-  computeRemainingStarsInBand,
   getCandidatesInRegionAndRows,
-  getRegionBandQuota,
   exactRegionBandQuota,
   getAllCellsOfRegionInBand,
-  allHaveKnownBandQuota,
 } from '../helpers/bandHelpers';
+import { buildBandBudget } from '../explanation/claims';
+import type { Band, BandBudget, CellClaim } from '../explanation/claims';
 import { idToLetter } from '../../helpers';
 
 /**
@@ -119,6 +126,32 @@ function buildB1Explanation(
   };
 }
 
+/** One claim per marking, carrying the budget the figure came from. */
+function buildClaims(
+  budget: BandBudget,
+  target: Region,
+  cells: CellId[],
+  value: 'star' | 'cross',
+  placedInBand: number,
+): CellClaim[] {
+  return cells.map((cell) => ({
+    cell,
+    value,
+    reason: value === 'star' || cells.length !== budget.needInBand
+      ? { kind: 'saturation' as const, budget, cells }
+      // `saturation` renders "must all be stars" whenever the candidate count
+      // equals the band's remaining stars, so the cross states the target's own
+      // (zero) in-band figure instead. See A1.
+      : {
+        kind: 'unitQuota' as const,
+        unit: { kind: 'region' as const, index: target.id },
+        need: 0,
+        cells,
+        placed: placedInBand,
+      },
+  }));
+}
+
 /**
  * B1 Schema implementation
  * Uses A1 logic but with enhanced explanation emphasizing named regions
@@ -131,13 +164,13 @@ export const B1Schema: Schema = {
   async apply(ctx: SchemaContext): Promise<SchemaApplication[]> {
     const applications: SchemaApplication[] = [];
     const { state } = ctx;
-    const size = state.size;
+    const { size, starsPerLine } = state;
 
     const bands = enumerateRowBands(state);
 
     for (const band of bands) {
       const rows = band.rows;
-      const rowsStarsNeeded = rows.length * state.starsPerLine;
+      const rowsStarsNeeded = rows.length * starsPerLine;
       const regions = getRegionsIntersectingRows(state, rows);
 
       // Every region that reaches into the band takes part in the accounting,
@@ -163,83 +196,83 @@ export const B1Schema: Schema = {
       const starsStillNeededInBand = rowsStarsNeeded - starsAlreadyInBand;
       if (starsStillNeededInBand <= 0) continue;
 
-      // Remaining stars per region, in the band, exact by counting.
+      // Remaining stars per region, in the band, exact by counting. A region
+      // counting does not settle is recorded as null: the budget below fails on
+      // exactly those targets that would have had to subtract it.
       const remainingInBand = new Map<number, number>();
-      let everyRegionExact = true;
       for (const region of regionsInBand) {
         const exact = exactRegionBandQuota(state, region, band);
-        if (!exact) {
-          everyRegionExact = false;
-          break;
-        }
+        if (!exact) continue;
         const cellsInBand = getAllCellsOfRegionInBand(region, band, state);
         const starsInBand = countStarsInUnit(state, cellsInBand);
         remainingInBand.set(region.id, exact.quota - starsInBand);
       }
-      if (!everyRegionExact) continue;
 
+      const boardBand: Band = { kind: 'rowBand', indices: rows };
       const fullInside = regionsInBand.filter(r => regionFullyInsideRows(r, rows, size));
       const partial = regionsWithCandidates.filter(r => !regionFullyInsideRows(r, rows, size));
+
+      // One budget for the band, from every region that reaches into it. An
+      // inexact contribution makes it fail, and a set of contributions that does
+      // not account for the band's remaining stars does too: both mean there is
+      // no exact figure to subtract.
+      const built = buildBandBudget(state, boardBand, regionsInBand, starsPerLine, starsStillNeededInBand);
+      if ('error' in built) continue;
+      if (built.budget.remainingForTarget !== 0) continue;
+      const budget = built.budget;
 
       for (const target of partial) {
         const otherPartial = partial.filter(r => r !== target);
 
-        // Remaining stars the other regions must still place here. Exact by the
-        // counting above, so subtracting them leaves an exact figure for the
-        // target rather than an upper bound.
-        const starsStillNeededByFullInside = fullInside.reduce(
-          (sum, r) => sum + (remainingInBand.get(r.id) ?? 0),
-          0,
-        );
-        const starsStillNeededByOtherPartial = otherPartial.reduce(
-          (sum, r) => sum + (remainingInBand.get(r.id) ?? 0),
-          0,
-        );
-        const starsRemainingInR =
-          starsStillNeededInBand - starsStillNeededByFullInside - starsStillNeededByOtherPartial;
-
         const candInTargetBand = getCandidatesInRegionAndRows(target, rows, state);
+        if (candInTargetBand.length === 0) continue;
 
-        if (starsRemainingInR < 0 || starsRemainingInR > candInTargetBand.length) {
-          continue;
-        }
+        // What the target must still place here: its own exact contribution,
+        // which the sentence lists with the others.
+        const contribution = budget.contributions.find((c) => c.region === target.id);
+        if (!contribution) continue;
+        const starsRemainingInR = contribution.stars;
 
-        if (starsRemainingInR === 0 || starsRemainingInR === candInTargetBand.length) {
-          const deductions = candInTargetBand.map(cell => ({
+        let value: 'star' | 'cross';
+        if (starsRemainingInR === 0) value = 'cross';
+        else if (starsRemainingInR === candInTargetBand.length) value = 'star';
+        else continue;
+
+        const targetCellsInBand = getAllCellsOfRegionInBand(target, band, state);
+        const starsInTargetBand = countStarsInUnit(state, targetCellsInBand);
+
+        const explanation = buildB1Explanation(
+          band,
+          fullInside,
+          otherPartial,
+          target,
+          starsRemainingInR,
+          regionsWithCandidates,
+          state,
+          candInTargetBand,
+          { bandStars: rowsStarsNeeded, starsAlreadyInBand, byRegion: remainingInBand }
+        );
+
+        applications.push({
+          claims: buildClaims(budget, target, candInTargetBand, value, starsInTargetBand),
+          schemaId: 'B1_exclusiveRegions_rowBand',
+          params: {
+            rows,
+            targetRegionId: target.id,
+            starsInBand: starsRemainingInR,
+            regionCount: regionsWithCandidates.length,
+            starsAlreadyInBand,
+            bandStars: rowsStarsNeeded,
+          },
+          deductions: candInTargetBand.map(cell => ({
             cell,
-            type: (starsRemainingInR === 0 ? 'forceEmpty' : 'forceStar') as DeductionType,
-          }));
-
-          const explanation = buildB1Explanation(
-            band,
-            fullInside,
-            otherPartial,
-            target,
-            starsRemainingInR,
-            regionsWithCandidates,
-            state,
-            candInTargetBand,
-            { bandStars: rowsStarsNeeded, starsAlreadyInBand, byRegion: remainingInBand }
-          );
-
-          applications.push({
-            schemaId: 'B1_exclusiveRegions_rowBand',
-            params: {
-              rows,
-              targetRegionId: target.id,
-              starsInBand: starsRemainingInR,
-              regionCount: regionsWithCandidates.length,
-              starsAlreadyInBand,
-              bandStars: rowsStarsNeeded,
-            },
-            deductions,
-            explanation,
-          });
-        }
+            type: (value === 'star' ? 'forceStar' : 'forceEmpty') as DeductionType,
+          })),
+          explanation,
+        });
       }
     }
 
     return applications;
   },
 };
-

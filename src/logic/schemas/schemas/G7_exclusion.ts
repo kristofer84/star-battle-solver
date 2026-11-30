@@ -20,9 +20,10 @@
  *
  * The deduction is a plain `cell forceEmpty`. The witness — "this unit has its
  * stars", or "this unit cannot fit its stars" — is a counting fact about a
- * unit's quota, which E1/G2 already state in the pool; repeating it here would
- * add a second spelling of the same fact, so it lives in the explanation only,
- * exactly as the old body's `reasons` list did.
+ * unit's quota, and it is what the claim states: case (a) as a `unitQuota` claim
+ * with `need: 0`, case (b) as the `wouldStarve` hypothesis. One claim per cross,
+ * so the sentence names the first broken unit; `params.units` still lists every
+ * unit the legacy explanation named.
  *
  * Tier 2, priority 9: the slot left free between G6 (8) and G8 (10).
  */
@@ -36,6 +37,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 
 type UnitKind = 'row' | 'column' | 'region';
 
@@ -44,13 +46,15 @@ interface UnitView {
   kind: UnitKind;
   /** Row index, column index or region id, as the board stores it. */
   areaId: number;
+  /** The same unit as the claim model names it. */
+  unit: UnitRef;
   /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
   groupId: string;
   cells: CellId[];
   starsRequired: number;
   starsPlaced: number;
   /** Unknown cells in the unit, the cell under test included. */
-  empties: number;
+  emptyCells: CellId[];
 }
 
 /** Which way a hypothetical star breaks the unit. */
@@ -70,14 +74,25 @@ function unitView(
   starsRequired: number,
 ): UnitView {
   let starsPlaced = 0;
-  let empties = 0;
+  const emptyCells: CellId[] = [];
   for (const cellId of cells) {
     const cellState = state.cellStates[cellId];
     if (cellState === CellState.Star) starsPlaced += 1;
-    else if (cellState === CellState.Unknown) empties += 1;
+    else if (cellState === CellState.Unknown) emptyCells.push(cellId);
   }
-  return { kind, areaId, groupId, cells, starsRequired, starsPlaced, empties };
+  return {
+    kind,
+    areaId,
+    unit: { kind, index: areaId },
+    groupId,
+    cells,
+    starsRequired,
+    starsPlaced,
+    emptyCells,
+  };
 }
+
+const emptyCount = (unit: UnitView): number => unit.emptyCells.length;
 
 function collectUnits(state: BoardState): UnitView[] {
   const units: UnitView[] = [];
@@ -100,7 +115,7 @@ function collectUnits(state: BoardState): UnitView[] {
 function breaksWithStar(unit: UnitView): BreakCase | null {
   const remaining = unit.starsRequired - (unit.starsPlaced + 1);
   if (remaining < 0) return 'full';
-  if (remaining > unit.empties - 1) return 'short';
+  if (remaining > emptyCount(unit) - 1) return 'short';
   return null;
 }
 
@@ -119,11 +134,50 @@ function buildExplanation(cellId: CellId, broken: BrokenUnit[]): ExplanationInst
             breaks,
             starsPlaced: unit.starsPlaced,
             starsRequired: unit.starsRequired,
-            empties: unit.empties,
+            empties: emptyCount(unit),
           })),
         },
       },
     ],
+  };
+}
+
+/**
+ * The claim for one cross, in the shape of the way the witness breaks.
+ *
+ * - `full`: the unit already holds every star it may hold, so the claim is the
+ *   quota itself - `need: 0` among the unit's remaining cells.
+ * - `short`: the unit cannot reach its quota whatever happens at this cell, so
+ *   the claim is the hypothesis - a star here leaves it fewer cells than stars.
+ *
+ * The first broken unit is the witness, the same one `params.case` names. The
+ * legacy sentence listed every broken unit; a claim carries one reason.
+ */
+function claimFor(cellId: CellId, broken: BrokenUnit): CellClaim {
+  const { unit } = broken;
+  if (broken.breaks === 'full') {
+    return {
+      cell: cellId,
+      value: 'cross',
+      reason: {
+        kind: 'unitQuota',
+        unit: unit.unit,
+        need: 0,
+        cells: unit.emptyCells,
+        placed: unit.starsPlaced,
+      },
+    };
+  }
+  return {
+    cell: cellId,
+    value: 'cross',
+    reason: {
+      kind: 'wouldStarve',
+      cell: cellId,
+      unit: unit.unit,
+      needed: unit.starsRequired - unit.starsPlaced,
+      viable: unit.emptyCells,
+    },
   };
 }
 
@@ -170,6 +224,7 @@ export const G7Schema: Schema = {
 
       applications.push({
         schemaId: 'G7_exclusion',
+        claims: [claimFor(cellId, broken[0])],
         params: {
           row: coord.row,
           col: coord.col,

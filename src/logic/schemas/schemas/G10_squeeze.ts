@@ -67,6 +67,7 @@ import type {
   SchemaDeduction,
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -93,6 +94,56 @@ interface Candidate {
   unitOutside: number;
   regionOutside: number;
   needed: number;
+}
+
+/**
+ * The typed reason for the forced stars, or null when no single unit carries it.
+ *
+ * `needed` is the larger of two lower bounds, `rem(U) - |v(U \ S)|` and
+ * `rem(R) - |v(R \ S)|`, and it equals `|v(S)|`. Whichever bound wins is a unit
+ * whose remaining stars exactly fill its own viable cells: if the unit term wins,
+ * `rem(U) = |v(U)|`; if the region term wins, `rem(R) = |v(R)|`. Such a unit is
+ * saturated, and every one of its viable cells is a star, which is what a
+ * `unitQuota` claim states with the count it used. A position where neither is
+ * saturated is not expressible in the claim model, so it says nothing and the
+ * application keeps its legacy narrative.
+ */
+function squeezeClaims(
+  candidate: Candidate,
+  unitViable: CellId[],
+  regionViable: CellId[],
+  view: PackingView,
+): CellClaim[] | null {
+  const placedInUnit = candidate.unit.kind === 'region'
+    ? starCountInRegion(view, candidate.unit.areaId)
+    : candidate.unit.kind === 'row'
+      ? view.rowStars[candidate.unit.areaId]
+      : view.colStars[candidate.unit.areaId];
+  const placedInRegion = starCountInRegion(view, candidate.region.areaId);
+
+  const saturated: { unit: UnitRef; need: number; cells: CellId[]; placed: number } | null =
+    candidate.unit.remaining === unitViable.length
+      ? {
+        unit: { kind: candidate.unit.kind, index: candidate.unit.areaId },
+        need: candidate.unit.remaining,
+        cells: unitViable,
+        placed: placedInUnit,
+      }
+      : candidate.region.remaining === regionViable.length
+        ? {
+          unit: { kind: 'region', index: candidate.region.areaId },
+          need: candidate.region.remaining,
+          cells: regionViable,
+          placed: placedInRegion,
+        }
+        : null;
+  if (!saturated) return null;
+
+  return candidate.viableShared.map((cellId) => ({
+    cell: cellId,
+    value: 'star' as const,
+    reason: { kind: 'unitQuota' as const, ...saturated },
+  }));
 }
 
 function buildUnits(state: BoardState, view: PackingView): { rowsAndCols: UnitView[]; regions: UnitView[] } {
@@ -194,8 +245,15 @@ export const G10Schema: Schema = {
           ...viableShared.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceStar' })),
         ];
         const candidate: Candidate = { unit, region, viableShared, unitOutside, regionOutside, needed };
+        const claims = squeezeClaims(
+          candidate,
+          viability.only(unit.cells),
+          viability.only(region.cells),
+          view,
+        );
 
         applications.push({
+          ...(claims ? { claims } : {}),
           schemaId: 'G10_squeeze',
           params: {
             unitKind: unit.kind,

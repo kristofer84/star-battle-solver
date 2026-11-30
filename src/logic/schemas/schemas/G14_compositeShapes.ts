@@ -58,6 +58,8 @@ import type {
 } from '../types';
 import type { CellId } from '../model/types';
 import { CellState } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
+import { bandLabel, regionListLabel } from '../explanation/labels';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -102,6 +104,56 @@ function buildExplanation(
   };
 }
 
+/**
+ * The typed reasons for one application, or null when the claim model cannot
+ * state the argument.
+ *
+ * Stars: the row term winning the lower bound is exactly a saturated row -
+ * `rem(row)` equals the row's empty count - so every empty cell of the row is a
+ * star and a `unitQuota` claim names the count it used. When the region-union
+ * term wins instead, the saturated set is a union of three regions, which is not
+ * a unit, so no claim shape covers it and the application keeps its legacy
+ * narrative.
+ *
+ * Crosses: `futureUpper` is 0, which the schema reads off the union's viable
+ * cells. The claim model has no reason for "this cell cannot hold a star at
+ * all", so the application states the rule instance as a catalogue `pattern`
+ * (the source) and the cells it proved.
+ */
+function compositeShapeClaims(
+  kind: 'stars' | 'crosses',
+  rowIndex: number,
+  regionIds: number[],
+  empties: CellId[],
+  rowEmptyCells: CellId[],
+  rowRemaining: number,
+  rowStars: number,
+): CellClaim[] | null {
+  if (kind === 'stars') {
+    if (rowRemaining <= 0 || rowRemaining !== rowEmptyCells.length) return null;
+    return empties.map((cellId) => ({
+      cell: cellId,
+      value: 'star' as const,
+      reason: {
+        kind: 'unitQuota' as const,
+        unit: { kind: 'row' as const, index: rowIndex },
+        need: rowRemaining,
+        cells: rowEmptyCells,
+        placed: rowStars,
+      },
+    }));
+  }
+
+  const source = `The union of ${regionListLabel(regionIds)} in ${bandLabel([rowIndex], 'row')}`;
+  return empties.map((cellId) => ({
+    cell: cellId,
+    value: 'cross' as const,
+    // One claim per cell, and `proved` is that cell: the renderer writes one
+    // sentence per claim, so listing the whole sweep in each would repeat it.
+    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: [cellId] },
+  }));
+}
+
 export const G14Schema: Schema = {
   id: 'G14_compositeShapes',
   kind: 'multiRegion',
@@ -140,10 +192,12 @@ export const G14Schema: Schema = {
       // The row's empty cells, grouped by region, and how many there are in
       // total. A triple's shape is the union of its three groups.
       const emptiesByRegion = new Map<number, CellId[]>();
+      const rowEmptyCells: CellId[] = [];
       let rowEmpties = 0;
       for (const cellId of row.cells) {
         if (state.cellStates[cellId] !== CellState.Unknown) continue;
         rowEmpties += 1;
+        rowEmptyCells.push(cellId);
         const regionId = regionByCell[cellId];
         const group = emptiesByRegion.get(regionId);
         if (group) group.push(cellId);
@@ -211,7 +265,17 @@ export const G14Schema: Schema = {
             }
 
             const kind: 'stars' | 'crosses' = allStars ? 'stars' : 'crosses';
+            const claims = compositeShapeClaims(
+              kind,
+              row.rowIndex,
+              regionIds,
+              empties,
+              rowEmptyCells,
+              rowRemaining,
+              view.rowStars[row.rowIndex],
+            );
             applications.push({
+              ...(claims ? { claims } : {}),
               schemaId: 'G14_compositeShapes',
               params: {
                 case: kind,

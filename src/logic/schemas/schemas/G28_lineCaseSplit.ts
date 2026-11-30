@@ -516,7 +516,7 @@ function trySaturation(
         });
 
         const explanation =
-          `${label} needs ${remaining} more star${remaining === 1 ? '' : 's'}. ` +
+          `${label} still still needs ${remaining} star${remaining === 1 ? '' : 's'}. ` +
           `Two disjoint subsets together account for all of them, so every other empty cell in ${label.toLowerCase()} must be a cross:\n` +
           bullets.join('\n');
 

@@ -3,14 +3,31 @@
  * 
  * Determine when the only place a region can place its band stars
  * is at specific intersection cells.
+ *
+ * The rule states one thing: this region's remaining stars all have to be placed
+ * inside this band, and it has exactly as many candidate cells there as stars
+ * left, so every one of those cells is a star. That is the `confinement` reason
+ * (`explanation/claims.ts`), and its budget has to be exact, which is why the
+ * gate is `exactRegionBandQuota` with the reason `confined` — counting, not the
+ * placement search.
+ *
+ * The old body took its quota from `getRegionBandQuota`, which returns a *lower
+ * bound*. A lower bound is still enough to prove the stars (if a region must
+ * place at least k stars among k candidates, all k are stars), but no reason
+ * shape can state it: `confinement` asserts that everything the region can still
+ * place sits in the band, and that is false as soon as the region has a
+ * candidate outside it. Those positions are declined rather than described with
+ * a sentence the numbers do not support.
  * 
  * Priority: 5
  */
 
 import type { Schema, SchemaContext, SchemaApplication, ExplanationInstance } from '../types';
 import type { Region, RowBand, ColumnBand } from '../model/types';
-import { CellState } from '../model/types';
-import { computeRemainingStarsInBand, enumerateBands, getRegionBandQuota } from '../helpers/bandHelpers';
+import { getAllCellsOfRegionInBand, enumerateBands, exactRegionBandQuota, getCellsOfRegionInBand } from '../helpers/bandHelpers';
+import { countStarsInUnit, remainingStarsInUnit } from '../helpers/units';
+import { buildBandBudget } from '../explanation/claims';
+import type { Band, CellClaim } from '../explanation/claims';
 
 /**
  * Build D2 explanation
@@ -48,6 +65,12 @@ function buildD2Explanation(
   };
 }
 
+function toClaimBand(band: RowBand | ColumnBand): Band {
+  return band.type === 'rowBand'
+    ? { kind: 'rowBand', indices: band.rows }
+    : { kind: 'colBand', indices: band.cols };
+}
+
 /**
  * D2 Schema implementation
  */
@@ -61,91 +84,63 @@ export const D2Schema: Schema = {
     const { state } = ctx;
     const bands = enumerateBands(state);
 
-    const starsInRegion = new Map<number, number>();
-    for (const region of state.regions) {
-      starsInRegion.set(
-        region.id,
-        region.cells.filter(c => state.cellStates[c] === CellState.Star).length,
-      );
-    }
-
     // For each region and band
     for (const region of state.regions) {
-      const remainingInRegion = region.starsRequired - (starsInRegion.get(region.id) ?? 0);
-      if (remainingInRegion <= 0) continue;
+      if (remainingStarsInUnit(state, region) <= 0) continue;
 
       for (const band of bands) {
-        const inBandSet = new Set(
-          band.type === 'rowBand' ? band.rows : band.cols,
-        );
-        const inBand = band.type === 'rowBand'
-          ? region.cells.filter(cellId => inBandSet.has(Math.floor(cellId / state.size)))
-          : region.cells.filter(cellId => inBandSet.has(cellId % state.size));
+        // Counting has to settle this region's in-band quota, and it has to say
+        // that the region's stars are all in this band. `confined` is exactly
+        // "no candidate of the region lies outside the band".
+        const exact = exactRegionBandQuota(state, region, band);
+        if (!exact || exact.reason !== 'confined') continue;
 
-        // Cheap rejections before the quota search.
-        //
-        // The rule fires only when `candidates.length === quota - starsInBand`,
-        // and that difference lies between two bounds that need no search:
-        //
-        //   lower = max(0, remainingInRegion - candidatesOutside)   (the region
-        //           can only place `candidatesOutside` stars outside the band)
-        //   upper = min(remainingInRegion, remainingInBand)         (the band
-        //           has only `remainingInBand` stars left to give)
-        //
-        // So a region with no candidate in the band, or with a candidate count
-        // outside [lower, upper], can never fire and never needs the quota. All
-        // of it is O(region), while `getRegionBandQuota` is a backtracking
-        // search per region and band (10 x 20 pairs on a 10x10). Counted on the
-        // example board at one position: 1100 quota calls and 422 ms for this
-        // schema before the pre-check, 190 calls and 64 ms after, same
-        // applications.
-        const remainingInBand = computeRemainingStarsInBand(band, state);
-        if (remainingInBand <= 0) continue;
-
-        const candidates = inBand.filter(c => state.cellStates[c] === CellState.Unknown);
+        const candidates = getCellsOfRegionInBand(region, band, state);
         if (candidates.length === 0) continue;
 
-        let candidatesOutside = 0;
-        for (const cellId of region.cells) {
-          if (state.cellStates[cellId] !== CellState.Unknown) continue;
-          const inside = band.type === 'rowBand'
-            ? inBandSet.has(Math.floor(cellId / state.size))
-            : inBandSet.has(cellId % state.size);
-          if (!inside) candidatesOutside += 1;
-        }
+        const starsInBand = countStarsInUnit(state, getAllCellsOfRegionInBand(region, band, state));
+        const remainingStarsNeeded = exact.quota - starsInBand;
+        if (remainingStarsNeeded <= 0) continue;
 
-        const lower = Math.max(0, remainingInRegion - candidatesOutside);
-        const upper = Math.min(remainingInRegion, remainingInBand);
-        if (candidates.length < lower || candidates.length > upper) continue;
+        // Every candidate the region has left is in this band, so the candidate
+        // count is the region's whole remaining set.
+        if (candidates.length !== remainingStarsNeeded) continue;
 
-        // Count stars already placed in band
-        const starsInBand = inBand.filter(c => state.cellStates[c] === CellState.Star).length;
+        const built = buildBandBudget(
+          state,
+          toClaimBand(band),
+          [region],
+          state.starsPerLine,
+          remainingStarsNeeded,
+        );
+        if ('error' in built) continue;
 
-        const q = await getRegionBandQuota(region, band, state);
-        // Remaining stars needed = total quota - already placed
-        const remainingStarsNeeded = q - starsInBand;
+        const claims: CellClaim[] = candidates.map((cellId) => ({
+          cell: cellId,
+          value: 'star',
+          reason: {
+            kind: 'confinement',
+            budget: built.budget,
+            region: region.id,
+            cells: candidates,
+          },
+        }));
 
-        // Case 1: Exact match - candidate count equals remaining stars needed
-        // All remaining candidates must be stars
-        if (candidates.length === remainingStarsNeeded && remainingStarsNeeded > 0) {
-          const deductions = candidates.map(c => ({ cell: c, type: 'forceStar' as const }));
-
-          applications.push({
-            schemaId: 'D2_regionBandIntersection',
-            params: {
-              regionId: region.id,
-              band: band.type === 'rowBand' ? band.rows : band.cols,
-              bandType: band.type,
-              quota: q,
-            },
-            deductions,
-            explanation: buildD2Explanation(region, band, candidates, q),
-          });
-        }
+        applications.push({
+          claims,
+          schemaId: 'D2_regionBandIntersection',
+          params: {
+            regionId: region.id,
+            band: band.type === 'rowBand' ? band.rows : band.cols,
+            bandType: band.type,
+            quota: exact.quota,
+          },
+          deductions: candidates.map((cell) => ({ cell, type: 'forceStar' as const })),
+          explanation: buildD2Explanation(region, band, candidates, exact.quota),
+        });
       }
     }
 
     return applications;
   },
 };
-

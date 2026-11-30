@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { G25Schema } from '../src/logic/schemas/schemas/G25_fish';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -97,9 +97,15 @@ describe('G25_fish', () => {
       starsRequired: 2,
     });
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'X-Wing: row 3 and row 6 can only place their remaining 2 stars in column 4 and column 8, and together they claim all 2 remaining stars there, so the rest of those columns is out: R2C4, R2C8, R4C4, R4C8, R5C4, R5C8, R7C4, R7C8, R8C4, R8C8, R9C4, R9C8, R10C4 and R10C8 must be crosses.',
-    ]);
+    expect(app.claims?.every((claim) => claim.reason.kind === 'pattern')).toBe(true);
+    const expected = [
+      [2, 4], [2, 8], [4, 4], [4, 8], [5, 4], [5, 8], [7, 4], [7, 8],
+      [8, 4], [8, 8], [9, 4], [9, 8], [10, 4], [10, 8],
+    ]
+      .map(([row, col]) =>
+        `X-Wing on rows 3 and 6 (2 stars confined to columns 4 and 8) rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
+      .join(' ');
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
   });
 
   it('reads the same pattern with columns as base units', async () => {
@@ -113,9 +119,11 @@ describe('G25_fish', () => {
     expect(app.params.coverUnits).toEqual([4, 8]);
     expect(crossesOf(app)).toEqual([43, 44, 83, 84]);
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'X-Wing: column 2 and column 7 can only place their remaining 2 stars in row 5 and row 9, and together they claim all 2 remaining stars there, so the rest of those rows is out: R5C4, R5C5, R9C4 and R9C5 must be crosses.',
-    ]);
+    const expected = [[5, 4], [5, 5], [9, 4], [9, 5]]
+      .map(([row, col]) =>
+        `X-Wing on columns 2 and 7 (2 stars confined to rows 5 and 9) rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
+      .join(' ');
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
   });
 
   it('says nothing when no unit confines its stars', async () => {

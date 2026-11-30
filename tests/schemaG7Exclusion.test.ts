@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { G7Schema } from '../src/logic/schemas/schemas/G7_exclusion';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -32,6 +33,19 @@ function deductionCells(app: SchemaApplication): Array<{ cell: number; type: str
     .map((deduction) => ({ cell: deduction.cell, type: deduction.type }));
 }
 
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The one reason the cross rests on: the witness unit and its quota. */
+function reasonOf(app: SchemaApplication): Reason {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  expect(app.claims).toHaveLength(1);
+  return app.claims![0].reason;
+}
+
 describe('G7_exclusion', () => {
   it('crosses a cell whose star would overfill a row (the deleted technique’s first case)', async () => {
     // Row 0 already holds its two stars, so every other cell in it is a cross.
@@ -48,13 +62,23 @@ describe('G7_exclusion', () => {
     expect(app!.params.case).toBe('full');
 
     expect(app!.deductions).toEqual([{ cell: 1, type: 'forceEmpty' }]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 is already full at 2 stars and Region B is already full at 2 stars, so R1C2 must be a cross.',
-    ]);
+    // One claim per deduction, so the sentence names the first broken unit (the
+    // row); all of them stay visible in `params.units` above.
+    expect(claimsText(app!, state)).toBe(
+      'row 1 still needs 0 stars among 8 cells, so R1C2 must be a cross.',
+    );
+    expect(reasonOf(app!)).toEqual({
+      kind: 'unitQuota',
+      unit: { kind: 'row', index: 0 },
+      need: 0,
+      cells: [1, 2, 4, 5, 6, 7, 8, 9],
+      placed: 2,
+    });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.rows).toEqual([0]);
-    expect(narrative.baseHighlights?.regions).toEqual([1]);
+    // The narrative highlights the claim's cell. The witness unit is no longer a
+    // row/region highlight: a `CellClaim` carries cells, not units.
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 1 }]);
 
     // The old technique's own assertion: the suggested cross is on row 0, and
     // applying it keeps every quota.
@@ -82,9 +106,17 @@ describe('G7_exclusion', () => {
     expect(app!.params.units).toEqual(['column']);
     expect(deductionCells(app!)).toEqual([{ cell: 0, type: 'forceEmpty' }]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Column 1 needs 2 more stars but has only 1 empty cell left, so R1C1 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'A star at R1C1 would leave column 1 with 1 cell for the 2 stars it still needs (R1C1), ' +
+      'so R1C1 must be a cross.',
+    );
+    expect(reasonOf(app!)).toEqual({
+      kind: 'wouldStarve',
+      cell: 0,
+      unit: { kind: 'column', index: 0 },
+      needed: 2,
+      viable: [0],
+    });
   });
 
   it('names a single full region and no other unit', async () => {
@@ -99,13 +131,14 @@ describe('G7_exclusion', () => {
     expect(app).toBeDefined();
     expect(app!.params.units).toEqual(['region']);
     expect(app!.params.areaIds).toEqual([0]);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region A is already full at 2 stars, so R1C2 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'region A still needs 0 stars among 12 cells, so R1C2 must be a cross.',
+    );
+    expect(reasonOf(app!)).toMatchObject({ kind: 'unitQuota', unit: { kind: 'region', index: 0 }, need: 0 });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.regions).toEqual([0]);
-    expect(narrative.baseHighlights?.rows).toEqual([]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 1 }]);
+    expect(narrative.baseHighlights?.regions).toEqual([]);
   });
 
   it('names a single full row and no other unit', async () => {
@@ -118,12 +151,13 @@ describe('G7_exclusion', () => {
     const app = appAt(apps, 0, 0);
     expect(app).toBeDefined();
     expect(app!.params.units).toEqual(['row']);
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 1 is already full at 2 stars, so R1C1 must be a cross.',
-    ]);
+    expect(claimsText(app!, state)).toBe(
+      'row 1 still needs 0 stars among 8 cells, so R1C1 must be a cross.',
+    );
+    expect(reasonOf(app!)).toMatchObject({ kind: 'unitQuota', unit: { kind: 'row', index: 0 }, need: 0 });
 
     const narrative = buildSchemaNarrative(app!, state);
-    expect(narrative.baseHighlights?.rows).toEqual([0]);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 0 }]);
     expect(narrative.baseHighlights?.regions).toEqual([]);
   });
 

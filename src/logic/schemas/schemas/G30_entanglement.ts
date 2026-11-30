@@ -61,6 +61,7 @@ import {
   rowCells,
 } from '../../helpers';
 import { coordsToCellId } from '../deductionBridge';
+import type { CellClaim } from '../explanation/claims';
 
 /**
  * A unit is constrained when its remaining stars fit in at most this many
@@ -88,6 +89,8 @@ interface ForcedCell {
   unit: ConstrainedUnit;
   /** Cells it would still have. */
   viable: number;
+  /** Those cells, when the argument was a survivor count (the cross pass). */
+  survivors?: Coords[];
   /** Stars it would still need. */
   needed: number;
 }
@@ -260,7 +263,7 @@ function forcedCrosses(
       }
       const needed = starsPerUnit - starsInUnit;
       if (viable.length < needed) {
-        forced.push({ cell, type: 'cross', unit, viable: viable.length, needed });
+        forced.push({ cell, type: 'cross', unit, viable: viable.length, survivors: viable, needed });
         break;
       }
     }
@@ -393,6 +396,41 @@ function buildExplanation(set: EntangledSet, state: PuzzleState): ExplanationIns
   };
 }
 
+/**
+ * The typed reasons for the reported marks, or null when the model cannot state
+ * them.
+ *
+ * The cross pass is exactly `wouldStarve`: assuming a star at C leaves the unit
+ * that would break with `viable.length` cells for the `needed` stars it still
+ * needs, and both numbers come from the count that produced the mark. The star
+ * pass is the opposite direction - assuming a *cross* at C starves the unit, so
+ * C is a star - and `wouldStarve` hardcodes the star assumption in its wording,
+ * so that half keeps its legacy narrative rather than a sentence that names the
+ * wrong assumption. A cross whose contradiction is "this unit already holds more
+ * stars than its quota" has no "stars it still needs" to state either; that
+ * takes the whole application with it, because every mark must carry a claim.
+ */
+function entanglementClaims(reported: ForcedCell[], size: number): CellClaim[] | null {
+  const claims: CellClaim[] = [];
+  for (const entry of reported) {
+    if (entry.type !== 'cross') return null;
+    if (entry.needed <= 0 || !entry.survivors) return null;
+    const cell = coordsToCellId(entry.cell.row, entry.cell.col, size);
+    claims.push({
+      cell,
+      value: 'cross',
+      reason: {
+        kind: 'wouldStarve',
+        cell,
+        unit: { kind: entry.unit.kind, index: entry.unit.id },
+        needed: entry.needed,
+        viable: entry.survivors.map((survivor) => coordsToCellId(survivor.row, survivor.col, size)),
+      },
+    });
+  }
+  return claims.length > 0 ? claims : null;
+}
+
 function buildApplication(state: PuzzleState, set: EntangledSet): SchemaApplication {
   const { size } = state.def;
   const stars = set.forced.filter((entry) => entry.type === 'star');
@@ -404,7 +442,9 @@ function buildApplication(state: PuzzleState, set: EntangledSet): SchemaApplicat
     type: type === 'star' ? 'forceStar' : 'forceEmpty',
   }));
 
+  const claims = entanglementClaims(reported, size);
   return {
+    ...(claims ? { claims } : {}),
     schemaId: 'G30_entanglement',
     params: {
       case: set.case,

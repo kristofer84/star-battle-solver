@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { G12Schema } from '../src/logic/schemas/schemas/G12_squareCounting';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
@@ -70,6 +71,9 @@ describe('G12_squareCounting', () => {
     // No single cell is in both packings, so nothing is a star.
     expect(bandApp(apps, 'stars')).toBeUndefined();
 
+    // A window set is a set fact over cells, not a mark, so this application
+    // states no claim and the narrative still comes from the explanation.
+    expect(blocks!.claims).toBeUndefined();
     expect(renderExplanation(blocks!.explanation, ctxOf(state))).toEqual([
       'Rows 1–2 need 2 more stars, and every packing of them uses the same 2 non-overlapping 2×2 windows, at R1C1 to R2C2; R1C3 to R2C4, so each of those windows holds exactly one star.',
     ]);
@@ -103,9 +107,22 @@ describe('G12_squareCounting', () => {
       { cell: 12, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(stars!.explanation, ctxOf(state))).toEqual([
-      'Rows 1–2 need 2 more stars, and every packing of them into non-overlapping 2×2 windows puts a star in R1C1 and R2C3, so those cells are stars.',
-    ]);
+    expect(stars!.claims).toBeDefined();
+    expect(renderClaims(stars!.claims!, puzzleStateToBoardState(state))).toBe(
+      'Assuming R1C1 as a cross fails: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
+      'and every such packing uses R1C1. So R1C1 must be a star. ' +
+      'Assuming R2C3 as a cross fails: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
+      'and every such packing uses R2C3. So R2C3 must be a star.',
+    );
+    // The claim is the case split: the assumption (a cross) is what dies, and
+    // the cell it is about is the one the packing forces.
+    for (const claim of stars!.claims!) {
+      expect(claim.reason.kind).toBe('exhaustedCase');
+      if (claim.reason.kind === 'exhaustedCase') {
+        expect(claim.reason.assumption).toEqual({ cell: claim.cell, value: 'cross' });
+        expect(claim.reason.contradiction).toContain('non-overlapping 2×2 windows');
+      }
+    }
   });
 
   it('does not fire on an empty board', async () => {

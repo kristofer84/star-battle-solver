@@ -43,6 +43,8 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
+import { cellListLabel } from '../explanation/labels';
 import { areAdjacent, getNeighbors8 } from '../helpers/cellHelpers';
 
 type UnitKind = 'row' | 'column';
@@ -51,6 +53,8 @@ interface UnitView {
   kind: UnitKind;
   /** Row index or column index, as the board stores it. */
   index: number;
+  /** The same unit as the claim model names it. */
+  unit: UnitRef;
   /** `row_3` / `col_3`, the group id shape the phrasing helpers read. */
   groupId: string;
   cells: CellId[];
@@ -88,6 +92,7 @@ function collectUnits(state: BoardState, kind: UnitKind): UnitView[] {
     return {
       kind,
       index,
+      unit: { kind, index },
       groupId: kind === 'row' ? `row_${index}` : `col_${index}`,
       cells,
       starsRequired,
@@ -202,6 +207,45 @@ function buildOneOfTwoExplanation(candidate: OneOfTwo): ExplanationInstance {
   };
 }
 
+/**
+ * The words a cross claim uses: the stars the same application places, which is
+ * where those crosses come from. `pattern` names its source, so the source is a
+ * singular subject that reads on into "rules out".
+ */
+function starsSource(forcedStars: CellId[], size: number): string {
+  const cells = cellListLabel(forcedStars, size);
+  if (forcedStars.length === 1) return `The star at ${cells}`;
+  return `The pair of stars at ${cells}`;
+}
+
+/** One claim per mark, in the shape the case argues in. */
+function starClaims(candidate: TwoOfThree): CellClaim[] {
+  // The unit's quota is what allows the star: `need` stars among the unit's
+  // empty cells, which is the count the rule read off the unit.
+  return candidate.forcedStars.map((cellId) => ({
+    cell: cellId,
+    value: 'star',
+    reason: {
+      kind: 'unitQuota',
+      unit: candidate.unit.unit,
+      need: candidate.unit.starsRequired - candidate.unit.starsPlaced,
+      cells: candidate.unit.unknowns,
+      placed: candidate.unit.starsPlaced,
+    },
+  }));
+}
+
+function crossClaims(
+  cells: CellId[],
+  source: string,
+): CellClaim[] {
+  return cells.map((cellId) => ({
+    cell: cellId,
+    value: 'cross',
+    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: cells },
+  }));
+}
+
 export const G9Schema: Schema = {
   id: 'G9_crossPressure',
   kind: 'core',
@@ -269,6 +313,13 @@ export const G9Schema: Schema = {
 
       applications.push({
         schemaId: 'G9_crossPressure',
+        claims: [
+          ...starClaims(forced),
+          ...crossClaims(
+            forced.forcedEmpty,
+            starsSource(forced.forcedStars, size),
+          ),
+        ],
         params: {
           case: forced.case,
           unitKind: unit.kind,
@@ -302,6 +353,10 @@ export const G9Schema: Schema = {
 
       applications.push({
         schemaId: 'G9_crossPressure',
+        claims: crossClaims(
+          forcedEmpty,
+          `The pair ${cellListLabel(cells, size)}, one of which must hold a star,`,
+        ),
         params: {
           case: 'pairNeighbours',
           unitKind: unit.kind,

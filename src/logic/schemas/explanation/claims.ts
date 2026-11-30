@@ -147,8 +147,26 @@ export type Reason =
   | { kind: 'lastSharedCandidate'; units: UnitRef[]; cells: CellId[] }
   /** A case split: assuming the opposite dies, so this value holds. */
   | { kind: 'exhaustedCase'; assumption: { cell: CellId; value: 'star' | 'cross' }; contradiction: string; steps?: string[] }
-  /** Mined pattern or catalogue rule, with the cells it proved. */
-  | { kind: 'pattern'; source: string; proved: CellId[] };
+  /** A catalogue or mined rule, with the cells it proved. */
+  | { kind: 'pattern'; source: PatternSource; proved: CellId[] };
+
+/**
+ * Where a pattern's authority comes from.
+ *
+ * A plain string here is how prose got back into schemas: G13 was assembling
+ * "region B needs 2 more stars in its 4 remaining cells, and every valid
+ * arrangement..." inside the schema, so the wording could not be fixed centrally.
+ * Each variant carries numbers, and the renderer writes the sentence.
+ */
+export type PatternSource =
+  /** A named rule from the catalogue, e.g. "the 2×2 window R7C1 to R8C2". */
+  | { kind: 'catalogue'; label: string }
+  /** A mined pattern, named by id. */
+  | { kind: 'mined'; patternId: string }
+  /** Every valid placement of a region's remaining stars. */
+  | { kind: 'placements'; region: number; need: number; cells: CellId[] }
+  /** A four-cell strip region whose stars all fall in one line. */
+  | { kind: 'stripInLine'; region: number; line: UnitRef };
 
 export interface CellClaim {
   cell: CellId;

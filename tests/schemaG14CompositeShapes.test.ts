@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { G14Schema } from '../src/logic/schemas/schemas/G14_compositeShapes';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState, CellState, Coords } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -60,9 +60,13 @@ describe('G14_compositeShapes', () => {
       { cell: 52, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 6 needs 2 more stars and regions A, B and C together need 3, while row 6 meets them in 2 empty cells that all fit a star: R6C1 and R6C3 must be stars.',
-    ]);
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['unitQuota', 'unitQuota']);
+    // One sentence per claim: a filled set renders the whole set, so a k-cell
+    // sweep repeats it k times (see the port report).
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
+      'row 6 still needs 2 stars and has only 2 cells left, so R6C1 and R6C3 must both be stars. '
+      + 'row 6 still needs 2 stars and has only 2 cells left, so R6C1 and R6C3 must both be stars.',
+    );
   });
 
   it('empties the shape when no cell of it can hold a star', async () => {
@@ -86,9 +90,13 @@ describe('G14_compositeShapes', () => {
       { cell: 52, type: 'forceEmpty' },
     ]);
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Row 6 needs 2 more stars and regions A, B and C together need 4, but the cells where row 6 meets them hold none of them under the 2×2 rule: R6C1, R6C2 and R6C3 must be crosses.',
-    ]);
+    expect(app!.claims?.map((claim) => claim.reason.kind)).toEqual(['pattern', 'pattern', 'pattern']);
+    // One sentence per ruled-out cell, each naming that cell.
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
+      [1, 2, 3]
+        .map((col) => `The union of regions A, B and C in row 6 rules out R6C${col}, so R6C${col} must be a cross.`)
+        .join(' '),
+    );
   });
 
   it('does not fire on an empty board', async () => {

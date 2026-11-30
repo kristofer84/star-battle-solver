@@ -64,6 +64,7 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
+import type { CellClaim, UnitRef } from '../explanation/claims';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -79,6 +80,8 @@ type UnitKind = 'row' | 'column' | 'region';
 interface UnitView {
   kind: UnitKind;
   areaId: number;
+  /** The same unit as the claim model names it. */
+  unit: UnitRef;
   /** `row_3` / `col_3` / `region_3`, the group id shape the phrasing helpers read. */
   groupId: string;
   cells: CellId[];
@@ -120,6 +123,7 @@ function collectUnits(state: BoardState, view: PackingView): UnitView[] {
     units.push({
       kind: 'region',
       areaId: region.id,
+      unit: { kind: 'region', index: region.id },
       groupId: `region_${region.id}`,
       cells: region.cells,
       remaining: Math.max(0, region.starsRequired - starCountInRegion(view, region.id)),
@@ -129,6 +133,7 @@ function collectUnits(state: BoardState, view: PackingView): UnitView[] {
     units.push({
       kind: 'row',
       areaId: row.rowIndex,
+      unit: { kind: 'row', index: row.rowIndex },
       groupId: `row_${row.rowIndex}`,
       cells: row.cells,
       remaining: Math.max(0, row.starsRequired - starCountInLine(view, 'row', row.rowIndex)),
@@ -138,6 +143,7 @@ function collectUnits(state: BoardState, view: PackingView): UnitView[] {
     units.push({
       kind: 'column',
       areaId: col.colIndex,
+      unit: { kind: 'column', index: col.colIndex },
       groupId: `col_${col.colIndex}`,
       cells: col.cells,
       remaining: Math.max(0, col.starsRequired - starCountInLine(view, 'column', col.colIndex)),
@@ -278,6 +284,21 @@ export const G17Schema: Schema = {
 
       applications.push({
         schemaId: 'G17_adjacentExclusion',
+        // The hypothesis claim: a star here costs the unit every candidate that
+        // touches this cell, and what is left cannot hold the stars it needs.
+        claims: [
+          {
+            cell: cellId,
+            value: 'cross',
+            reason: {
+              kind: 'wouldStarve',
+              cell: cellId,
+              unit: witness.unit.unit,
+              needed: witness.unit.remaining,
+              viable: witness.outside,
+            },
+          },
+        ],
         params: {
           cell: cellId,
           row: cellIdToCoord(cellId, view.size).row,

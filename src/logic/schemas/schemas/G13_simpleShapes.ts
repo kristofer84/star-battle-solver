@@ -45,6 +45,8 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
+import { bandLabel, regionListLabel } from '../explanation/labels';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -221,6 +223,70 @@ function regionMarks(
   };
 }
 
+/**
+ * Typed reasons for one region's marks.
+ *
+ * - a star is a region-quota claim: the region still needs `need` stars and they
+ *   sit among its `empties`, which is the shape case 1 enumerates over;
+ * - a cross is a pattern claim: the enumeration (or the strip rule) rules the
+ *   cell out, and the source string is the clause that says which rule ran.
+ *
+ * Cases 1 and 3 are different rules, so their crosses get different sources even
+ * when they land in the same application.
+ */
+function buildClaims(
+  regionId: number,
+  need: number,
+  placed: number,
+  empties: CellId[],
+  marks: ShapeMarks,
+): CellClaim[] {
+  const claims: CellClaim[] = [];
+
+  if (marks.lineCrosses.length > 0) {
+    const unitText = marks.unit
+      ? bandLabel([marks.unit.index], marks.unit.kind === 'row' ? 'row' : 'column')
+      : 'one line';
+    claims.push(...marks.lineCrosses.map((cellId): CellClaim => ({
+      cell: cellId,
+      value: 'cross',
+      reason: {
+        kind: 'pattern',
+        source: { kind: 'stripInLine', region: regionId, line: marks.unit ?? { kind: 'row', index: 0 } },
+        proved: marks.lineCrosses,
+      },
+    })));
+  }
+
+  for (const cellId of marks.stars) {
+    claims.push({
+      cell: cellId,
+      value: 'star',
+      reason: {
+        kind: 'unitQuota',
+        unit: { kind: 'region', index: regionId },
+        need,
+        cells: empties,
+        placed,
+      },
+    });
+  }
+
+  if (marks.crosses.length > 0) {
+    claims.push(...marks.crosses.map((cellId): CellClaim => ({
+      cell: cellId,
+      value: 'cross',
+      reason: {
+        kind: 'pattern',
+        source: { kind: 'placements', region: regionId, need, cells: empties },
+        proved: marks.crosses,
+      },
+    })));
+  }
+
+  return claims;
+}
+
 function buildExplanation(
   regionId: number,
   regionCells: CellId[],
@@ -338,6 +404,13 @@ export const G13Schema: Schema = {
 
       applications.push({
         schemaId: 'G13_simpleShapes',
+        claims: buildClaims(
+          region.id,
+          need,
+          starCountInRegion(view, region.id),
+          empties,
+          marks,
+        ),
         params: {
           regionId: region.id,
           need,

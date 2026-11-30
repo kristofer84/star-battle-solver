@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { G13Schema } from '../src/logic/schemas/schemas/G13_simpleShapes';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { createEmptyPuzzleState, DEFAULT_SIZE, DEFAULT_STARS_PER_UNIT } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
+import type { CellClaim } from '../src/logic/schemas/explanation/claims';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { getCatalogSize } from '../src/logic/techniques/shapePatternCatalog';
 
@@ -27,6 +28,18 @@ function marks(app: SchemaApplication): { stars: number[]; crosses: number[] } {
     else crosses.push(deduction.cell);
   }
   return { stars: stars.sort((a, b) => a - b), crosses: crosses.sort((a, b) => a - b) };
+}
+
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The claims of an application, asserted to exist. */
+function claimsOf(app: SchemaApplication): CellClaim[] {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return app.claims!;
 }
 
 /** Region 1 is the 1×4 strip at row 4, columns 3-6; everything else is region 2. */
@@ -58,10 +71,40 @@ describe('G13_simpleShapes', () => {
       expect(crosses).not.toContain(cell);
     }
 
-    expect(renderExplanation(app!.explanation, ctxOf(state))).toEqual([
-      'Region B is a four-cell strip and must place both of its stars in row 5, so the rest of that row is empty: R5C1, R5C2, R5C3, R5C8, R5C9 and R5C10 must be crosses.',
-      'Region B needs 2 more stars in its 4 remaining cells, and every valid arrangement of them either puts a star next to R4C4, R4C5, R4C6, R4C7, R6C4, R6C5, R6C6 and R6C7 or fills a row or column they sit in, so those cells are crosses.',
-    ]);
+    // The rendered text is generated from the claims, so assert its shape rather
+    // than one 2000-character transcript: every sentence names the cell it marks,
+    // the strip crosses cite the line the strip's stars fall in, and the
+    // arrangement crosses cite the region's remaining cells.
+    const rendered = claimsText(app!, state);
+    expect(rendered).toContain('four-cell strip');
+    expect(rendered).toContain('still needs 2 stars in its 4 remaining cells');
+    for (const claim of claimsOf(app!)) {
+      const sentence = rendered.split('. ').find((part) =>
+        part.includes(`R${Math.floor(claim.cell / DEFAULT_SIZE) + 1}C${(claim.cell % DEFAULT_SIZE) + 1}`),
+      );
+      expect(sentence, `a sentence names the mark at ${claim.cell}`).toBeDefined();
+    }
+
+    // Two rules, two reason shapes: the strip's crosses come from the shape
+    // rule, the arrangement crosses from the enumeration, and no cell is a star.
+    const claims = claimsOf(app!);
+    expect(claims).toHaveLength(14);
+    expect(claims.filter((claim) => claim.value === 'star')).toEqual([]);
+    const stripClaims = claims.filter(
+      (claim) => claim.reason.kind === 'pattern' && claim.reason.source.kind === 'stripInLine',
+    );
+    expect(stripClaims.map((claim) => claim.cell)).toEqual([40, 41, 42, 47, 48, 49]);
+    for (const claim of stripClaims) {
+      if (claim.reason.kind !== 'pattern') continue;
+      // The strip's own cells are never among the cells it proves empty.
+      expect(claim.reason.proved).toEqual([40, 41, 42, 47, 48, 49]);
+    }
+    const arrangementClaims = claims.filter(
+      (claim) => claim.reason.kind === 'pattern' && claim.reason.source.kind === 'placements',
+    );
+    expect(arrangementClaims.map((claim) => claim.cell).sort((a, b) => a - b)).toEqual(
+      [33, 34, 35, 36, 53, 54, 55, 56],
+    );
   });
 
   it('reads the shape catalog: a T-tetromino stars both crossbar ends', async () => {

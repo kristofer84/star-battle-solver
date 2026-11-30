@@ -55,6 +55,7 @@ import type {
   SchemaDeduction,
 } from '../types';
 import { CellState } from '../model/types';
+import type { CellClaim } from '../explanation/claims';
 import {
   filterSpecsByPuzzle,
   getConstrainedRuleId,
@@ -223,6 +224,32 @@ function buildExplanation(
   };
 }
 
+/**
+ * The typed reason for a mined match, or null when nothing was proved.
+ *
+ * A mined rule is a catalogue entry, so the reason is `pattern`: the source
+ * names the pattern (the id stays inside `[...]` because `HintPanel.vue` renders
+ * it as a link into the viewer), the number of boards it was mined from and the
+ * constraint features it holds under - all read from the match, so the sentence
+ * cannot drift from what was matched - and `proved` is the list the solution
+ * count kept.
+ */
+function patternClaims(match: PatternMatch, proved: Coords[], size: number): CellClaim[] | null {
+  if (proved.length === 0) return null;
+  const family = match.family === 'pair' ? 'Mined pair pattern' : 'Mined pattern';
+  const features = match.features.length > 0 ? ` (${match.features.join(', ')})` : '';
+  const source =
+    `${family} [${match.patternId}] from ${match.occurrences} board${match.occurrences === 1 ? '' : 's'}${features}`;
+  const cells = proved.map((cell) => coordsToCellId(cell.row, cell.col, size));
+  return cells.map((cellId) => ({
+    cell: cellId,
+    value: 'cross' as const,
+    // `proved` is this cell: the renderer writes one sentence per claim, so the
+    // whole list repeated per cell would be one list per ruled-out cell.
+    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: [cellId] },
+  }));
+}
+
 function buildApplication(
   state: PuzzleState,
   match: PatternMatch,
@@ -235,7 +262,9 @@ function buildApplication(
     type: 'forceEmpty',
   }));
 
+  const claims = patternClaims(match, proved, size);
   return {
+    ...(claims ? { claims } : {}),
     schemaId: 'G29_entanglementPatterns',
     params: {
       patternId: match.patternId,

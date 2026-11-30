@@ -3,7 +3,7 @@ import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleState } from '../src/types/puzzle';
 import { G29Schema } from '../src/logic/schemas/schemas/G29_entanglementPatterns';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import type { SchemaApplication } from '../src/logic/schemas/types';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { getCell } from '../src/logic/helpers';
@@ -116,12 +116,15 @@ describe('G29_entanglementPatterns', () => {
     // The pattern is named in both the params and the rendered explanation,
     // inside `[...]` so HintPanel.vue still links it to the viewer.
     expect(typeof app.params.patternId).toBe('string');
-    const lines = renderExplanation(app.explanation, ctxOf(state));
-    expect(lines.join(' ')).toContain(`[${app.params.patternId}]`);
-    // The explanation names the ruled-out cells the way the board does: R#C#.
+    const text = buildSchemaNarrative(app, state).baseExplanation;
+    expect(text).toContain(`[${app.params.patternId}]`);
+    // The explanation names the ruled-out cells the way the board does: R#C#,
+    // one sentence per cell, and it carries the sample it was mined from.
+    expect(text).toContain('Mined');
     for (const cell of cells) {
-      expect(lines.join(' ')).toContain(`R${cell.row + 1}C${cell.col + 1}`);
+      expect(text).toContain(`R${cell.row + 1}C${cell.col + 1}`);
     }
+    expect(text.split('rules out').length - 1).toBe(cells.length);
     expect(app.params.provedCells).toBe(cells.length);
   });
 

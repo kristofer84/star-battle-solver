@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { G20Schema } from '../src/logic/schemas/schemas/G20_partialUndercount';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
-import { renderExplanation } from '../src/logic/schemas/explanations/templates';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
+import type { Reason } from '../src/logic/schemas/explanation/claims';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
 import type { PuzzleDef, PuzzleState } from '../src/types/puzzle';
+import type { SchemaApplication } from '../src/logic/schemas/types';
 
 const ctxOf = (state: PuzzleState) => ({
   state: puzzleStateToBoardState(state),
@@ -20,6 +22,21 @@ function columnRegions(size: number): number[][] {
 }
 
 const DEF: PuzzleDef = { size: 6, starsPerUnit: 1, regions: columnRegions(6) };
+
+/** The rendered claims of an application, asserted to exist. */
+function claimsText(app: SchemaApplication, state: PuzzleState): string {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  return renderClaims(app.claims!, puzzleStateToBoardState(state));
+}
+
+/** The saturated band every forced star rests on. */
+function budgetOf(app: SchemaApplication): Extract<Reason, { kind: 'saturation' }> {
+  expect(app.claims, 'the application carries claims').toBeDefined();
+  for (const claim of app.claims!) expect(claim.reason.kind).toBe('saturation');
+  const reason = app.claims![0].reason;
+  if (reason.kind !== 'saturation') throw new Error('expected a saturation claim');
+  return reason;
+}
 
 describe('G20_partialUndercount', () => {
   it('stars the only candidate of a region that has to fill a saturated band (the deleted technique’s case)', async () => {
@@ -44,15 +61,20 @@ describe('G20_partialUndercount', () => {
       { cell: 5, type: 'forceStar' },
     ]);
 
-    expect(renderExplanation(app.explanation, ctxOf(state))).toEqual([
-      'row 1 together must contain 1 star.',
-      'region F has no candidate outside the band, so all 1 of its stars fall there.',
-      'Those contributions already fill the band, and region F has exactly as many candidates inside it as stars to place there, so R1C6 must be a star.',
-    ]);
+    expect(claimsText(app, state)).toBe(
+      'row 1 still needs 1 star; region F still needs 1 star in row 1; so R1C6 must be a star.',
+    );
+    // The band budget the claim closes on: one star in the band, all of it from
+    // region F's minimum, and nothing left for any other region.
+    const budget = budgetOf(app);
+    expect(budget.budget.band).toEqual({ kind: 'rowBand', indices: [0] });
+    expect(budget.budget.needInBand).toBe(1);
+    expect(budget.budget.contributions).toEqual([{ region: 5, stars: 1, placed: 0, exact: true }]);
+    expect(budget.budget.remainingForTarget).toBe(0);
 
     const narrative = buildSchemaNarrative(app, state);
-    expect(narrative.baseHighlights?.rows).toEqual([0]);
-    expect(narrative.baseHighlights?.regions).toContain(5);
+    expect(narrative.baseHighlights?.cells).toEqual([{ row: 0, col: 5 }]);
+    expect(narrative.baseHighlights?.rows).toEqual([]);
   });
 
   it('does not fire on an empty board', async () => {

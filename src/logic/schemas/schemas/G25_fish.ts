@@ -48,6 +48,8 @@ import type {
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
+import type { CellClaim } from '../explanation/claims';
+import { bandLabel, starWord } from '../explanation/labels';
 
 /** Largest fish the guide has a name for; the old body capped at 4 as well. */
 const MAX_FISH_SIZE = 4;
@@ -202,6 +204,32 @@ function findFish(state: BoardState): FishHit[] {
   return hits;
 }
 
+/**
+ * The typed reason for one fish, or null when there is nothing to eliminate.
+ *
+ * A fish is a named catalogue pattern, not an arithmetic derivation, so the
+ * reason is `pattern`: the source names the fish, its base units and the cover
+ * units that claim its remaining stars - built from the same fields the
+ * deduction used, so the count cannot drift - and `proved` is the cell list the
+ * eliminations are.
+ */
+function fishClaims(hit: FishHit): CellClaim[] | null {
+  if (hit.eliminations.length === 0) return null;
+  const coverType = hit.baseType === 'row' ? 'column' : 'row';
+  const source =
+    `${fishNameFor(hit.fishSize)} on ${bandLabel(hit.baseUnits, hit.baseType)} `
+    + `(${hit.remaining} ${starWord(hit.remaining)} confined to ${bandLabel(hit.coverUnits, coverType)})`;
+  const proved = [...hit.eliminations].sort((left, right) => left - right);
+  return proved.map((cellId) => ({
+    cell: cellId,
+    value: 'cross' as const,
+    // One claim per eliminated cell, and `proved` is that cell: the renderer
+    // writes one sentence per claim, so listing the whole sweep in each would
+    // repeat the list once per elimination.
+    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: [cellId] },
+  }));
+}
+
 function buildExplanation(hit: FishHit): ExplanationInstance {
   return {
     schemaId: 'G25_fish',
@@ -248,7 +276,9 @@ export const G25Schema: Schema = {
         ...hit.eliminations.map((cellId): SchemaDeduction => ({ cell: cellId, type: 'forceEmpty' })),
       ];
 
+      const claims = fishClaims(hit);
       applications.push({
+        ...(claims ? { claims } : {}),
         schemaId: 'G25_fish',
         params: {
           fishName: fishNameFor(hit.fishSize),
