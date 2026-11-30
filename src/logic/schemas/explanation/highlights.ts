@@ -116,7 +116,7 @@ function pushReason(highlights: HintHighlight, reason: Reason, state: BoardState
       pushCells(highlights, reason.run, state);
       break;
     case 'adjacency':
-      pushCells(highlights, [reason.star], state);
+      pushCells(highlights, reason.stars, state);
       break;
     case 'projection':
       highlights.regions?.push(reason.region);
@@ -148,6 +148,17 @@ function pushReason(highlights: HintHighlight, reason: Reason, state: BoardState
       break;
     case 'otherUnitStars':
       pushUnit(highlights, reason.other);
+      break;
+    // These state a rule about the cells the claim already marks (the window, the
+    // run, the pair, the fish's units, the empty block). The instance is named in
+    // the sentence, but the panel is there for the marks, and they are added from
+    // the claim itself; adding the instance too would highlight cells the hint
+    // does not act on (the star inside the window, the pair a cross sits beside).
+    case 'twoOfThreeInUnit':
+    case 'oneOfTwoInUnit':
+    case 'blockStar':
+    case 'fish':
+    case 'nRooks':
       break;
   }
 }

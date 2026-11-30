@@ -126,7 +126,7 @@ function adjacencyApplication(state: PuzzleState, star: Coords, blocked: Coords[
   const claims: CellClaim[] = cells.map((cell) => ({
     cell,
     value: 'cross' as const,
-    reason: { kind: 'adjacency' as const, star: starId, cells },
+    reason: { kind: 'adjacency' as const, stars: [starId], cells },
   }));
 
   return {

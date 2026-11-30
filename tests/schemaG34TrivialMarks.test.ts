@@ -108,7 +108,7 @@ describe('G34_trivialMarks', () => {
     for (const claim of app.claims!) {
       expect(claim.reason).toMatchObject({
         kind: 'adjacency',
-        star: 44,
+        stars: [44],
         cells: [33, 34, 35, 43, 45, 53, 54, 55],
       });
     }

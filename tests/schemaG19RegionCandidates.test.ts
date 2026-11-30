@@ -74,8 +74,8 @@ describe('G19_regionCandidates', () => {
     expect(claimsText(app!, state)).toBe(
       'region A still needs 2 stars among 3 cells, so R1C1 must be a star. ' +
       'region A still needs 2 stars among 3 cells, so R1C3 must be a star. ' +
-      'region A still needs 2 stars, has 3 candidates, and every valid placement of them rules out R1C2, '
-      + 'so R1C2 must be a cross.',
+      'region A still needs 2 stars in its 3 remaining cells, and every valid arrangement of them ' +
+      'rules out R1C2, so R1C2 must be a cross.',
     );
     // A star keeps the region's quota numbers; a cross is the enumeration fact,
     // with the placement count it decided with.
@@ -89,7 +89,7 @@ describe('G19_regionCandidates', () => {
     });
     expect(reasons[2]).toEqual({
       kind: 'pattern',
-      source: { kind: 'catalogue', label: 'region A still needs 2 stars, has 3 candidates, and every valid placement of them' },
+      source: { kind: 'placements', region: 0, need: 2, cells: [0, 1, 2] },
       proved: [1],
     });
 

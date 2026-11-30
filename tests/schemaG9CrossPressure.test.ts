@@ -66,24 +66,21 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(claimsText(app!, state)).toBe(
-        'The pair R6C5 and R6C6, one of which must hold a star, rules out R5C5, R5C6, R7C5 and R7C6, ' +
-        'so R5C5 must be a cross. ' +
-        'The pair R6C5 and R6C6, one of which must hold a star, rules out R5C5, R5C6, R7C5 and R7C6, ' +
-        'so R5C6 must be a cross. ' +
-        'The pair R6C5 and R6C6, one of which must hold a star, rules out R5C5, R5C6, R7C5 and R7C6, ' +
-        'so R7C5 must be a cross. ' +
-        'The pair R6C5 and R6C6, one of which must hold a star, rules out R5C5, R5C6, R7C5 and R7C6, ' +
-        'so R7C6 must be a cross.',
+        'row 6 still needs 1 star and has only R6C5 and R6C6 left, so one of the pair holds it. ' +
+        'Whichever one does, every cell above and below the pair touches one of them, ' +
+        'so R5C5, R5C6, R7C5 and R7C6 must all be crosses.',
       );
-      // Every claim is the same catalogue fact, and its `proved` cells are the
-      // four crosses; the pair itself is named in the source string.
+      // Every claim is the same argument about the pair, and `cells` is the four
+      // crosses it decides; the pair itself is a field, not a sentence.
       for (const claim of claimsOf(app!)) {
         expect(claim.value).toBe('cross');
-        expect(claim.reason.kind).toBe('pattern');
-        if (claim.reason.kind === 'pattern') {
-          expect(claim.reason.proved).toEqual([44, 45, 64, 65]);
-          expect(claim.reason.source.kind === 'catalogue' && claim.reason.source.label).toContain('R6C5 and R6C6');
-        }
+        expect(claim.reason).toEqual({
+          kind: 'oneOfTwoInUnit',
+          unit: { kind: 'row', index: 5 },
+          need: 1,
+          pair: [54, 55],
+          cells: [44, 45, 64, 65],
+        });
       }
 
       const narrative = buildSchemaNarrative(app!, state);
@@ -112,14 +109,9 @@ describe('G9_crossPressure', () => {
         { cell: 56, type: 'forceEmpty' },
       ]);
       expect(claimsText(app!, state)).toBe(
-        'The pair R5C6 and R6C6, one of which must hold a star, rules out R5C5, R5C7, R6C5 and R6C7, ' +
-        'so R5C5 must be a cross. ' +
-        'The pair R5C6 and R6C6, one of which must hold a star, rules out R5C5, R5C7, R6C5 and R6C7, ' +
-        'so R5C7 must be a cross. ' +
-        'The pair R5C6 and R6C6, one of which must hold a star, rules out R5C5, R5C7, R6C5 and R6C7, ' +
-        'so R6C5 must be a cross. ' +
-        'The pair R5C6 and R6C6, one of which must hold a star, rules out R5C5, R5C7, R6C5 and R6C7, ' +
-        'so R6C7 must be a cross.',
+        'column 6 still needs 1 star and has only R5C6 and R6C6 left, so one of the pair holds it. ' +
+        'Whichever one does, every cell to the left and right of the pair touches one of them, ' +
+        'so R5C5, R5C7, R6C5 and R6C7 must all be crosses.',
       );
     });
 
@@ -196,38 +188,24 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(claimsText(app!, state)).toBe(
-        'row 6 still needs 2 stars among 3 cells, so R6C5 must be a star. ' +
-        'row 6 still needs 2 stars among 3 cells, so R6C7 must be a star. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R5C4 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R5C5 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R5C6 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R5C7 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R5C8 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R6C6 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R7C4 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R7C5 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R7C6 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R7C7 must be a cross. ' +
-        'The pair of stars at R6C5 and R6C7 rules out R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more, '
-        + 'so R7C8 must be a cross.',
+        'row 6 still needs 2 stars and has only R6C5, R6C6 and R6C7 left, ' +
+        'and no two of those cells can both hold a star, so R6C5 and R6C7 must both be stars. ' +
+        'Stars cannot touch, not even diagonally, so every empty cell next to the stars at R6C5 and R6C7 ' +
+        'must be a cross: R5C4, R5C5, R5C6, R5C7, R5C8, R6C6, R7C4, R7C5 and 3 more.',
       );
-      // The star claims keep the unit quota numbers; the crosses are the stars'
-      // ruled-out neighbourhood.
+      // The stars keep the unit's quota and the run it read; the crosses are the
+      // neighbourhood of both stars, which is the set the same application places.
       const starReasons = claimsOf(app!).filter((claim) => claim.value === 'star').map((claim) => claim.reason);
       expect(starReasons).toEqual([
-        { kind: 'unitQuota', unit: { kind: 'row', index: 5 }, need: 2, cells: [54, 55, 56], placed: 0 },
-        { kind: 'unitQuota', unit: { kind: 'row', index: 5 }, need: 2, cells: [54, 55, 56], placed: 0 },
+        { kind: 'twoOfThreeInUnit', unit: { kind: 'row', index: 5 }, need: 2, run: [54, 55, 56], cells: [54, 56] },
+        { kind: 'twoOfThreeInUnit', unit: { kind: 'row', index: 5 }, need: 2, run: [54, 55, 56], cells: [54, 56] },
       ]);
+      const crossReasons = claimsOf(app!).filter((claim) => claim.value === 'cross').map((claim) => claim.reason);
+      expect(crossReasons[0]).toEqual({
+        kind: 'adjacency',
+        stars: [54, 56],
+        cells: [43, 44, 45, 46, 47, 55, 63, 64, 65, 66, 67],
+      });
     });
 
     it('places stars at the ends of three consecutive empty cells in a column', async () => {
@@ -260,11 +238,10 @@ describe('G9_crossPressure', () => {
       ]);
 
       expect(claimsText(app!, state)).toBe(
-        'row 6 still needs 2 stars among 3 cells, so R6C10 must be a star. ' +
-        'The star at R6C10 rules out R5C9, R5C10, R7C9 and R7C10, so R5C9 must be a cross. ' +
-        'The star at R6C10 rules out R5C9, R5C10, R7C9 and R7C10, so R5C10 must be a cross. ' +
-        'The star at R6C10 rules out R5C9, R5C10, R7C9 and R7C10, so R7C9 must be a cross. ' +
-        'The star at R6C10 rules out R5C9, R5C10, R7C9 and R7C10, so R7C10 must be a cross.',
+        'row 6 still needs 2 stars and has only R6C5, R6C6 and R6C10 left, ' +
+        'and no two of those cells can both hold a star, so R6C10 must be a star. ' +
+        'Stars cannot touch, not even diagonally, so every empty cell next to the star at R6C10 ' +
+        'must be a cross: R5C9, R5C10, R7C9 and R7C10.',
       );
     });
 

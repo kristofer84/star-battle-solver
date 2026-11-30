@@ -64,12 +64,21 @@ describe('G26_nRooks', () => {
     // The block itself is stated as a 2×2 fact, addressed by its top-left cell.
     expect(app.deductions[0]).toEqual({ kind: 'block', topLeft: 2, maxStars: 0 });
 
-    expect(app.claims?.every((claim) => claim.reason.kind === 'pattern')).toBe(true);
-    const expected = [[1, 3], [1, 4], [2, 3], [2, 4]]
-      .map(([row, col]) =>
-        `The empty-block permutation of block column 2 and block row 1 rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
-      .join(' ');
-    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
+    // The permutation argument as a typed reason: the block lattice position it
+    // read, the block it proved empty and the cells still open in it.
+    expect(app.claims?.every((claim) => claim.reason.kind === 'nRooks')).toBe(true);
+    expect(app.claims?.[0].reason).toEqual({
+      kind: 'nRooks',
+      blockRow: 0,
+      blockCol: 1,
+      block: [2, 3, 12, 13],
+      cells: [2, 3, 12, 13],
+    });
+    expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(
+      'Block row 1 and block column 2 each hold exactly one empty 2×2 block, '
+      + 'and the block at R1C3 to R2C4 is the only candidate left for both, so it is empty: '
+      + 'R1C3, R1C4, R2C3 and R2C4 must all be crosses.',
+    );
   });
 
   it('covers every cell of the board with exactly one block', () => {

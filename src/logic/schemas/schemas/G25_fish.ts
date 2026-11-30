@@ -47,8 +47,8 @@ import type {
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
 import { getNeighbors8 } from '../helpers/cellHelpers';
-import type { CellClaim } from '../explanation/claims';
-import { bandLabel, starWord } from '../explanation/labels';
+import type { CellClaim, UnitRef } from '../explanation/claims';
+import { fishName } from '../explanation/labels';
 
 /** Largest fish the guide has a name for; the old body capped at 4 as well. */
 const MAX_FISH_SIZE = 4;
@@ -132,12 +132,6 @@ function scanUnits(state: BoardState, baseType: UnitType): UnitScan {
   return { open, remaining, possible };
 }
 
-function fishNameFor(fishSize: number): string {
-  if (fishSize === 2) return 'X-Wing';
-  if (fishSize === 3) return 'Swordfish';
-  return `${fishSize}-Fish`;
-}
-
 /** Every fish on the board, in the order the old body tried them. */
 function findFish(state: BoardState): FishHit[] {
   const hits: FishHit[] = [];
@@ -206,26 +200,28 @@ function findFish(state: BoardState): FishHit[] {
 /**
  * The typed reason for one fish, or null when there is nothing to eliminate.
  *
- * A fish is a named catalogue pattern, not an arithmetic derivation, so the
- * reason is `pattern`: the source names the fish, its base units and the cover
- * units that claim its remaining stars - built from the same fields the
- * deduction used, so the count cannot drift - and `proved` is the cell list the
- * eliminations are.
+ * A fish is a named pattern with an arithmetic gate, so the reason carries the
+ * numbers the rule read: the fish's size, the base units whose stars it confines,
+ * the cover units that end up holding them and how many stars are still to place.
+ * `cells` is the one cell this claim crosses out, because the renderer writes one
+ * sentence per claim.
  */
 function fishClaims(hit: FishHit): CellClaim[] | null {
   if (hit.eliminations.length === 0) return null;
   const coverType = hit.baseType === 'row' ? 'column' : 'row';
-  const source =
-    `${fishNameFor(hit.fishSize)} on ${bandLabel(hit.baseUnits, hit.baseType)} `
-    + `(${hit.remaining} ${starWord(hit.remaining)} confined to ${bandLabel(hit.coverUnits, coverType)})`;
-  const proved = [...hit.eliminations].sort((left, right) => left - right);
-  return proved.map((cellId) => ({
+  const baseUnits: UnitRef[] = hit.baseUnits.map((index) => ({ kind: hit.baseType, index }));
+  const coverUnits: UnitRef[] = hit.coverUnits.map((index) => ({ kind: coverType, index }));
+  return hit.eliminations.map((cellId) => ({
     cell: cellId,
     value: 'cross' as const,
-    // One claim per eliminated cell, and `proved` is that cell: the renderer
-    // writes one sentence per claim, so listing the whole sweep in each would
-    // repeat the list once per elimination.
-    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: [cellId] },
+    reason: {
+      kind: 'fish' as const,
+      size: hit.fishSize,
+      baseUnits,
+      coverUnits,
+      remaining: hit.remaining,
+      cells: [cellId],
+    },
   }));
 }
 
@@ -257,7 +253,7 @@ export const G25Schema: Schema = {
         ...(claims ? { claims } : {}),
         schemaId: 'G25_fish',
         params: {
-          fishName: fishNameFor(hit.fishSize),
+          fishName: fishName(hit.fishSize),
           baseType: hit.baseType,
           baseUnits: hit.baseUnits,
           coverUnits: hit.coverUnits,

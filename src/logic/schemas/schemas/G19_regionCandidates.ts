@@ -55,7 +55,6 @@ import type {
 import type { BoardState, CellId } from '../model/types';
 import { CellState } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
-import { regionListLabel } from '../explanation/labels';
 import { buildPackingView, starCountInRegion, type PackingView } from '../helpers/packingCapacity';
 
 /** Largest candidate set this rule enumerates; the deleted body's bound. */
@@ -167,8 +166,11 @@ function candidatesOf(state: BoardState, view: PackingView, cells: CellId[]): Ce
  *
  * A star is a quota claim: the region still needs `need` stars, it has exactly
  * these `candidates` to spend them on, and this cell is in every placement. A
- * cross is a `pattern` claim: the enumeration proved the cell is in no
- * placement, and the source string names the enumeration and its two counts.
+ * cross is the enumeration fact: no placement of the region's stars uses it, and
+ * the source carries the region, its need and its candidate list - the three
+ * numbers the enumeration was run on. `proved` is the one cell, because the
+ * renderer writes one sentence per claim and the whole cross list in each would
+ * repeat the list once per cross.
  */
 function buildClaims(
   enumeration: RegionEnumeration,
@@ -192,19 +194,21 @@ function buildClaims(
     });
   }
 
-  if (crosses.length > 0) {
-    const source =
-      `${regionListLabel([enumeration.regionId])} still needs ${enumeration.need} ` +
-      `${enumeration.need === 1 ? 'star' : 'stars'}, has ${enumeration.candidates.length} ` +
-      `${enumeration.candidates.length === 1 ? 'candidate' : 'candidates'}, and every ` +
-      `valid placement of them`;
-    for (const cellId of crosses) {
-      claims.push({
-        cell: cellId,
-        value: 'cross',
-        reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: crosses },
-      });
-    }
+  for (const cellId of crosses) {
+    claims.push({
+      cell: cellId,
+      value: 'cross',
+      reason: {
+        kind: 'pattern' as const,
+        source: {
+          kind: 'placements' as const,
+          region: enumeration.regionId,
+          need: enumeration.need,
+          cells: enumeration.candidates,
+        },
+        proved: [cellId],
+      },
+    });
   }
 
   return claims;

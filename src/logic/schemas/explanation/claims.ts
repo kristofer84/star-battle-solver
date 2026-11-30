@@ -226,8 +226,55 @@ export type Reason =
   }
   /** A unit whose stars are packed into one contiguous run of empty cells. */
   | { kind: 'runCells'; unit: UnitRef; need: number; run: CellId[]; cells: CellId[] }
+  /**
+   * A unit that still needs two stars and has only three cells left.
+   *
+   * `run` is the three cells the unit has to spend both stars on; `cells` is what
+   * that forces here (the two ends of a consecutive run, or the third cell when
+   * two of the three touch), which is what makes the sentence say why *this* cell
+   * is a star instead of only that the unit is short.
+   */
+  | { kind: 'twoOfThreeInUnit'; unit: UnitRef; need: number; run: CellId[]; cells: CellId[] }
+  /**
+   * A unit that still needs one star in a pair of adjacent cells.
+   *
+   * Whichever of `pair` holds it, the cells across the pair cannot, so `cells`
+   * are crosses. `need` is the unit's shortfall, which is what makes the pair
+   * exclusive.
+   */
+  | { kind: 'oneOfTwoInUnit'; unit: UnitRef; need: number; pair: CellId[]; cells: CellId[] }
+  /**
+   * A 2×2 window that already holds its one star.
+   *
+   * A window holds at most one star, so every other open cell of `window` is a
+   * cross; `cells` is the set this claim rules out. `placedStars` is the count
+   * the rule read, so the sentence states the window's own capacity rather than
+   * assuming it.
+   */
+  | { kind: 'blockStar'; window: CellId[]; placedStars: number; cells: CellId[] }
+  /**
+   * A fish: `size` base units confine their remaining `remaining` stars to the
+   * same `size` cover units, so every other cell of the cover units is a cross.
+   */
+  | {
+    kind: 'fish';
+    size: number;
+    baseUnits: UnitRef[];
+    coverUnits: UnitRef[];
+    remaining: number;
+    cells: CellId[];
+  }
+  /**
+   * The empty-block permutation of a 2×2 block lattice (G26).
+   *
+   * Each block row and block column holds exactly one empty 2×2 block, so when
+   * one block is the only candidate left for both, it is empty. `blockRow` and
+   * `blockCol` are lattice indices (0-based); `block` is the block's four cells
+   * and `cells` the ones this claim crosses out.
+   */
+  | { kind: 'nRooks'; blockRow: number; blockCol: number; block: CellId[]; cells: CellId[] }
   /** An empty cell touches a star, so it is a cross. */
-  | { kind: 'adjacency'; star: CellId; cells: CellId[] }
+  | { kind: 'adjacency'; stars: CellId[]; cells: CellId[] }
   /** Every quota-respecting placement of a region's stars keeps `minStars` in `area`. */
   | { kind: 'projection'; region: number; area: Area; minStars: number; candidates: CellId[] }
   /** A unit needs more stars than its own cells outside a shared set can hold. */
@@ -284,7 +331,7 @@ export type Reason =
   | { kind: 'lastSharedCandidate'; units: UnitRef[]; cells: CellId[] }
   /** A case split: assuming the opposite dies, so this value holds. */
   | { kind: 'exhaustedCase'; assumption: { cell: CellId; value: 'star' | 'cross' }; contradiction: string; steps?: string[] }
-  /** A catalogue or mined rule, with the cells it proved. */
+  /** An enumerated or mined pattern, with the cells it proved. */
   | { kind: 'pattern'; source: PatternSource; proved: CellId[] };
 
 /**
@@ -314,12 +361,20 @@ export type LinePattern =
  * "region B needs 2 more stars in its 4 remaining cells, and every valid
  * arrangement..." inside the schema, so the wording could not be fixed centrally.
  * Each variant carries numbers, and the renderer writes the sentence.
+ *
+ * The last variant, a bare `catalogue` label, went when G1/G9/G19/G25/G26/G29 had
+ * their arguments typed: every one of them had numbers to carry (a window and its
+ * star, a unit and its run, a region and its candidate list, a fish's units, a
+ * block lattice position, a mined rule's boards). Nothing was left for a
+ * hand-written sentence, and leaving the variant in place only kept the door open.
  */
 export type PatternSource =
-  /** A named rule from the catalogue, e.g. "the 2×2 window R7C1 to R8C2". */
-  | { kind: 'catalogue'; label: string }
-  /** A mined pattern, named by id. */
-  | { kind: 'mined'; patternId: string }
+  /**
+   * A mined pattern: its id (the hint panel links it into the viewer), whether it
+   * is a pair pattern, the number of boards it was mined from and the constraint
+   * features it holds under.
+   */
+  | { kind: 'mined'; patternId: string; pair: boolean; occurrences: number; features: string[] }
   /** Every valid placement of a region's remaining stars. */
   | { kind: 'placements'; region: number; need: number; cells: CellId[] }
   /** A four-cell strip region whose stars all fall in one line. */

@@ -23,7 +23,7 @@ import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, fromSchemaCellState } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
-import { cellLabel, regionListLabel } from '../explanation/labels';
+import { blockLabel, regionListLabel } from '../explanation/labels';
 import type { PuzzleState, CellState as SolverCellState } from '../../../types/puzzle';
 import { subsetContainsStar } from '../../regionCandidatesCache';
 
@@ -57,11 +57,6 @@ function toPuzzleState(state: BoardState): PuzzleState {
     def: { size, starsPerUnit: state.starsPerLine, regions },
     cells,
   };
-}
-
-/** `R1C1 to R2C2`: the window's corners, in board coordinates. */
-function windowLabel(blockCells: CellId[], size: number): string {
-  return `${cellLabel(blockCells[0], size)} to ${cellLabel(blockCells[blockCells.length - 1], size)}`;
 }
 
 export const G1Schema: Schema = {
@@ -104,17 +99,17 @@ export const G1Schema: Schema = {
       // Case (a): at most one star per 2×2, and this one already has its star.
       if (starCount === 1) {
         if (empties.length === 0) continue;
-        // The window's one-star capacity is a pattern fact, not a unit quota, so
-        // it is stated as one: the window already holds a star, and that rules
-        // out every other cell of it. One claim per cross, all pointing at the
-        // same proved set.
+        // The window's one-star capacity is a 2×2 fact, not a unit quota, so it
+        // is stated as one: the window already holds a star, and that rules out
+        // every other cell of it. One claim per cross, all naming the same set.
         const claims: CellClaim[] = empties.map((cellId) => ({
           cell: cellId,
           value: 'cross',
           reason: {
-            kind: 'pattern',
-            source: { kind: 'catalogue', label: `The 2×2 window ${windowLabel(blockCells, size)}, which already holds its one star,` },
-            proved: empties,
+            kind: 'blockStar',
+            window: blockCells,
+            placedStars: starCount,
+            cells: empties,
           },
         }));
         applications.push({
@@ -164,7 +159,7 @@ export const G1Schema: Schema = {
               kind: 'exhaustedCase',
               assumption: { cell: empties[0], value: 'cross' },
               contradiction:
-                `the 2×2 window ${windowLabel(blockCells, size)} has to hold one of ` +
+                `the 2×2 window ${blockLabel(blockCells, size)} has to hold one of ` +
                 `${regionListLabel([regionId])}'s stars and its other three cells are already crosses.`,
             },
           },

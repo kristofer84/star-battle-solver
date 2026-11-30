@@ -69,3 +69,16 @@ export function blockLabel(cells: CellId[], size: number): string {
   const sorted = [...cells].sort((a, b) => a - b);
   return `${cellLabel(sorted[0], size)} to ${cellLabel(sorted[sorted.length - 1], size)}`;
 }
+
+/**
+ * The guide's name for a fish of each size: `X-Wing`, `Swordfish`, `4-Fish`.
+ *
+ * Lives here rather than in G25 because both the schema (which puts it in
+ * `params` for the hint panel) and the renderer (which puts it in the sentence)
+ * have to spell it the same way.
+ */
+export function fishName(fishSize: number): string {
+  if (fishSize === 2) return 'X-Wing';
+  if (fishSize === 3) return 'Swordfish';
+  return `${fishSize}-Fish`;
+}

@@ -134,7 +134,11 @@ describe('the renderer says what the claim says', () => {
     const claim: CellClaim = {
       cell: 5,
       value: 'star',
-      reason: { kind: 'pattern', source: { kind: 'mined', patternId: '161030' }, proved: [5] },
+      reason: {
+        kind: 'pattern',
+        source: { kind: 'mined', patternId: '161030', pair: false, occurrences: 12, features: [] },
+        proved: [5],
+      },
     };
     expect(renderClaims([claim], state)).not.toContain('undefined');
   });

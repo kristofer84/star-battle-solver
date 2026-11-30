@@ -234,7 +234,7 @@ describe('completion verdicts for one cell split', () => {
     expect(lastBranchPass.outcomes).toEqual(['G16_byAThread:no-completion']);
 
     const text = renderClaims(app.claims!, puzzleStateToBoardState(state));
-    expect(text).toContain('Assuming R1C3 as a star fails');
+    expect(text).toContain('If R1C3 were a star');
     expect(text).toContain('a full search finds no completion with that mark');
     expect(text).toContain('So R1C3 must be a cross');
 

@@ -97,7 +97,7 @@ describe('G16_byAThread', () => {
     expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
 
     const text = renderClaims(branchClaims(branches, marks), ctxOf(state).state);
-    expect(text).toContain('Assuming R3C4 as a cross fails');
+    expect(text).toContain('If R3C4 were a cross, the position dies');
     expect(text).toContain('must be a star');
   });
 });

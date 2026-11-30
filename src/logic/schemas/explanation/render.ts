@@ -14,6 +14,7 @@ import {
   cellLabel,
   cellListLabel,
   cellWord,
+  fishName,
   regionListLabel,
   starWord,
 } from './labels';
@@ -144,8 +145,8 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       // hypothesis, the forced marks, the rule that broke and the conclusion.
       // A case without prose gets the assumption and its contradiction.
       if (reason.steps && reason.steps.length > 0) return reason.steps.join(' ');
-      const assumed = `${cellLabel(reason.assumption.cell, size)} as ${reason.assumption.value === 'star' ? 'a star' : 'a cross'}`;
-      return `Assuming ${assumed} fails: ${reason.contradiction} So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+      const assumed = `${cellLabel(reason.assumption.cell, size)} were ${reason.assumption.value === 'star' ? 'a star' : 'a cross'}`;
+      return `If ${assumed}, the position dies: ${reason.contradiction}${reason.contradiction.endsWith('.') ? '' : '.'} So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
     }
 
     case 'pattern': {
@@ -153,10 +154,15 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const verdict = `so ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}`;
       const source = reason.source;
       switch (source.kind) {
-        case 'catalogue':
-          return `${source.label} rules out ${proved}, ${verdict}.`;
-        case 'mined':
-          return `Mined pattern [${source.patternId}] rules out ${proved}, ${verdict}.`;
+        case 'mined': {
+          // The rule's id, the boards it was mined from and the features it holds
+          // under are what the miner matched; the id stays inside `[...]` because
+          // `HintPanel.vue` renders it as a link into the viewer.
+          const family = source.pair ? 'Mined pair pattern' : 'Mined pattern';
+          const boards = `from ${source.occurrences} board${source.occurrences === 1 ? '' : 's'}`;
+          const features = source.features.length > 0 ? ` (${source.features.join(', ')})` : '';
+          return `${family} [${source.patternId}] ${boards}${features} rules out ${proved}, ${verdict}.`;
+        }
         case 'placements':
           return `${regionListLabel([source.region])} still needs ${source.need} ${starWord(source.need)} in its ${source.cells.length} remaining ${cellWord(source.cells.length)}, and every valid arrangement of them rules out ${proved}, ${verdict}.`;
         case 'stripInLine':
@@ -180,7 +186,9 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     case 'cageQuota': {
       const unit = unitLabel(reason.unit);
       const blocks = reason.blocks.map((cells) => blockLabel(cells, size)).join('; ');
-      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${reason.blocks.length} of its 2×2 blocks there lie wholly inside it (${blocks}), so each of them holds one of those stars and ${cellsVerdict(claim, reason.cells, size)}.`;
+      const blockWord = reason.blocks.length === 1 ? 'block lies' : 'blocks lie';
+      const one = reason.blocks.length === 1 ? 'one' : 'each';
+      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${reason.blocks.length} of its 2×2 ${blockWord} wholly inside it (${blocks}), so ${one} of them holds ${reason.blocks.length === 1 ? 'that star' : 'one of those stars'} and ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
     case 'packing': {
@@ -240,8 +248,11 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     }
 
     case 'adjacency': {
-      const star = cellLabel(reason.star, size);
-      return `Stars cannot touch, not even diagonally, so every empty cell next to the star at ${star} must be a cross: ${cellListLabel(reason.cells, size, 8)}.`;
+      // One star or several: the rule is the same, and a run of three that forces
+      // two stars rules out its neighbourhood from both of them at once.
+      const stars = cellListLabel(reason.stars, size, 8);
+      const which = reason.stars.length === 1 ? 'the star' : 'the stars';
+      return `Stars cannot touch, not even diagonally, so every empty cell next to ${which} at ${stars} must be a cross: ${cellListLabel(reason.cells, size, 8)}.`;
     }
 
     case 'projection': {
@@ -307,6 +318,43 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const otherCells = cellListLabel(reason.otherCells, size, 8);
       const verdict = reason.otherNeed === 1 ? 'it is a star' : 'they must all be stars';
       return `${other} still needs ${reason.otherNeed} ${starWord(reason.otherNeed)} and has only ${otherCells} left, so ${verdict}. Those cells are already spoken for, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'twoOfThreeInUnit': {
+      // The quota alone does not force a cell here: two stars in three cells is
+      // three ways to place them. What forces the ends is that no two stars can
+      // touch, so the sentence has to name the run it read.
+      const unit = unitLabel(reason.unit);
+      const run = cellListLabel(reason.run, size, 8);
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${run} left, and no two of those ${cellWord(reason.run.length)} can both hold a star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'oneOfTwoInUnit': {
+      const unit = unitLabel(reason.unit);
+      const pair = cellListLabel(reason.pair, size, 8);
+      const direction = reason.unit.kind === 'row' ? 'above and below' : 'to the left and right of';
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${pair} left, so one of the pair holds it. Whichever one does, every cell ${direction} the pair touches one of them, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'blockStar': {
+      const window = blockLabel(reason.window, size);
+      const held = reason.placedStars === 1 ? 'its star' : `${reason.placedStars} stars`;
+      return `The 2×2 window ${window} already holds ${held}, and a window holds at most one star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'fish': {
+      // A fish is named by its size, not by an id: `X-Wing`, `Swordfish`,
+      // `4-Fish`. The base and cover units are the list the rule enumerated.
+      const baseKind = reason.baseUnits[0]?.kind === 'column' ? 'column' : 'row';
+      const coverKind = baseKind === 'row' ? 'column' : 'row';
+      const base = bandLabel(reason.baseUnits.map((unit) => unit.index), baseKind);
+      const cover = bandLabel(reason.coverUnits.map((unit) => unit.index), coverKind);
+      return `${fishName(reason.size)} on ${base}: its ${reason.remaining} remaining ${starWord(reason.remaining)} fit only in ${cover}. No other cell of ${cover} can then hold a star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'nRooks': {
+      const block = blockLabel(reason.block, size);
+      return `Block row ${reason.blockRow + 1} and block column ${reason.blockCol + 1} each hold exactly one empty 2×2 block, and the block at ${block} is the only candidate left for both, so it is empty: ${cellsVerdict(claim, reason.cells, size)}.`;
     }
   }
 }

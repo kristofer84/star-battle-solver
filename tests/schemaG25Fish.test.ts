@@ -97,13 +97,25 @@ describe('G25_fish', () => {
       starsRequired: 2,
     });
 
-    expect(app.claims?.every((claim) => claim.reason.kind === 'pattern')).toBe(true);
+    // The fish as a typed reason: its size, the base units it read, the cover
+    // units that hold the stars and how many stars are still to place.
+    expect(app.claims?.every((claim) => claim.reason.kind === 'fish')).toBe(true);
+    expect(app.claims?.[0].reason).toEqual({
+      kind: 'fish',
+      size: 2,
+      baseUnits: [{ kind: 'row', index: 2 }, { kind: 'row', index: 5 }],
+      coverUnits: [{ kind: 'column', index: 3 }, { kind: 'column', index: 7 }],
+      remaining: 2,
+      cells: [13],
+    });
     const expected = [
       [2, 4], [2, 8], [4, 4], [4, 8], [5, 4], [5, 8], [7, 4], [7, 8],
       [8, 4], [8, 8], [9, 4], [9, 8], [10, 4], [10, 8],
     ]
       .map(([row, col]) =>
-        `X-Wing on rows 3 and 6 (2 stars confined to columns 4 and 8) rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
+        'X-Wing on rows 3 and 6: its 2 remaining stars fit only in columns 4 and 8. '
+        + 'No other cell of columns 4 and 8 can then hold a star, '
+        + `so R${row}C${col} must be a cross.`)
       .join(' ');
     expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
   });
@@ -121,7 +133,9 @@ describe('G25_fish', () => {
 
     const expected = [[5, 4], [5, 5], [9, 4], [9, 5]]
       .map(([row, col]) =>
-        `X-Wing on columns 2 and 7 (2 stars confined to rows 5 and 9) rules out R${row}C${col}, so R${row}C${col} must be a cross.`)
+        'X-Wing on columns 2 and 7: its 2 remaining stars fit only in rows 5 and 9. '
+        + 'No other cell of rows 5 and 9 can then hold a star, '
+        + `so R${row}C${col} must be a cross.`)
       .join(' ');
     expect(buildSchemaNarrative(app!, state).baseExplanation).toBe(expected);
   });

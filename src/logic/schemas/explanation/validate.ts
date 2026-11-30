@@ -28,6 +28,11 @@ function cellsOf(reason: Reason): number[] | null {
     case 'bandFill':
     case 'windows':
     case 'runCells':
+    case 'twoOfThreeInUnit':
+    case 'oneOfTwoInUnit':
+    case 'blockStar':
+    case 'fish':
+    case 'nRooks':
     case 'adjacency':
     case 'sharedQuota':
     case 'differential':

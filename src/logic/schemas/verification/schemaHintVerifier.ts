@@ -360,6 +360,11 @@ function narrowReasonToCell(reason: CellClaim['reason'], cellId: number): CellCl
     case 'seaIsolation':
     case 'caseCommon':
     case 'otherUnitStars':
+    case 'twoOfThreeInUnit':
+    case 'oneOfTwoInUnit':
+    case 'blockStar':
+    case 'fish':
+    case 'nRooks':
       return { ...reason, cells: only(reason.cells) };
     case 'unitQuota':
       return reason;

@@ -169,7 +169,7 @@ describe('G32_byAThreadAtSea', () => {
     expect(app.deductions).toEqual([{ cell: 9 * 10 + 1, type: 'forceStar' }]);
 
     const text = renderClaims(app.claims!, ctxOf(state).state);
-    expect(text).toContain('Assuming R10C2 as a cross fails');
+    expect(text).toContain('If R10C2 were a cross, the position dies');
     expect(text).toContain('row 10 could no longer reach 2 stars');
     expect(text).toContain('So R10C2 must be a star');
   });

@@ -115,9 +115,9 @@ describe('G12_squareCounting', () => {
 
     expect(stars!.claims).toBeDefined();
     expect(renderClaims(stars!.claims!, puzzleStateToBoardState(state))).toBe(
-      'Assuming R1C1 as a cross fails: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
+      'If R1C1 were a cross, the position dies: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
       'and every such packing uses R1C1. So R1C1 must be a star. ' +
-      'Assuming R2C3 as a cross fails: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
+      'If R2C3 were a cross, the position dies: rows 1–2 place their remaining stars in non-overlapping 2×2 windows, ' +
       'and every such packing uses R2C3. So R2C3 must be a star.',
     );
     // The claim is the case split: the assumption (a cross) is what dies, and

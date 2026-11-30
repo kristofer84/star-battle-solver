@@ -175,20 +175,23 @@ function findForcedEmptyBlock(rows: BlockRowInfo[], cols: BlockColInfo[]): Block
 /**
  * The typed reason for the forced block, or null when nothing is left to mark.
  *
- * The empty-block permutation is a catalogue rule about the block lattice, not
- * an arithmetic derivation over one unit, so the reason is `pattern`: the source
- * is the permutation instance (its block row and block column, built from the
- * same fields the deduction used) and `proved` is the block's cells.
+ * The argument is about the block lattice, so the reason carries the lattice
+ * position it read (block row and block column, 0-based), the block it proved
+ * empty and the cells still open in it. `cells` is the marked set: the block is
+ * empty, so every open cell of it is a cross.
  */
 function rooksClaims(block: BlockInfo, forcedEmpty: CellId[]): CellClaim[] | null {
   if (forcedEmpty.length === 0) return null;
-  const source =
-    `The empty-block permutation of block column ${block.bCol + 1} and block row ${block.bRow + 1}`;
   return forcedEmpty.map((cellId) => ({
     cell: cellId,
     value: 'cross' as const,
-    // `proved` is this cell: the renderer writes one sentence per claim.
-    reason: { kind: 'pattern' as const, source: { kind: 'catalogue' as const, label: source }, proved: [cellId] },
+    reason: {
+      kind: 'nRooks' as const,
+      blockRow: block.bRow,
+      blockCol: block.bCol,
+      block: block.cells,
+      cells: forcedEmpty,
+    },
   }));
 }
 

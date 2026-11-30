@@ -62,7 +62,7 @@ describe('G21_bandBlockDeficit', () => {
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseExplanation).toBe(
-      'Assuming R3C5 as a star fails: columns 3–4 would then have to place the 3 stars it still needs '
+      'If R3C5 were a star, the position dies: columns 3–4 would then have to place the 3 stars it still needs '
       + 'in the 6 cells that do not touch R3C5, and the 2 disjoint 2×2 blocks that cover those cells and '
       + 'hold no star can take at most 2 of them. So R3C5 must be a cross.',
     );

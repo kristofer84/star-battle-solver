@@ -85,23 +85,22 @@ describe('G1_blockSingleStar', () => {
     ]);
 
     const board = puzzleStateToBoardState(state);
+    // One claim per cross, all naming the same window and the same ruled-out set,
+    // so the sentence renders once.
     expect(renderClaims(claimsOf(app), board)).toBe(
-      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
-      'so R1C2 must be a cross. ' +
-      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
-      'so R2C1 must be a cross. ' +
-      'The 2×2 window R1C1 to R2C2, which already holds its one star, rules out R1C2, R2C1 and R2C2, ' +
-      'so R2C2 must be a cross.',
+      'The 2×2 window R1C1 to R2C2 already holds its star, and a window holds at most one star, ' +
+      'so R1C2, R2C1 and R2C2 must all be crosses.',
     );
 
-    // The claim is the window rule, and it proves the three cells the window
-    // still leaves open (the star at R1C1 is not one of them).
+    // The window rule as a typed reason: the four cells of the window, the star
+    // count it read and the cells it rules out.
     const [first] = claimsOf(app);
-    expect(first.reason.kind).toBe('pattern');
-    if (first.reason.kind === 'pattern') {
-      expect(first.reason.proved).toEqual([1, 10, 11]);
-      expect(first.reason.source.kind === 'catalogue' && first.reason.source.label).toContain('R1C1 to R2C2');
-    }
+    expect(first.reason).toEqual({
+      kind: 'blockStar',
+      window: [0, 1, 10, 11],
+      placedStars: 1,
+      cells: [1, 10, 11],
+    });
 
     // The narrative highlights the cells the claims name.
     const narrative = buildSchemaNarrative(app, state);
@@ -125,7 +124,7 @@ describe('G1_blockSingleStar', () => {
 
     const board = puzzleStateToBoardState(state);
     expect(renderClaims(claimsOf(app!), board)).toBe(
-      'Assuming R3C4 as a cross fails: the 2×2 window R3C3 to R4C4 has to hold one of region 10\'s stars ' +
+      'If R3C4 were a cross, the position dies: the 2×2 window R3C3 to R4C4 has to hold one of region 10\'s stars ' +
       'and its other three cells are already crosses. So R3C4 must be a star.',
     );
 
