@@ -151,7 +151,11 @@ export function renderExplanation(
         if (reason === 'singleCandidate') {
           lines.push(`${regionName} contributes its 1 star to this band at its only candidate cell${placed}.`);
         } else if (reason === 'allCandidatesInBand') {
-          lines.push(`${regionName} has all ${quota} of its star${plural} in this band${placed}.`);
+          lines.push(
+            quota === 1
+              ? `${regionName} has its only star in this band${placed}.`
+              : `${regionName} has both of its stars in this band${placed}.`
+          );
         } else if (reason === 'allGlobalCandidatesForced') {
           lines.push(`${regionName} contributes ${quota} star${plural} to this band${placed}.`);
         } else {

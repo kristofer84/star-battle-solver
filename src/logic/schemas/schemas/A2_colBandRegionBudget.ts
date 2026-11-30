@@ -253,6 +253,9 @@ export const A2Schema: Schema = {
         if (candInTargetBand.length === 0) continue;
 
         const otherPartialInfosForExpl = partialInfos.filter(i => i.region !== info.region);
+        // Same rule as the bounded path below: a lower-bound quota cannot be
+        // subtracted from an exact band figure without leaving an over-claim.
+        if (otherPartialInfosForExpl.some((other) => getQuotaReason(other) === 'computed')) continue;
         applications.push({
           schemaId: 'A2_colBand_regionBudget',
           params: { cols, targetRegionId: info.region.id, starsInBand: moreNeededInBand },
@@ -300,6 +303,18 @@ export const A2Schema: Schema = {
         }
         const target = targetInfo.region;
         const otherPartialInfos = partialInfos.filter(info => info.region !== target);
+
+        // Every quota this argument subtracts has to be exact. `computed` comes
+        // from getRegionBandQuota, which returns a lower bound: subtracting a
+        // lower bound leaves an upper bound, so "the target places exactly N"
+        // would over-claim. The reader cannot reproduce the sum either, and a
+        // reader who asks "what if that region placed two instead of one" is
+        // right to. Refuse the case rather than explain a number that is only
+        // an upper bound.
+        const everyOtherQuotaExact = otherPartialInfos.every(
+          (info) => getQuotaReason(info) !== 'computed'
+        );
+        if (!everyOtherQuotaExact) continue;
 
         const starsForcedOtherPartial = allPartialHaveKnownQuotas
           ? (totalPartialQuota - targetInfo.quota)
