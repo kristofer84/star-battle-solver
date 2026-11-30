@@ -92,30 +92,11 @@ describe('Integration Tests: Complete Puzzle Solving', () => {
     }
     
     // Verify that earlier techniques appear before later ones. The basics and
-    // the counting rules are schemas now (trivial-marks G34, square-counting
-    // G12, composite-shapes G14), so the only live row is the schema pass.
-    const basicTechniques: TechniqueId[] = [
-      'schema-based',
-    ];
-
-    const countingTechniques: TechniqueId[] = [
-      'finned-counts',
-    ];
-    
-    // If we see any counting technique, we should have seen basic techniques first
-    const firstCountingIndex = techniqueOrder.findIndex(t => 
-      countingTechniques.includes(t)
-    );
-    
-    if (firstCountingIndex !== -1) {
-      // Check that we used some basic techniques before counting
-      const techniquesBeforeCounting = techniqueOrder.slice(0, firstCountingIndex);
-      const hasBasicTechniques = techniquesBeforeCounting.some(t => 
-        basicTechniques.includes(t)
-      );
-      
-      expect(hasBasicTechniques).toBe(true);
-    }
+    // the counting rules are schemas now (trivial-marks G34, undercount G5,
+    // overcount G6, composite-shapes G14), so the only registry row is the schema
+    // pass and the walk can report nothing else. The disabled finned-counts
+    // counting row was deleted.
+    expect(new Set(techniqueOrder)).toEqual(new Set<TechniqueId>(['schema-based']));
   });
 
   it('handles partially solved puzzles correctly', async () => {

@@ -6,7 +6,6 @@ import { contextNow, contextYield, resolveSolverContext, setActiveSolverContext 
 import { analyzeDeductionsWithContext } from './mainSolver';
 import { filterValidDeductions, mergeDeductions } from './deductionUtils';
 import { buildPuzzleCache, setActivePuzzleCache, clearActivePuzzleCache } from './puzzleCache';
-import { findFinnedCountsResult } from './techniques/finnedCounts';
 import { findSchemaBasedResult } from './techniques/schemaBased';
 import { techniqueNameById } from './techniqueNames';
 
@@ -18,7 +17,9 @@ export interface Technique {
   /**
    * Registered but not run: the body returns null pending a rewrite. Kept in the
    * list so the guide, the technique manager and the ordering stay honest about
-   * what exists. `liveTechniques` filters them out.
+   * what exists. `liveTechniques` filters them out. No row carries it today;
+   * the two bodies that did (finned-counts, set-differentials) were deleted
+   * rather than kept as null stubs.
    */
   disabled?: boolean;
   /**
@@ -33,10 +34,10 @@ export interface Technique {
 /**
  * Techniques in difficulty order.
  *
- * Ordering principles:
+ * Ordering principles, as they were when the rules were separate rows:
  *   1. Basics (trivial, cheap, always applicable) first.
  *   2. Exclusion-family before counting — they're still O(n²) and very effective.
- *   3. Counting techniques (finned-counts) in the middle.
+ *   3. Counting techniques in the middle.
  *   4. Shape/pattern idiosyncrasies after counting.
  *   5. The schema engine last, which by now carries every search-shaped rule.
  *
@@ -45,8 +46,10 @@ export interface Technique {
  * is O(n³+) and should only run when simpler deductions are exhausted.
  *
  * After port 35 the basics, the exclusion family and the projection row are all
- * schemas, so the registry holds two rows: the disabled `finned-counts` body and
- * the schema pass, which is every rule.
+ * schemas, so the registry holds one row: the schema pass. The last non-schema
+ * row, the disabled `finned-counts` counting body, was deleted (it returned null
+ * unconditionally; finned counting is not implemented, and its counting ground
+ * is G5_undercount / G6_overcount).
  */
 export const techniquesInOrder: Technique[] = [
   // ── Basics ──────────────────────────────────────────────────────────────────
@@ -66,13 +69,7 @@ export const techniquesInOrder: Technique[] = [
   //    square-counting, undercounting and overcounting are G15/G12/G5/G6
   //    schemas now) ──────────────────────────────────────────────────────────
   //    partial-undercounting is G20_partialUndercount; see src/logic/schemas/schemas/.
-  {
-    id: 'finned-counts',
-    name: techniqueNameById['finned-counts'],
-    disabled: true,
-    expensive: true,
-    findResult: findFinnedCountsResult,
-  },
+  //    finned-counts had a row here; the body returned null and was deleted.
   //    composite-shapes is G14_compositeShapes, a tier-3 schema now.
   //    at-sea is G31_atSea, a tier-3 schema now.
   // ── Shape / pattern idiosyncrasies ──────────────────────────────────────────

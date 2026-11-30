@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:json": "vitest run --reporter=json --outputFile=vitest-output.json",
+    "test:coverage": "vitest run --coverage",
     "test:fast": "vitest run --exclude tests/propertyTests.test.ts --exclude 'tests/regressions/**' --exclude 'tests/**/*Board*.test.ts' --exclude tests/undercounting.test.ts --exclude tests/overcounting.test.ts",
     "test:slow": "vitest run tests/propertyTests.test.ts tests/undercounting.test.ts tests/overcounting.test.ts tests/testExampleBoard.test.ts tests/testExampleBoardComplete.test.ts tests/testExampleBoardWithVerification.test.ts tests/testBoardValidation.test.ts tests/regressions/entanglementPatternUserBoardSoundness.test.ts tests/regressions/exampleBoardHintsStayConsistent.test.ts tests/regressions/iteration8CountTechniquesSoundness.test.ts tests/regressions/midBoardSchemaHintSoundness.test.ts tests/regressions/pressuredExclusionRejectsCentreCell.test.ts tests/regressions/region7LShapeStructure.test.ts tests/regressions/undercountingRowZeroRegionThree.test.ts",
     "benchmark": "npx tsx scripts/benchmark.mts",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@types/node": "^22.7.4",
     "@vitejs/plugin-vue": "^5.0.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "fast-check": "^4.3.0",
     "jsdom": "^27.2.0",
     "typescript": "^5.5.0",

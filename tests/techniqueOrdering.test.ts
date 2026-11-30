@@ -22,23 +22,18 @@ describe('Technique Ordering', () => {
     // The basics and the whole exclusion family are schemas now (trivial-marks
     // G34, cross-empty-patterns G33, forced-placement G35, exclusion G7,
     // pressured exclusion G8, adjacent exclusion G17, shared row/column G18,
-    // band block deficit G21), so the counting row is the first registry row and
-    // the schema pass is the last.
-    expect(ids[0]).toBe('finned-counts');
-    expect(ids[1]).toBe('schema-based');
+    // band block deficit G21), and the last non-schema row, the disabled
+    // finned-counts counting body, was deleted after port 35. The schema pass is
+    // therefore the only registry row: first and last.
+    expect(ids).toEqual(['schema-based']);
 
     const index = (id: TechniqueId) => ids.indexOf(id);
-    expect(index('finned-counts')).toBeLessThan(index('schema-based'));
-
-    // The search-shaped rules (by-a-thread-at-sea, at-sea, by-a-thread,
-    // entanglement-patterns, entanglement) are tier-3 schemas now, so the schema
-    // entry is the last row.
     expect(index('schema-based')).toBe(ids.length - 1);
 
-    // Registered-but-disabled rows are named, and liveTechniques excludes them.
+    // Nothing is registered-but-disabled any more, and liveTechniques agrees.
     const disabled = techniquesInOrder.filter((t) => t.disabled).map((t) => t.id).sort();
-    expect(disabled).toEqual(['finned-counts']);
-    expect(liveTechniques.length).toBe(techniquesInOrder.length - disabled.length);
+    expect(disabled).toEqual([]);
+    expect(liveTechniques.length).toBe(techniquesInOrder.length);
   });
 
   it('selects by tier first, then registry row — never by hint kind', () => {
@@ -104,7 +99,6 @@ describe('Technique Ordering', () => {
     // is the rule now.
     const allTechniqueIds: TechniqueId[] = [
       'square-counting',
-      'finned-counts',
       'schema-based',
     ];
 
@@ -128,9 +122,10 @@ describe('Technique Ordering', () => {
     // are G22-G26, minus region-candidates, partial-undercounting and
     // band-block-deficit, which are G19-G21, minus line-case-split and
     // forcing-chains, which are G28 and G27 branch schemas, and minus
-    // entanglement-patterns and entanglement, which are G29 and G30.
-    expect(techniquesInOrder).toHaveLength(2);
-    // finned-counts is the one registered body that still returns null.
+    // entanglement-patterns and entanglement, which are G29 and G30, and minus
+    // finned-counts, whose body returned null and was deleted.
+    expect(techniquesInOrder).toHaveLength(1);
+    // No row is registered-but-disabled, so the live set is the whole registry.
     expect(liveTechniques).toHaveLength(1);
   });
 

@@ -9,7 +9,6 @@ import type { PuzzleState, Coords } from '../types/puzzle';
  * views that techniques compute over and over:
  *   - regionCellsById: per-region cell list (avoids the full O(n²) scan that
  *     helpers.regionCells does on every call)
- *   - regionEmptyCellsById: per-region empty cells (lazy)
  *   - cellsByRegion: same data, keyed by region id, eager build
  */
 export interface PuzzleCache {
@@ -21,8 +20,6 @@ export interface PuzzleCache {
   regionEmpties: Map<number, number>;
   /** All cells for region id (regardless of cell state). Built once. */
   regionCellsById: Map<number, Coords[]>;
-  /** Empty cells per region. Lazy: built on first access via getRegionEmptyCells. */
-  _regionEmptyCellsById: Map<number, Coords[]>;
 }
 
 export function buildPuzzleCache(state: PuzzleState): PuzzleCache {
@@ -65,7 +62,6 @@ export function buildPuzzleCache(state: PuzzleState): PuzzleCache {
     regionStars,
     regionEmpties,
     regionCellsById,
-    _regionEmptyCellsById: new Map(),
   };
 }
 
@@ -98,25 +94,4 @@ export function clearActivePuzzleCache(): void {
 export function getPuzzleCache(state: PuzzleState): PuzzleCache {
   if (_active && _active.state === state) return _active.cache;
   return buildPuzzleCache(state);
-}
-
-/** Lazy view: cached empty-cell list per region. */
-export function getRegionEmptyCells(cache: PuzzleCache, regionId: number): Coords[] {
-  const existing = cache._regionEmptyCellsById.get(regionId);
-  if (existing) return existing;
-  const all = cache.regionCellsById.get(regionId) ?? [];
-  // We don't have state here, so we can't filter by state.cells. Callers that
-  // need this should compute it themselves or use the variant below.
-  return all; // placeholder — see getRegionEmptyCellsFromState
-}
-
-/** Variant that has access to state, so it can filter and cache. */
-export function getRegionEmptyCellsFromState(state: PuzzleState, regionId: number): Coords[] {
-  const cache = getPuzzleCache(state);
-  const existing = cache._regionEmptyCellsById.get(regionId);
-  if (existing) return existing;
-  const all = cache.regionCellsById.get(regionId) ?? [];
-  const empties = all.filter((c) => state.cells[c.row][c.col] === 'empty');
-  cache._regionEmptyCellsById.set(regionId, empties);
-  return empties;
 }

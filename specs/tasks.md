@@ -109,21 +109,15 @@
   - **Property 18: Composite shape hints include all regions**
   - **Validates: Requirements 10.4**
 
-- [x] 6. Implement finned counts technique
-  - Create finnedCounts.ts module
-  - Detect counting arguments that hold except for specific fin cells
-  - Perform case analysis on fin cells to derive forced moves
-  - Generate hints explaining the main counting argument and the fin exception
-  - _Requirements: 9.1, 9.3_
+- [ ] 6. Finned counts: not implemented
+  - The `finnedCounts.ts` placeholder returned `null` and was deleted rather than shipped
+  - The counting ground is `G5_undercount` / `G6_overcount`; a fin would be an exception set
+  - _Requirements: 9.1, 9.3_ (unmet)
 
-- [x] 6.1 Write unit test for finned count with single fin
-
-
-
-
-  - Test specific example of finned counting pattern
-  - Verify hint highlights both main shape and fin cells
-  - _Requirements: 9.1, 9.3_
+- [ ] 6.1 Unit test for finned count: not applicable
+  - Its tests were deleted with the body; the deletion is guarded by
+    `tests/regressions/iteration8CountTechniquesSoundness.test.ts`, which asks
+    `G5`/`G6` the same question on the iteration-8 board
 
 - [x] 7. Implement squeeze technique
   - Create squeeze.ts module

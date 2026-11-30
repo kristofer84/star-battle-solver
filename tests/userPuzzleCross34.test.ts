@@ -1,34 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
+import { parsePuzzleString } from './helpers/parsePuzzleString';
 import { findNextHint } from '../src/logic/techniques';
 
-function parsePuzzle(puzzleStr: string): PuzzleState {
-  const lines = puzzleStr.trim().split('\n').map((l) => l.trim());
-  const regions: number[][] = [];
-  for (let r = 0; r < 10; r += 1) {
-    const cells = lines[r].split(/\s+/);
-    const regionRow: number[] = [];
-    for (let c = 0; c < 10; c += 1) {
-      const m = cells[c].match(/^(\d+)([xs]?)$/);
-      if (!m) throw new Error(`Bad cell at (${r},${c}): ${cells[c]}`);
-      regionRow.push(parseInt(m[1], 10));
-    }
-    regions.push(regionRow);
-  }
-
-  const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
-  for (let r = 0; r < 10; r += 1) {
-    const cells = lines[r].split(/\s+/);
-    for (let c = 0; c < 10; c += 1) {
-      const m = cells[c].match(/^(\d+)([xs]?)$/);
-      if (!m) continue;
-      const marker = m[2];
-      if (marker === 's') state.cells[r][c] = 'star';
-      else if (marker === 'x') state.cells[r][c] = 'cross';
-    }
-  }
-  return state;
-}
 
 describe('User puzzle: (3,4) cross via combined constraints', () => {
   // The puzzle the user described:
@@ -51,7 +24,7 @@ describe('User puzzle: (3,4) cross via combined constraints', () => {
 7x 7x 9s 9x 9s 8x 8x 8x 8x 8x`;
 
   it('eventually derives (3,4) as a cross', async () => {
-    const state = parsePuzzle(puzzle);
+    const state = parsePuzzleString(puzzle);
 
     // Iterate hints up to a small bound; we expect (3,4) to be crossed.
     let crossedAtHint = -1;

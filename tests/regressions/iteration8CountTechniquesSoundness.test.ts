@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { findNextHint } from '../../src/logic/techniques';
-import { findFinnedCountsHint } from '../../src/logic/techniques/finnedCounts';
+import { G5Schema } from '../../src/logic/schemas/schemas/G5_undercount';
+import { G6Schema } from '../../src/logic/schemas/schemas/G6_overcount';
 import { G10Schema } from '../../src/logic/schemas/schemas/G10_squeeze';
 import { puzzleStateToBoardState } from '../../src/logic/schemas/model/state';
 import type { SchemaApplication } from '../../src/logic/schemas/types';
@@ -21,6 +22,11 @@ import { expectQuotaRespected } from '../helpers/techniqueAssertions';
  *     of (2,5).
  *   - debugSqueezeIteration8.test.ts   squeeze put stars at (4,1) and (4,3)
  *     instead of (4,4) and (4,6).
+ *
+ * `finned-counts` no longer exists: the body returned null unconditionally and
+ * was deleted (finned counting is not implemented). The count itself is the
+ * G5_undercount / G6_overcount schema pair, so the first guard now reads that
+ * pair on the same state. Squeeze is G10_squeeze.
  */
 
 const EXAMPLE_REGIONS = [
@@ -121,9 +127,12 @@ function stateAfterEightHints(): Promise<PuzzleState> {
 }
 
 describe('iteration 8 of the example board: counting techniques stay sound', () => {
-  it('finned-counts does not force a star on a solution cross', async () => {
+  it('finned counting ground (G5/G6) does not force a star on a solution cross', async () => {
+    // The finned-counts body is gone; the count it claimed to make is G5/G6.
     const state = await stateAfterEightHints();
-    const hint = findFinnedCountsHint(state);
+    const ctx = { state: puzzleStateToBoardState(state), puzzleState: state };
+    const apps = [...(await G5Schema.apply(ctx)), ...(await G6Schema.apply(ctx))];
+    const hint = schemaMarksAsHint(apps, state.def.size);
     if (hint) expectQuotaRespected(state, hint);
 
     const cells = hint ? hint.resultCells.map((c) => `${c.row},${c.col}`) : [];

@@ -63,18 +63,15 @@ describe('Integration Tests: Counting Category', () => {
     expect(app!.params.forced).toEqual([35]);
   });
 
-  it('identifies finned counts', async () => {
-    // Just verify the technique is registered and can be called
-    const hasFinnedCounts = techniquesInOrder.some(t => t.id === 'finned-counts');
-    expect(hasFinnedCounts).toBe(true);
-    
-    const state = makeState();
-    const tech = techniquesInOrder.find(t => t.id === 'finned-counts');
-    if (tech) {
-      const result = await tech.findResult(state);
-      const hint = result.type === 'hint' ? result.hint : null;
-      expect(hint === null || (hint.technique === 'finned-counts' && Array.isArray(hint.resultCells))).toBe(true);
-    }
+  it('reaches finned counting ground through G5_undercount and G6_overcount', async () => {
+    // There is no finned counting rule: the old `finned-counts` body returned
+    // null unconditionally and was deleted. What its row shared is the count
+    // itself, which is G5_undercount on the deficit side and G6_overcount on the
+    // saturated side.
+    initSchemas();
+    expect(getSchema('G5_undercount')).toBeDefined();
+    expect(getSchema('G6_overcount')).toBeDefined();
+    expect(techniquesInOrder.map((t) => t.id as string)).not.toContain('finned-counts');
   });
 
   it('reaches set differentials through G11_setDifferentials', async () => {

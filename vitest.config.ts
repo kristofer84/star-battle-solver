@@ -49,5 +49,30 @@ export default defineConfig({
     // never build a jsdom window; only the file carrying the docblock does.
     // maxWorkers is left at vitest's default (one fork per CPU) because the
     // board-sized walks in the slow set are CPU bound.
+    //
+    // Coverage (review P2-14): `npm run test:coverage` runs the whole suite with
+    // `@vitest/coverage-v8` and reports `src/logic` only. That is the layer a new
+    // technique lands in, so it is the layer that needs a floor; the UI and the
+    // store are exercised through it. Thresholds are the measured value of the
+    // run recorded beside them, rounded down: a change that drops `src/logic`
+    // below this fails the run instead of landing untested.
+    coverage: {
+      provider: 'v8',
+      include: ['src/logic/**/*.ts'],
+      reporter: ['text-summary'],
+      // Keep the number even when a test flakes: the run that establishes the
+      // floor is the same run whose failures you want to look at.
+      reportOnFailure: true,
+      // Measured on 2026-11-30 over the full suite (96 files, 581 tests):
+      // statements 89.34%, branches 87.13%, functions 93.43%, lines 89.34%.
+      // The floor is that run rounded down, so a new technique cannot land
+      // without tests and a deletion of tests trips the gate.
+      thresholds: {
+        statements: 89,
+        branches: 87,
+        functions: 93,
+        lines: 89,
+      },
+    },
   },
 });

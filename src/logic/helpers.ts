@@ -342,58 +342,6 @@ export function findTwoByTwoBlocks(state: PuzzleState, cells: Coords[]): Coords[
   return blocks;
 }
 
-export function maxStarsWithTwoByTwo(state: PuzzleState, cells: Coords[], existingStars: Coords[]): number {
-  // More sophisticated max star computation considering 2×2 constraints
-  // This is used by overcounting technique
-  const existing = countStars(state, cells);
-  const empties = emptyCells(state, cells);
-  
-  // Use a greedy approach: try to place as many stars as possible
-  // while respecting 2×2 constraints
-  let maxCount = existing;
-  const placed = new Set(existingStars.map((c) => `${c.row},${c.col}`));
-  
-  for (const empty of empties) {
-    // Check if placing a star here would violate 2×2 constraint
-    let canPlace = true;
-    
-    // Check all 2×2 blocks containing this cell
-    for (let dr = -1; dr <= 0; dr += 1) {
-      for (let dc = -1; dc <= 0; dc += 1) {
-        const blockTopLeft = { row: empty.row + dr, col: empty.col + dc };
-        if (
-          blockTopLeft.row >= 0 &&
-          blockTopLeft.col >= 0 &&
-          blockTopLeft.row < state.def.size - 1 &&
-          blockTopLeft.col < state.def.size - 1
-        ) {
-          const block: Coords[] = [
-            blockTopLeft,
-            { row: blockTopLeft.row, col: blockTopLeft.col + 1 },
-            { row: blockTopLeft.row + 1, col: blockTopLeft.col },
-            { row: blockTopLeft.row + 1, col: blockTopLeft.col + 1 },
-          ];
-          
-          // Count stars already in this block
-          const starsInBlock = block.filter((c) => placed.has(`${c.row},${c.col}`)).length;
-          if (starsInBlock >= 1) {
-            canPlace = false;
-            break;
-          }
-        }
-      }
-      if (!canPlace) break;
-    }
-    
-    if (canPlace) {
-      maxCount += 1;
-      placed.add(`${empty.row},${empty.col}`);
-    }
-  }
-  
-  return maxCount;
-}
-
 // ============================================================================
 // Pattern Matching for Idiosyncratic Techniques
 // ============================================================================

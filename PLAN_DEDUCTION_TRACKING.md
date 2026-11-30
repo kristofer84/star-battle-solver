@@ -160,8 +160,8 @@ These should always emit deductions, even when producing hints:
    - Emit `CellDeduction` (forceEmpty) for eliminated cells
 6. **Overcounting** (`overcounting.ts`)
    - Similar to undercounting
-7. **Finned Counts** (`finnedCounts.ts`)
-   - Emit `ExclusiveSetDeduction` and area bounds
+7. **Finned Counts** (`finnedCounts.ts`) - never implemented, file deleted
+   - Was to emit `ExclusiveSetDeduction` and area bounds; the counting ground is `G5`/`G6`
 8. **Composite Shapes** (`compositeShapes.ts`)
    - Emit `ExclusiveSetDeduction` and area bounds
 
@@ -225,7 +225,7 @@ These should always emit deductions, even when producing hints:
 8. `src/logic/techniques/twoByTwo.ts` - Phase 1
 9. `src/logic/techniques/undercounting.ts` - Phase 2
 10. `src/logic/techniques/overcounting.ts` - Phase 2
-11. `src/logic/techniques/finnedCounts.ts` - Phase 2
+11. `src/logic/techniques/finnedCounts.ts` - Phase 2 (never implemented, deleted)
 12. `src/logic/techniques/compositeShapes.ts` - Phase 2
 13. `src/logic/techniques/simpleShapes.ts` - Phase 3
 14. `src/logic/techniques/exclusion.ts` - Phase 3

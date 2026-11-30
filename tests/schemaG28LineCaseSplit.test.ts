@@ -10,6 +10,7 @@ import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
+import { parsePuzzleString } from './helpers/parsePuzzleString';
 import type { PuzzleState } from '../src/types/puzzle';
 import { countStars, emptyCells, rowCells } from '../src/logic/helpers';
 
@@ -54,34 +55,6 @@ function boardState(): PuzzleState {
   return state;
 }
 
-function parsePuzzle(puzzleStr: string): PuzzleState {
-  const lines = puzzleStr.trim().split('\n').map((line) => line.trim());
-  const regions: number[][] = [];
-
-  for (let r = 0; r < 10; r += 1) {
-    const tokens = lines[r].split(/\s+/);
-    const regionRow: number[] = [];
-    for (let c = 0; c < 10; c += 1) {
-      const match = tokens[c].match(/^(\d+)([xs]?)$/);
-      if (!match) throw new Error(`Bad cell at (${r},${c}): ${tokens[c]}`);
-      regionRow.push(parseInt(match[1], 10));
-    }
-    regions.push(regionRow);
-  }
-
-  const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
-  for (let r = 0; r < 10; r += 1) {
-    const tokens = lines[r].split(/\s+/);
-    for (let c = 0; c < 10; c += 1) {
-      const match = tokens[c].match(/^(\d+)([xs]?)$/);
-      if (!match) continue;
-      if (match[2] === 's') state.cells[r][c] = 'star';
-      else if (match[2] === 'x') state.cells[r][c] = 'cross';
-    }
-  }
-  return state;
-}
-
 /**
  * The user's analysis board. Region 0 has only {(1,1), (2,1), (3,1), (3,3)} as
  * candidates for its two stars, and the row-9 split forces a star in row 4
@@ -110,7 +83,7 @@ describe('G28_lineCaseSplit branch half', () => {
   });
 
   it('enumerates the row-5 placements of the analysis board', () => {
-    const state = parsePuzzle(PUZZLE);
+    const state = parsePuzzleString(PUZZLE);
     const lineEmpties = emptyCells(state, rowCells(state, 4));
     const remaining = state.def.starsPerUnit - countStars(state, rowCells(state, 4));
 
@@ -146,7 +119,7 @@ describe('G28_lineCaseSplit branch half', () => {
   });
 
   it('splits the row-5 line of the analysis board and crosses the dead placements', async () => {
-    const branches = await G28Schema.branch(ctxOf(parsePuzzle(PUZZLE)));
+    const branches = await G28Schema.branch(ctxOf(parsePuzzleString(PUZZLE)));
 
     // Row 5 (index 4) is the first line whose cases kill a placement.
     expect(branches.map((branch) => branch.hypothesis)).toEqual([
@@ -186,8 +159,8 @@ describe('G28_lineCaseSplit branch half', () => {
   });
 
   it('is deterministic: the same board yields the same split', async () => {
-    const first = await G28Schema.branch(ctxOf(parsePuzzle(PUZZLE)));
-    const second = await G28Schema.branch(ctxOf(parsePuzzle(PUZZLE)));
+    const first = await G28Schema.branch(ctxOf(parsePuzzleString(PUZZLE)));
+    const second = await G28Schema.branch(ctxOf(parsePuzzleString(PUZZLE)));
     expect(second).toEqual(first);
   });
 
@@ -248,7 +221,7 @@ describe('G28_lineCaseSplit saturation step (apply)', () => {
   });
 
   it('combines its own split bound with forced-placement on the analysis board', async () => {
-    const state = parsePuzzle(PUZZLE);
+    const state = parsePuzzleString(PUZZLE);
     const applications = await G28Schema.apply(ctxOf(state));
 
     expect(applications).toHaveLength(1);

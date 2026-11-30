@@ -5,40 +5,13 @@ import { renderExplanation } from '../src/logic/schemas/explanations/templates';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getAllSchemas, getSchema, initSchemas } from '../src/logic/schemas/index';
 import { createEmptyPuzzleDef, createEmptyPuzzleState } from '../src/types/puzzle';
+import { parsePuzzleString } from './helpers/parsePuzzleString';
 import type { PuzzleState } from '../src/types/puzzle';
 
 const ctxOf = (state: PuzzleState) => ({
   state: puzzleStateToBoardState(state),
   puzzleState: state,
 });
-
-/** Region map plus marks, in the notation of the old technique's test file. */
-function parsePuzzle(puzzleStr: string): PuzzleState {
-  const lines = puzzleStr.trim().split('\n').map((line) => line.trim());
-  const regions: number[][] = [];
-
-  for (let r = 0; r < 10; r += 1) {
-    const cells = lines[r].split(/\s+/);
-    const regionRow: number[] = [];
-    for (let c = 0; c < 10; c += 1) {
-      const match = cells[c].match(/^(\d+)([xs]?)$/);
-      if (!match) throw new Error(`Bad cell at (${r},${c}): ${cells[c]}`);
-      regionRow.push(parseInt(match[1], 10));
-    }
-    regions.push(regionRow);
-  }
-
-  const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
-  for (let r = 0; r < 10; r += 1) {
-    const cells = lines[r].split(/\s+/);
-    for (let c = 0; c < 10; c += 1) {
-      const marker = cells[c].match(/^(\d+)([xs]?)$/)![2];
-      if (marker === 's') state.cells[r][c] = 'star';
-      else if (marker === 'x') state.cells[r][c] = 'cross';
-    }
-  }
-  return state;
-}
 
 /**
  * The board from `tests/bandBlockDeficit.test.ts`: columns 3 and 4 need four
@@ -58,7 +31,7 @@ const USER_PUZZLE = `0x 0x 0x 0x 0x 1s 1x 2s 2x 2x
 
 describe('G21_bandBlockDeficit', () => {
   it('crosses (2,4) via columns 3 and 4 with two 2×2 blocks (the deleted technique’s case)', async () => {
-    const state = parsePuzzle(USER_PUZZLE);
+    const state = parsePuzzleString(USER_PUZZLE);
     const apps = await G21Schema.apply(ctxOf(state));
 
     const app = apps.find((entry) => entry.params.target === 24);
@@ -85,7 +58,7 @@ describe('G21_bandBlockDeficit', () => {
   });
 
   it('always crosses a cell outside the strip it reasons about', async () => {
-    const state = parsePuzzle(USER_PUZZLE);
+    const state = parsePuzzleString(USER_PUZZLE);
     const apps = await G21Schema.apply(ctxOf(state));
     expect(apps.length).toBeGreaterThan(0);
     for (const app of apps) {
@@ -112,7 +85,7 @@ describe('G21_bandBlockDeficit', () => {
   });
 
   it('stops at the first strip that yields a cross', async () => {
-    const state = parsePuzzle(USER_PUZZLE);
+    const state = parsePuzzleString(USER_PUZZLE);
     const apps = await G21Schema.apply(ctxOf(state));
     expect(apps.length).toBeGreaterThan(0);
     const strips = new Set(apps.map((app) => `${app.params.bandKind}:${app.params.bandIndices.join(',')}`));

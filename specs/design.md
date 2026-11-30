@@ -33,7 +33,7 @@ Each new technique will be implemented as a separate module in `logic/techniques
 **Counting Techniques** (6 new files):
 - `undercounting.ts`: Minimum star count arguments
 - `overcounting.ts`: Maximum star count arguments
-- `finnedCounts.ts`: Counting with exceptional fin cells
+- ~~`finnedCounts.ts`~~: never implemented; the placeholder body was deleted (the counting ground is `G5`/`G6`)
 - `compositeShapes.ts`: Multi-region shape analysis
 - `squeeze.ts`: Spatial constraint forcing
 - `setDifferentials.ts`: Overlapping shape comparison
@@ -271,8 +271,8 @@ interface Constraint {
 
 The following patterns are best tested with specific constructed examples rather than property-based testing:
 
-**Example 1: Finned count with single fin**
-A puzzle state with a counting argument that holds except for one fin cell should produce a finned-counts hint that highlights both the main shape and the fin.
+**Example 1: Finned count with single fin** (not implemented; kept as the target shape if the rule is ever written)
+A puzzle state with a counting argument that holds except for one fin cell should produce a finned-count hint that highlights both the main shape and the fin.
 **Validates: Requirements 9.1, 9.3**
 
 **Example 2: Squeeze in narrow corridor**
@@ -513,9 +513,8 @@ Implement techniques in 4 phases matching the guide structure:
 **Phase 1: Complete Basics** (1 technique)
 - Implement pressured-exclusion
 
-**Phase 2: Counting Techniques** (6 techniques)
-- Implement undercounting, overcounting
-- Implement finned-counts
+**Phase 2: Counting Techniques** (5 techniques)
+- Implement undercounting, overcounting (the finned-count case was dropped)
 - Implement composite-shapes, squeeze, set-differentials
 
 **Phase 3: Uniqueness Techniques** (3 techniques)

@@ -10,7 +10,8 @@ export type TechniqueId =
   // compares a block deduction's technique against it. Delete both together.
   | 'square-counting'
   // 2. Counting
-  | 'finned-counts'
+  //    `finned-counts` was here as a disabled body that returned null; the body
+  //    and the id were deleted (finned counting is not implemented).
   // 3. Uniqueness
   // `at-sea` is G31_atSea and `by-a-thread-at-sea` is G32_byAThreadAtSea now;
   // no technique emits either id.
@@ -40,7 +41,6 @@ export interface Hint {
   resultCells: Coords[];
   explanation: string;
   highlights?: HintHighlight;
-  details?: string[];
   // For schema-based hints: maps cell coordinates to their type when both stars and crosses are present
   schemaCellTypes?: Map<string, 'star' | 'cross'>; // key: "row,col"
 }

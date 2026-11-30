@@ -321,39 +321,6 @@ function resolveDeductionConflict(
 }
 
 /**
- * Normalize deductions by removing redundant information
- */
-export function normalizeDeductions(deductions: Deduction[]): Deduction[] {
-  return deductions.map((ded) => {
-    switch (ded.kind) {
-      case 'area': {
-        // Remove candidate cells that are already filled
-        const validCandidates = ded.candidateCells.filter((c) => {
-          // This will be filtered by filterValidDeductions, but we can optimize here
-          return true; // Keep all for now, filtering happens later
-        });
-        if (validCandidates.length === 0) {
-          return ded; // Return as-is, will be filtered out
-        }
-        return { ...ded, candidateCells: validCandidates };
-      }
-      case 'exclusive-set': {
-        // Remove cells that are already filled
-        const validCells = ded.cells.filter((c) => {
-          return true; // Keep all for now
-        });
-        if (validCells.length === 0) {
-          return ded; // Return as-is
-        }
-        return { ...ded, cells: validCells };
-      }
-      default:
-        return ded;
-    }
-  });
-}
-
-/**
  * Extract all cell-level deductions from a list of deductions
  */
 export function extractCellDeductions(deductions: Deduction[]): CellDeduction[] {

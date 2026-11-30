@@ -4,6 +4,7 @@ import { createEmptyPuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
 import { validateState } from '../src/logic/validation';
 import type { PuzzleState } from '../src/types/puzzle';
+import { EXAMPLE_REGIONS, EXAMPLE_SOLUTION_STARS } from './fixtures/exampleBoard';
 
 const LOG_FILE = 'vitest-example-log.txt';
 
@@ -15,43 +16,6 @@ function log(line: string) {
   }
 }
 
-// Example board from example.md
-const EXAMPLE_REGIONS = [
-  [10, 10, 10, 1, 1, 1, 2, 2, 3, 3],
-  [10, 10, 10, 1, 1, 1, 2, 2, 3, 3],
-  [4, 4, 10, 10, 1, 2, 2, 2, 2, 3],
-  [4, 10, 10, 10, 1, 2, 2, 3, 2, 3],
-  [4, 10, 5, 10, 1, 7, 7, 3, 3, 3],
-  [4, 10, 5, 1, 1, 7, 3, 3, 9, 3],
-  [4, 5, 5, 5, 1, 7, 3, 8, 9, 3],
-  [4, 4, 5, 5, 5, 5, 5, 8, 9, 9],
-  [4, 4, 6, 6, 6, 5, 5, 8, 9, 9],
-  [6, 6, 6, 5, 5, 5, 5, 8, 9, 9],
-];
-
-// Expected solution from example.md
-// Row 0: stars at positions 3, 6
-// Row 1: stars at positions 1, 8
-// Row 2: stars at positions 3, 5
-// Row 3: stars at positions 0, 9
-// Row 4: stars at positions 4, 6
-// Row 5: stars at positions 2, 8
-// Row 6: stars at positions 0, 5
-// Row 7: stars at positions 2, 7
-// Row 8: stars at positions 4, 9
-// Row 9: stars at positions 1, 7
-const EXPECTED_STARS: [number, number][] = [
-  [0, 3], [0, 6],
-  [1, 1], [1, 8],
-  [2, 3], [2, 5],
-  [3, 0], [3, 9],
-  [4, 4], [4, 6],
-  [5, 2], [5, 8],
-  [6, 0], [6, 5],
-  [7, 2], [7, 7],
-  [8, 4], [8, 9],
-  [9, 1], [9, 7],
-];
 
 async function applyHint(state: PuzzleState): Promise<{ applied: boolean; cellsChanged: [number, number, string][] }> {
   const hint = await findNextHint(state);
@@ -91,7 +55,7 @@ function verifyColumn5(state: PuzzleState, iteration: number): { isValid: boolea
   const starsInCol5 = col5Cells.filter(c => c.state === 'star').length;
   const crossesInCol5 = col5Cells.filter(c => c.state === 'cross').length;
 
-  // Expected: Column 5 (col 4, 0-indexed) should have stars at rows 4 and 8 according to EXPECTED_STARS
+  // Expected: Column 5 (col 4, 0-indexed) should have stars at rows 4 and 8 according to EXAMPLE_SOLUTION_STARS
   const expectedStarsInCol5 = [[4, 4], [8, 4]];
   const actualStarsInCol5 = col5Cells
     .map((c, idx) => ({ row: idx, state: c.state }))
@@ -158,13 +122,13 @@ describe('Example Board Solver with Verification', () => {
       const col5Check = verifyColumn5(state, iteration);
 
       // Check against expected solution
-      const expectedSet = new Set(EXPECTED_STARS.map(([r, c]) => `${r},${c}`));
+      const expectedSet = new Set(EXAMPLE_SOLUTION_STARS.map(([r, c]) => `${r},${c}`));
       const boardState = getBoardState(state);
       const actualSet = new Set(boardState.stars.map(([r, c]) => `${r},${c}`));
       
       const wrongStars = boardState.stars.filter(([r, c]) => !expectedSet.has(`${r},${c}`));
       const wrongCrosses = boardState.crosses.filter(([r, c]) => expectedSet.has(`${r},${c}`));
-      const missingStars = EXPECTED_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
+      const missingStars = EXAMPLE_SOLUTION_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
 
       hintsApplied.push({
         iteration,
@@ -251,16 +215,16 @@ describe('Example Board Solver with Verification', () => {
       expect(finalValidationErrors).toEqual([]);
     }
 
-    const expectedSet = new Set(EXPECTED_STARS.map(([r, c]) => `${r},${c}`));
+    const expectedSet = new Set(EXAMPLE_SOLUTION_STARS.map(([r, c]) => `${r},${c}`));
     const actualSet = new Set(finalStars.map(([r, c]) => `${r},${c}`));
-    const missing = EXPECTED_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
+    const missing = EXAMPLE_SOLUTION_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
     const extra = finalStars.filter(([r, c]) => !expectedSet.has(`${r},${c}`));
 
     if (missing.length > 0 || extra.length > 0) {
       log('SOLUTION MISMATCH');
       log(`Missing: ${JSON.stringify(missing)}`);
       log(`Extra: ${JSON.stringify(extra)}`);
-      log(`Expected: ${JSON.stringify(EXPECTED_STARS)}`);
+      log(`Expected: ${JSON.stringify(EXAMPLE_SOLUTION_STARS)}`);
       log(`Actual: ${JSON.stringify(finalStars)}`);
       log('Final board:');
       for (let r = 0; r < 10; r++) {

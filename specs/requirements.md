@@ -115,6 +115,9 @@ This document specifies the requirements for implementing a comprehensive set of
 
 ### Requirement 9: Finned Counts
 
+**Status: not implemented.** The registered `finned-counts` body returned `null` unconditionally
+and was deleted; the criteria below are the target shape if the rule is ever written.
+
 **User Story:** As a puzzle solver, I want the system to identify finned counting patterns, so that I can make deductions when counts have exceptions.
 
 #### Acceptance Criteria
@@ -267,4 +270,4 @@ This document specifies the requirements for implementing a comprehensive set of
 1. WHEN searching for hints THEN the System SHALL apply techniques in order: basics, counting, uniqueness, idiosyncrasies
 2. WHEN multiple techniques could provide hints THEN the System SHALL return the hint from the earliest technique in the ordering, whichever kind it is (a place-cross is not held back for a later place-star)
 3. WHEN a technique is marked `expensive` THEN the System SHALL run every cheap technique first and escalate to the expensive ones only when the cheap pass produced no hint; within a pass the earlier registry row wins
-4. WHEN the System applies techniques THEN the System SHALL use the ordering: trivial-marks, two-by-two, one-by-n, exclusion, pressured-exclusion, simple-shapes, undercounting, overcounting, finned-counts, composite-shapes, squeeze, set-differentials, by-a-thread, at-sea, by-a-thread-at-sea, kissing-ls, the-m, pressured-ts, fish, n-rooks, entanglement
+4. WHEN the System applies techniques THEN the System SHALL use the ordering: trivial-marks, two-by-two, one-by-n, exclusion, pressured-exclusion, simple-shapes, undercounting, overcounting, composite-shapes, squeeze, set-differentials, by-a-thread, at-sea, by-a-thread-at-sea, kissing-ls, the-m, pressured-ts, fish, n-rooks, entanglement

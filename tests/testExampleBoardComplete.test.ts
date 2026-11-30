@@ -3,44 +3,8 @@ import { createEmptyPuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
 import { validateState } from '../src/logic/validation';
 import type { PuzzleState } from '../src/types/puzzle';
+import { EXAMPLE_REGIONS, EXAMPLE_SOLUTION_STARS } from './fixtures/exampleBoard';
 
-// Example board from example.md
-const EXAMPLE_REGIONS = [
-  [10, 10, 10, 1, 1, 1, 2, 2, 3, 3],
-  [10, 10, 10, 1, 1, 1, 2, 2, 3, 3],
-  [4, 4, 10, 10, 1, 2, 2, 2, 2, 3],
-  [4, 10, 10, 10, 1, 2, 2, 3, 2, 3],
-  [4, 10, 5, 10, 1, 7, 7, 3, 3, 3],
-  [4, 10, 5, 1, 1, 7, 3, 3, 9, 3],
-  [4, 5, 5, 5, 1, 7, 3, 8, 9, 3],
-  [4, 4, 5, 5, 5, 5, 5, 8, 9, 9],
-  [4, 4, 6, 6, 6, 5, 5, 8, 9, 9],
-  [6, 6, 6, 5, 5, 5, 5, 8, 9, 9],
-];
-
-// Expected solution from example.md
-// Row 0: stars at positions 3, 6
-// Row 1: stars at positions 1, 8
-// Row 2: stars at positions 3, 5
-// Row 3: stars at positions 0, 9
-// Row 4: stars at positions 4, 6
-// Row 5: stars at positions 2, 8
-// Row 6: stars at positions 0, 5
-// Row 7: stars at positions 2, 7
-// Row 8: stars at positions 4, 9
-// Row 9: stars at positions 1, 7
-const EXPECTED_STARS: [number, number][] = [
-  [0, 3], [0, 6],
-  [1, 1], [1, 8],
-  [2, 3], [2, 5],
-  [3, 0], [3, 9],
-  [4, 4], [4, 6],
-  [5, 2], [5, 8],
-  [6, 0], [6, 5],
-  [7, 2], [7, 7],
-  [8, 4], [8, 9],
-  [9, 1], [9, 7],
-];
 
 async function applyHint(state: PuzzleState): Promise<{ applied: boolean; cellsChanged: [number, number, string][] }> {
   const hint = await findNextHint(state);
@@ -117,14 +81,14 @@ describe('Example Board Complete Solver Test', () => {
       
       // Verify against expected solution after each step
       const currentStars = getBoardState(state).stars;
-      const expectedSet = new Set(EXPECTED_STARS.map(([r, c]) => `${r},${c}`));
+      const expectedSet = new Set(EXAMPLE_SOLUTION_STARS.map(([r, c]) => `${r},${c}`));
       const actualSet = new Set(currentStars.map(([r, c]) => `${r},${c}`));
       
       // Check for incorrect placements: cells marked as cross that should be stars
       const incorrectCrosses: [number, number][] = [];
       const incorrectStars: [number, number][] = [];
       
-      for (const [r, c] of EXPECTED_STARS) {
+      for (const [r, c] of EXAMPLE_SOLUTION_STARS) {
         if (state.cells[r][c] === 'cross') {
           incorrectCrosses.push([r, c]);
         }
@@ -175,7 +139,7 @@ describe('Example Board Complete Solver Test', () => {
         console.error(`❌ Crosses placed where stars should be:`, incorrectCrosses);
         console.error(`❌ Stars placed in wrong positions:`, incorrectStars);
         console.error(`Current stars:`, currentStars);
-        console.error(`Expected stars:`, EXPECTED_STARS);
+        console.error(`Expected stars:`, EXAMPLE_SOLUTION_STARS);
         
         // Print board state
         console.error(`\nCurrent board state:`);
@@ -183,7 +147,7 @@ describe('Example Board Complete Solver Test', () => {
           let row = '';
           for (let c = 0; c < 10; c++) {
             const val = state.cells[r][c];
-            const expected = EXPECTED_STARS.some(([er, ec]) => er === r && ec === c);
+            const expected = EXAMPLE_SOLUTION_STARS.some(([er, ec]) => er === r && ec === c);
             if (val === 'star') {
               row += expected ? 'S ' : 'S* '; // S* = wrong star
             } else if (val === 'cross') {
@@ -236,17 +200,17 @@ describe('Example Board Complete Solver Test', () => {
     }
 
     // Verify stars match expected positions
-    const expectedSet = new Set(EXPECTED_STARS.map(([r, c]) => `${r},${c}`));
+    const expectedSet = new Set(EXAMPLE_SOLUTION_STARS.map(([r, c]) => `${r},${c}`));
     const actualSet = new Set(finalStars.map(([r, c]) => `${r},${c}`));
 
-    const missing = EXPECTED_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
+    const missing = EXAMPLE_SOLUTION_STARS.filter(([r, c]) => !actualSet.has(`${r},${c}`));
     const extra = finalStars.filter(([r, c]) => !expectedSet.has(`${r},${c}`));
 
     if (missing.length > 0 || extra.length > 0) {
       console.error('\n=== SOLUTION MISMATCH ===');
       console.error('Missing stars:', missing);
       console.error('Extra stars:', extra);
-      console.error('Expected stars:', EXPECTED_STARS);
+      console.error('Expected stars:', EXAMPLE_SOLUTION_STARS);
       console.error('Actual stars:', finalStars);
       
       // Print board state for debugging

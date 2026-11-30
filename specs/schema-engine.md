@@ -126,15 +126,18 @@ Tier 1, counting rules that already have schema machinery (do first):
 | `saturation` | delete | duplicate of `trivial-marks`; P1-8 already removes it |
 | `locked-line` | `G3_lockedLine` | area-relation over two units |
 | `adjacent-row-col` | `G4_adjacentUnits` | area-relation |
-| `undercounting`, `overcounting` | `G5_undercount`, `G6_overcount` | the disabled `finned-counts` body shares this code; port it or delete it |
+| `undercounting`, `overcounting` | `G5_undercount`, `G6_overcount` | the disabled `finned-counts` body shared this code; it was deleted, so the ground is G5/G6 with an exception set |
 
 Tier 2, projections and set logic:
 
 `forced-placement`, `exclusion`, `pressured-exclusion`, `adjacent-exclusion`,
-`squeeze`, `set-differentials`, `finned-counts`, `composite-shapes`,
+`squeeze`, `set-differentials`, `composite-shapes`,
 `band-block-deficit`, `region-candidates`, `cross-pressure`, `cross-empty-patterns`,
 `simple-shapes`, `square-counting`, `n-rooks`, `the-m`, `kissing-ls`,
 `pressured-ts`, `shared-row-column`.
+
+(`finned-counts` was in this tier. It is not implemented: the registered body returned
+`null` and was deleted; any future finned count is a variant of `G5`/`G6`.)
 
 Tier 3, branch and search (needs 2.3):
 

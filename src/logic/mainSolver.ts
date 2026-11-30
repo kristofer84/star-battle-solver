@@ -502,7 +502,6 @@ function resolveAreaDeductions(
           technique: ded.technique,
           resultCells: emptyCandidates,
           explanation: `${ded.explanation || `Area ${ded.areaType} ${idToLetter(ded.areaId)} requires ${ded.starsRequired} more star(s), and only one candidate cell remains.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -517,7 +516,6 @@ function resolveAreaDeductions(
           technique: ded.technique,
           resultCells: emptyCandidates,
           explanation: `${ded.explanation || `Area ${ded.areaType} ${idToLetter(ded.areaId)} cannot have any more stars.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -536,7 +534,6 @@ function resolveAreaDeductions(
           technique: ded.technique,
           resultCells: emptyCandidates,
           explanation: `${ded.explanation || `Area ${ded.areaType} ${idToLetter(ded.areaId)} requires at least ${ded.minStars} more star(s), and only one candidate cell remains.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -600,7 +597,6 @@ function resolveBlockDeductions(
           technique: ded.technique,
           resultCells: emptyBlockCells,
           explanation: `${ded.explanation || `Block (${ded.block.bRow},${ded.block.bCol}) requires ${ded.starsRequired} star(s), and only one empty cell remains.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -615,7 +611,6 @@ function resolveBlockDeductions(
           technique: ded.technique,
           resultCells: emptyBlockCells,
           explanation: `${ded.explanation || `Block (${ded.block.bRow},${ded.block.bCol}) cannot have any stars.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -630,7 +625,6 @@ function resolveBlockDeductions(
           technique: ded.technique,
           resultCells: emptyBlockCells,
           explanation: `${ded.explanation || `Block (${ded.block.bRow},${ded.block.bCol}) can have at most 1 star, and already has 1.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -671,7 +665,6 @@ function resolveExclusiveSetDeductions(
           technique: ded.technique,
           resultCells: emptyCells,
           explanation: `${ded.explanation || `Exclusive set requires ${ded.starsRequired} star(s), and only one candidate cell remains.`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -686,7 +679,6 @@ function resolveExclusiveSetDeductions(
           technique: ded.technique,
           resultCells: emptyCells,
           explanation: `${ded.explanation || `Exclusive set already has ${ded.starsRequired} star(s).`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -748,7 +740,6 @@ function resolveBoundsDeductions(
           technique: ded.technique,
           resultCells: emptyCandidates,
           explanation: `${ded.explanation || `Area ${ded.areaType} ${idToLetter(ded.areaId)} requires exactly ${ded.minStars} more star(s) in ${emptyCandidates.length} candidate cell(s).`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -767,7 +758,6 @@ function resolveBoundsDeductions(
           technique: ded.technique,
           resultCells: emptyCandidates,
           explanation: `${ded.explanation || `Area ${ded.areaType} ${idToLetter(ded.areaId)} requires at least ${ded.minStars} more star(s) in ${emptyCandidates.length} candidate cell(s).`}`,
-          details: [],
         },
         supportingDeductions: [ded],
       };
@@ -827,7 +817,6 @@ function resolveAreaRelationDeductions(
           technique: relation.technique,
           resultCells: allCandidates,
           explanation: `${relation.explanation || `Area relation requires ${relation.totalStars} total stars, and only one candidate cell remains across all areas.`}`,
-          details: [],
         },
         supportingDeductions: [relation],
       };
@@ -883,7 +872,6 @@ function resolveCrossConstraints(
               technique: exclusive.technique,
               resultCells: emptyExclusive,
               explanation: `${exclusive.explanation || `Exclusive set within area requires exactly ${exclusive.starsRequired} star(s) in one candidate cell.`}`,
-              details: [],
             },
             supportingDeductions: [area, exclusive],
           };

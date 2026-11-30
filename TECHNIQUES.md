@@ -12,12 +12,17 @@ Star Battle rules (10×10, 2-star variant):
 
 | Item | Count | Where |
 |---|---|---|
-| Registry rows | 2 | `techniquesInOrder` |
+| Registry rows | 1 | `techniquesInOrder` |
 | Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
-| Disabled rows | 1 | `finned-counts`; kept so the guide and the technique manager stay honest |
-| Technique modules | 4 | `src/logic/techniques/` (`finned-counts`, `schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
+| Disabled rows | 0 | the field still exists; no row sets it |
+| Technique modules | 3 | `src/logic/techniques/` (`schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
 | Registered schemas | 55 | `src/logic/schemas/index.ts` |
 | Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
+
+Finned counting is **not implemented**. The `finned-counts` row was a 404-line body that
+returned `null` on its first statement and was deleted; the counting ground it claimed is
+`G5_undercount` / `G6_overcount`. `set-differentials` was the other disabled body and is
+`G11_setDifferentials` now.
 
 ### Ported into the schema engine
 
@@ -98,7 +103,7 @@ This is why **deduction-emitting techniques must run before the technique that u
 ## Ordering Principles
 
 1. **Cheap and certain before expensive**: Trivial Marks runs in microseconds. By a Thread spends seconds per cell. Running expensive techniques before cheap ones wastes time on every step.
-2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (benchmark data, recorded before the schema ports). The counting rows follow that: `partial-undercounting` runs before `finned-counts`; the rules that used to sit above it (`locked-outside-footprint`, `square-counting`) are `G15`/`G12` schemas now. The old Overcounting/Undercounting pair is now `G6`/`G5` and runs inside the `schema-based` row.
+2. **High win-rate before low win-rate**: Among expensive techniques, order by how often each one is the deciding factor (benchmark data, recorded before the schema ports). The counting rows follow that: `partial-undercounting` ran before `finned-counts`; the rules that used to sit above it (`locked-outside-footprint`, `square-counting`) are `G15`/`G12` schemas now. The old Overcounting/Undercounting pair is now `G6`/`G5` and runs inside the `schema-based` row.
 3. **Deduction enablers before hint resolvers**: The block rule (now `G1`) emits `CellDeduction forceEmpty` for every empty cell in a star-containing 2×2. These deductions feed the pool. Other techniques then combine them with their own deductions to reach moves. The block rule must run early every step; moving it after the counting techniques would break that chain.
 4. **First hint wins, whatever its kind**: A cross found now is worth more than a star found later. The loop does not hold a cross back while it looks for a star; that hoist was removed (review P1-5).
 5. **Search techniques last**: By a Thread and By a Thread at Sea enumerate cell hypotheses with full search. They are correct but expensive and should only run when every other technique is exhausted.
@@ -253,10 +258,15 @@ The star side of the band-saturation rule that G6 states as crosses. For a band 
 - **Cost**: the same 385-band loop as G6, ~40 ms per full pass
 - **Status**: a tier-2 schema since the port; `techniques/partialUndercounting.ts` is gone. Its `countSolutions`-free arithmetic is kept whole — the old body never counted solutions, so nothing moved to the verifier.
 
-#### Finned Counts (0 wins)
-Case analysis on "fin" cells — cells that are the sole exception in a counting argument. Rarely produces deductions in practice. Kept as a deduction contributor.
-- **Output**: `AreaDeduction`
-- **Benchmark**: 0 wins across 1000 puzzles
+#### Finned Counts (not implemented)
+Case analysis on "fin" cells — cells that are the sole exception in a counting argument. No
+rule does this today. The row of that name was a 404-line body with `return null` on its first
+statement, kept registered and disabled; it was deleted rather than left as a stub, because a
+permanently-null body is a trap for the next technique. A finned count would be a special case
+of the `G5_undercount` / `G6_overcount` arithmetic with an exception set, so any future attempt
+belongs there, not in a registry row of its own.
+- **Output**: none
+- **Benchmark**: 0 wins, so nothing observable was lost with the body
 
 ---
 
@@ -395,8 +405,9 @@ Counting (ordered by win rate: high → low)
   Overcounting + Partial Overcounting (G6_overcount schema)
   → Locked Outside Footprint → Square Counting (`G12_squareCounting`)
   → Undercounting (G5_undercount schema) → Partial Undercounting
-  → Finned Counts → Composite Shapes (`G14_compositeShapes`) → Squeeze (`G10_squeeze`)
+  → Composite Shapes (`G14_compositeShapes`) → Squeeze (`G10_squeeze`)
   → Set Differentials (`G11_setDifferentials`)
+  (Finned Counts: no rule; the row was deleted)
 
 Shape idiosyncrasies (rare, specific)
   At Sea → Kissing Ls → The M → Pressured Ts → Fish → N Rooks

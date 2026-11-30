@@ -8,6 +8,5 @@ import type { TechniqueId } from '../types/hints';
  */
 export const techniqueNameById: Record<TechniqueId, string> = {
   'square-counting': 'Square Counting',
-  'finned-counts': 'Finned Counts',
   'schema-based': 'Schema-Based Logic',
 };
