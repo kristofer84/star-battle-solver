@@ -15,6 +15,8 @@ import type {
   DeductionType,
 } from '../types';
 import type { ColumnBand, Region } from '../model/types';
+import { CellState } from '../model/types';
+import { countStarsInUnit } from '../helpers/units';
 import { enumerateColumnBands } from '../helpers/bandHelpers';
 import {
   getRegionsIntersectingCols,
@@ -23,6 +25,7 @@ import {
   getCandidatesInRegionAndCols,
   getRegionBandQuota,
   exactRegionBandQuota,
+  getAllCellsOfRegionInBand,
   allHaveKnownBandQuota,
 } from '../helpers/bandHelpers';
 import { idToLetter } from '../../helpers';
@@ -38,7 +41,12 @@ function buildB2Explanation(
   starsRemaining: number,
   allRegions: Region[],
   state: any,
-  targetCells: number[] = []
+  targetCells: number[] = [],
+  remaining: { bandStars: number; starsAlreadyInBand: number; byRegion: Map<number, number> } = {
+    bandStars: 0,
+    starsAlreadyInBand: 0,
+    byRegion: new Map(),
+  }
 ): ExplanationInstance {
   const steps: ExplanationInstance['steps'] = [
     {
@@ -48,7 +56,9 @@ function buildB2Explanation(
           kind: 'colBand',
           cols: band.cols,
         },
-        starsNeeded: band.cols.length * state.starsPerLine,
+        starsNeeded: band.cols.length * state.starsPerLine - remaining.starsAlreadyInBand,
+        alreadyPlaced: remaining.starsAlreadyInBand,
+        isRemaining: true,
         note: 'Regions A, B, C, D cover the band',
         regions: allRegions.map((r, i) => ({
           name: idToLetter(i),
@@ -67,7 +77,8 @@ function buildB2Explanation(
           kind: 'region',
           regionId: r.id,
         })),
-        totalStars: fullInside.reduce((sum, r) => sum + r.starsRequired, 0),
+        totalStars: fullInside.reduce((sum, r) => sum + (remaining.byRegion.get(r.id) ?? 0), 0),
+        isRemaining: true,
         note: 'fully contained regions',
       },
     });
@@ -126,42 +137,55 @@ export const B2Schema: Schema = {
       const colsStarsNeeded = cols.length * state.starsPerLine;
       const regions = getRegionsIntersectingCols(state, cols);
 
-      const regionsWithCandidates = regions.filter(r => {
-        const candidates = getCandidatesInRegionAndCols(r, cols, state);
-        return candidates.length > 0;
-      });
+      // Every region reaching into the band takes part in the accounting,
+      // including ones whose cells here are decided: a star already placed in the
+      // band must be subtracted, or the band looks emptier than it is.
+      const regionsWithCandidates = regions.filter(
+        (r) => getCandidatesInRegionAndCols(r, cols, state).length > 0,
+      );
+      if (regionsWithCandidates.length > 4) continue;
 
-      if (regionsWithCandidates.length > 4) {
-        continue;
+      const colCells = new Set<number>();
+      for (const col of cols) {
+        for (let row = 0; row < size; row += 1) colCells.add(row * size + col);
       }
+      let starsAlreadyInBand = 0;
+      for (const cellId of colCells) {
+        if (state.cellStates[cellId] === CellState.Star) starsAlreadyInBand += 1;
+      }
+      const starsStillNeededInBand = colsStarsNeeded - starsAlreadyInBand;
+      if (starsStillNeededInBand <= 0) continue;
 
-      const fullInside = regionsWithCandidates.filter(r => regionFullyInsideCols(r, cols, size));
-      const partial = regionsWithCandidates.filter(r => !regionFullyInsideCols(r, cols, size));
+      const remainingInBand = new Map<number, number>();
+      let everyRegionExact = true;
+      for (const region of regions) {
+        const exact = exactRegionBandQuota(state, region, band);
+        if (!exact) {
+          everyRegionExact = false;
+          break;
+        }
+        const cellsInBand = getAllCellsOfRegionInBand(region, band, state);
+        const starsInBand = countStarsInUnit(state, cellsInBand);
+        remainingInBand.set(region.id, exact.quota - starsInBand);
+      }
+      if (!everyRegionExact) continue;
+
+      const fullInside = regions.filter((r) => regionFullyInsideCols(r, cols, size));
+      const partial = regionsWithCandidates.filter((r) => !regionFullyInsideCols(r, cols, size));
 
       for (const target of partial) {
         const otherPartial = partial.filter(r => r !== target);
 
-        const otherQuotas: number[] = [];
-        let everyOtherQuotaExact = true;
-        for (const r of otherPartial) {
-          const exact = exactRegionBandQuota(state, r, band);
-          if (!exact) {
-            everyOtherQuotaExact = false;
-            break;
-          }
-          otherQuotas.push(exact.quota);
-        }
-        if (!everyOtherQuotaExact) continue;
-
-        const starsForcedFullInside = fullInside.reduce(
-          (sum, r) => sum + r.starsRequired,
-          0
+        const starsStillNeededByFullInside = fullInside.reduce(
+          (sum, r) => sum + (remainingInBand.get(r.id) ?? 0),
+          0,
         );
-
-        const starsForcedOtherPartial = otherQuotas.reduce((sum, quota) => sum + quota, 0);
-
-        const starsForcedInC = starsForcedFullInside + starsForcedOtherPartial;
-        const starsRemainingInC = colsStarsNeeded - starsForcedInC;
+        const starsStillNeededByOtherPartial = otherPartial.reduce(
+          (sum, r) => sum + (remainingInBand.get(r.id) ?? 0),
+          0,
+        );
+        const starsRemainingInC =
+          starsStillNeededInBand - starsStillNeededByFullInside - starsStillNeededByOtherPartial;
 
         const candInTargetBand = getCandidatesInRegionAndCols(target, cols, state);
 
@@ -183,7 +207,8 @@ export const B2Schema: Schema = {
             starsRemainingInC,
             regionsWithCandidates,
             state,
-            candInTargetBand
+            candInTargetBand,
+            { bandStars: colsStarsNeeded, starsAlreadyInBand, byRegion: remainingInBand }
           );
 
           applications.push({

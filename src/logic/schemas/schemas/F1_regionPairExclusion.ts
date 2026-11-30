@@ -20,7 +20,8 @@ function buildF1Explanation(
   regionA: Region,
   regionB: Region,
   zone: RowBand | ColumnBand,
-  quotaA: number
+  quotaA: number,
+  cellsToCross: number[] = []
 ): ExplanationInstance {
   return {
     schemaId: 'F1_regionPairExclusion',
@@ -39,7 +40,14 @@ function buildF1Explanation(
       {
         kind: 'eliminateOtherRegionCells',
         entities: {
-          note: 'Region A saturates zone, so Region B cannot place stars here',
+          // Structured, so the sentence can name the regions, the band and the
+          // cells instead of saying "zone".
+          regionA: { kind: 'region', regionId: regionA.id },
+          regionB: { kind: 'region', regionId: regionB.id },
+          zone: zone.type === 'rowBand'
+            ? { kind: 'rowBand', rows: zone.rows }
+            : { kind: 'colBand', cols: zone.cols },
+          cells: cellsToCross,
         },
       },
     ],
@@ -161,7 +169,7 @@ export const F1Schema: Schema = {
                   quotaA: qA,
                 },
                 deductions,
-                explanation: buildF1Explanation(A, B, zone, qA),
+                explanation: buildF1Explanation(A, B, zone, qA, candB),
               });
             }
           }

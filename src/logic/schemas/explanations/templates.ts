@@ -134,10 +134,16 @@ export function renderExplanation(
         if (starsNeeded === undefined) break;
         const pluralUnits = (band?.rows?.length ?? band?.cols?.length ?? 0) > 1;
         const together = pluralUnits ? ' together' : '';
+        const isRemaining = step.entities.isRemaining === true;
+        const placed = step.entities.alreadyPlaced as number | undefined;
+        const verb = isRemaining ? 'still needs' : 'must contain';
+        const placedClause = isRemaining && placed
+          ? ` (${placed} already placed there)`
+          : '';
         if (band?.kind === 'rowBand') {
-          lines.push(`${formatRowBand(band.rows)}${together} must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
+          lines.push(`${formatRowBand(band.rows)}${together} ${verb} ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}${placedClause}.`);
         } else if (band?.kind === 'colBand') {
-          lines.push(`${formatColumnBand(band.cols)}${together} must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
+          lines.push(`${formatColumnBand(band.cols)}${together} ${verb} ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}${placedClause}.`);
         } else {
           lines.push(`This band must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
         }
@@ -184,7 +190,9 @@ export function renderExplanation(
           const totalStars = step.entities.totalStars;
           const partial = step.entities.partial;
           if (totalStars !== undefined) {
-            if (partial) {
+            if (step.entities.isRemaining === true) {
+              lines.push(`${regionNames} still need ${totalStars} star${totalStars !== 1 ? 's' : ''} between them, all of it in this band.`);
+            } else if (partial) {
               lines.push(`${regionNames} together account for ${totalStars} star${totalStars !== 1 ? 's' : ''} in this band.`);
             } else {
               lines.push(`${regionNames} lie entirely within this band, so together they must contain ${totalStars} star${totalStars !== 1 ? 's' : ''}.`);
@@ -229,7 +237,9 @@ export function renderExplanation(
           } else if (zone?.kind === 'colBand' && Array.isArray(zone.cols)) {
             zoneDesc = formatColumnBand(zone.cols);
           }
-          lines.push(`${nameA} must place all ${quotaA} of its star${quotaA !== 1 ? 's' : ''} in ${zoneDesc}, filling its quota there and forcing ${nameB} out.`);
+          lines.push(
+            `${nameA} puts all ${quotaA} of its stars in ${zoneDesc}.`
+          );
         }
         break;
       }
@@ -1036,6 +1046,28 @@ export function renderExplanation(
       }
 
       case 'eliminateOtherRegionCells': {
+        // Structured form first: name the regions, the band and the cells.
+        const a = step.entities.regionA as { regionId: number } | undefined;
+        const b = step.entities.regionB as { regionId: number } | undefined;
+        const zone = step.entities.zone as
+          | { kind: 'rowBand'; rows: number[] }
+          | { kind: 'colBand'; cols: number[] }
+          | undefined;
+        const crossed = (step.entities.cells ?? []) as number[];
+        if (a && b) {
+          const zoneDesc = zone?.kind === 'rowBand'
+            ? formatRowBand(zone.rows)
+            : zone?.kind === 'colBand'
+              ? formatColumnBand(zone.cols)
+              : 'this band';
+          const cellsClause = crossed.length > 0
+            ? `: ${formatCellList(crossed, size)}`
+            : '';
+          lines.push(
+            `Region ${idToLetter(b.regionId)} cannot put a star in ${zoneDesc} because region ${idToLetter(a.regionId)} fills its quota there, so ${crossed.length === 1 ? 'that cell is' : 'those cells are'} crosses${cellsClause ? ` (${formatCellList(crossed, size)})` : ''}.`,
+          );
+          break;
+        }
         if (step.entities.note) {
           const note: string = step.entities.note;
           lines.push(note.endsWith('.') ? note : `${note}.`);

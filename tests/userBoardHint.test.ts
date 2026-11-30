@@ -1,0 +1,80 @@
+import { describe, it, expect } from 'vitest';
+import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
+import { findNextHint } from '../src/logic/techniques';
+
+const BOARD = `0x 0x 0x 0x 0s 1x 1 1x 1 1x
+2 2x 2s 0x 1x 1x 1x 1x 1 3x
+2 2x 0x 0x 1 3 3 3 3x 3x
+4x 4x 0s 4x 3x 3x 3x 3x 3x 8s
+4x 4x 0x 4x 3x 3s 3x 7s 7x 8x
+5x 4s 4x 4s 6x 6x 7x 7x 8x 8x
+5x 6x 4x 6x 6x 6 6 7 7x 8
+5s 6x 6x 6 7 7x 7x 7 8x 8
+5x 5x 5x 6 6x 7x 9 9x 9 9x
+5x 5s 6x 6 9x 9 9 9x 9 9x`;
+
+function parse(board: string): PuzzleState {
+  const lines = board.trim().split('\n').map((l) => l.trim());
+  const regions: number[][] = [];
+  const marks: Array<[number, number, 'star' | 'cross']> = [];
+  for (let r = 0; r < 10; r += 1) {
+    const cells = lines[r].split(/\s+/);
+    const row: number[] = [];
+    for (let c = 0; c < 10; c += 1) {
+      const m = cells[c].match(/^(\d+)([xs]?)$/);
+      if (!m) throw new Error(`bad cell ${r},${c}: ${cells[c]}`);
+      row.push(parseInt(m[1], 10));
+      if (m[2] === 's') marks.push([r, c, 'star']);
+      if (m[2] === 'x') marks.push([r, c, 'cross']);
+    }
+    regions.push(row);
+  }
+  const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions });
+  for (const [r, c, v] of marks) state.cells[r][c] = v;
+  return state;
+}
+
+/**
+ * The board from the phone, kept as the fixture the hint wording is judged on.
+ *
+ * History: on this position the app said "row 1 must contain 2 stars. So both of
+ * region B's empty cells here must be stars: R1C7 and R1C9" while marking only
+ * R1C9, and A7/A9 style labels appeared instead of R1C7/R1C9. Three bugs: placed
+ * stars in the band were not subtracted, a partially settled application kept a
+ * two-cell explanation while marking one cell, and the schema model's row-letter
+ * labels reached the text.
+ */
+describe('the user’s board', () => {
+  it('explains exactly the cells it marks, in board coordinates', async () => {
+    const state = parse(BOARD);
+    const hint = await findNextHint(state);
+    expect(hint).not.toBeNull();
+    if (!hint) return;
+
+    const text = hint.explanation.split('\n\nProof:')[0];
+    // No schema-model labels (row letter + column number) in user text.
+    expect(text).not.toMatch(/\b[A-J](?:10|[1-9])\b/);
+    // Whatever it says must be addressable on the board.
+    if (/R\d/.test(text)) expect(text).toMatch(/R\d+C\d+/);
+
+    // If it claims cells are stars, they are the cells it marks.
+    const claimedStars = [...text.matchAll(/R(\d+)C(\d+)/g)]
+      .map((m) => `${Number(m[1]) - 1},${Number(m[2]) - 1}`);
+    const markedStars = hint.kind === 'place-star'
+      ? hint.resultCells.map((cell) => `${cell.row},${cell.col}`)
+      : [];
+    for (const claimed of claimedStars) {
+      if (hint.kind !== 'place-star') continue;
+      expect(markedStars).toContain(claimed);
+    }
+  });
+
+  it('does not claim a band needs stars it has already placed', async () => {
+    const state = parse(BOARD);
+    const hint = await findNextHint(state);
+    const text = hint?.explanation ?? '';
+    // Row 1 holds one star at R1C5, so "row 1 must contain 2 stars" is true as a
+    // rule but wrong as a step; the argument has to be in remaining stars.
+    expect(text).not.toMatch(/^row 1 must contain 2 stars\.$/m);
+  });
+});
