@@ -70,9 +70,9 @@ describe('line-case-split dead-branch explanation', () => {
 
     const text = dead?.explanation ?? '';
     // Hypothesis, named with 1-based coordinates.
-    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).toContain("If column 10's star sat at R5C10");
     // An early consequence of the hypothesis.
-    expect(text).toContain('R1C4, R2C2 and R2C4 to be crosses');
+    expect(text).toContain('R1C4, R2C2 and R2C4 must be crosses');
     // The long chain is summarised rather than dumped in full.
     expect(text).toMatch(/… \d+ further forced marks …/);
     // The rule that breaks.
@@ -91,7 +91,7 @@ describe('line-case-split hint headline', () => {
       ctxOf(puzzleState).state,
     );
 
-    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).toContain("If column 10's star sat at R5C10");
     expect(text).not.toContain('technique determines');
   });
 });

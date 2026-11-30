@@ -89,11 +89,11 @@ describe('G27_forcingChains', () => {
     const text = dead?.explanation ?? '';
 
     // Hypothesis is named with 1-based coordinates.
-    expect(text).toContain('Placing a cross at R3C4');
+    expect(text).toContain('If R3C4 were a cross');
     // The forced marks in the chain are named.
-    expect(text).toContain('R3C8 and R3C9 to be stars');
+    expect(text).toContain('R3C8 and R3C9 must be stars');
     // The reason for those forced marks is given.
-    expect(text).toContain('row 3 has only 2 empty cells for 2 stars');
+    expect(text).toContain('row 3 has 2 empty cells left and needs 2 more stars');
     // The contradiction that kills the hypothesis is given.
     expect(text).toContain('the stars at R3C8 and R3C9 are adjacent');
     // And the conclusion.
@@ -110,14 +110,14 @@ describe('G27_forcingChains', () => {
     const branches = await G27Schema.branch(ctxOf(state));
     const dead = branches.find((branch) => branch.contradiction);
     expect(dead?.explanation).toBe(
-      'Placing a star at R3C4 is impossible: the stars at R3C4 and R3C5 are adjacent.',
+      'If R3C4 were a star, the position dies: the stars at R3C4 and R3C5 are adjacent, so R3C4 cannot be a star.',
     );
     expect(deadHypothesisDeductions(branches)).toEqual([{ cell: 23, type: 'forceEmpty' }]);
   });
 
   it('makes the chain the hint explanation instead of the generic one-liner', async () => {
     const text = await proseOf(splitState());
-    expect(text).toContain('Placing a cross at R3C4 forces');
+    expect(text).toContain('If R3C4 were a cross, then');
     // Not a sentence naming the technique, and not the generic branchCase line.
     expect(text).not.toContain('technique determines');
     expect(text).not.toContain('Assuming');
@@ -131,7 +131,7 @@ describe('G27_forcingChains', () => {
     expect(app?.schemaId).toBe('G27_forcingChains');
     expect(app?.deductions).toEqual([{ cell: 23, type: 'forceStar' }]);
     const text = renderClaims(app!.claims!, ctxOf(state).state);
-    expect(text).toContain('Placing a cross at R3C4 forces');
+    expect(text).toContain('If R3C4 were a cross, then');
     expect(text).toContain('so R3C4 cannot be a cross');
   });
 

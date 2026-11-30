@@ -32,8 +32,26 @@ function valueWord(value: 'star' | 'cross', plural: boolean): string {
   return plural ? 'crosses' : 'a cross';
 }
 
+/**
+ * The tightness rule's own count: how many cells are left, and how many stars
+ * still have to go in them. The two numbers are always equal, and the sentence
+ * has to say both, because "has 1 empty cell for 2 stars" reads as a shortfall
+ * when the rule is really "exactly enough left, so all of them are stars".
+ */
+function tightnessReason(unit: string, empties: number, needed: number): string {
+  const cells = `${empties} empty cell${empties === 1 ? '' : 's'} left`;
+  const stars = `needs ${needed} more star${needed === 1 ? '' : 's'}`;
+  return `${unit} has ${cells} and ${stars}`;
+}
+
 export interface DescribeChainOptions {
-  /** Verb phrase naming the hypothesis, e.g. "Placing a cross at R3C4". */
+  /**
+   * Conditional clause naming the hypothesis, e.g. "If R3C4 were a cross".
+   *
+   * A conditional, not a verb phrase: the hypothesis is being *tested*, and a
+   * bare "Placing a cross at R3C4 forces …" states it as if it were a move the
+   * hint is making, which is the opposite of what a dead case means.
+   */
   hypothesis: string;
   /** Verb phrase naming what the contradiction kills, e.g. "R3C4 cannot be a cross". */
   conclusion: string;
@@ -43,7 +61,19 @@ export interface DescribeChainOptions {
 }
 
 /**
- * Render hypothesis → forced marks → contradiction in one sentence.
+ * Render hypothesis → forced marks → contradiction in one sentence:
+ *
+ *   "If R3C4 were a cross, then R3C8 and R3C9 must be stars (row 3 has 2 empty
+ *    cells left and needs 2 more stars), but …, so R3C4 cannot be a cross."
+ *
+ * A case that dies on its own seed has no forced marks to spell out, so it gets
+ * the contradiction straight after the hypothesis:
+ *
+ *   "If R3C4 were a star, the position dies: the stars at R3C4 and R3C5 are
+ *    adjacent, so R3C4 cannot be a star."
+ *
+ * "the position dies" is the phrase the generic `exhaustedCase` renderer already
+ * uses for a case with no prose (G16/G32), so both prose paths sound the same.
  */
 export function describeChain({
   hypothesis,
@@ -54,11 +84,11 @@ export function describeChain({
   if (result.ok) return '';
 
   if (result.steps.length === 0) {
-    return `${hypothesis} is impossible: ${result.contradiction}.`;
+    return `${hypothesis}, the position dies: ${result.contradiction}, so ${conclusion}.`;
   }
 
   const clause = (step: ChainStep) =>
-    `${cellLabelList(step.cells)} to be ${valueWord(step.value, step.cells.length > 1)} (${step.reason})`;
+    `${cellLabelList(step.cells)} must be ${valueWord(step.value, step.cells.length > 1)} (${step.reason})`;
 
   // Short chains read as one sequence. Long ones show the first forced batch
   // and the last few (the ones next to the contradiction), so the reader sees
@@ -78,7 +108,7 @@ export function describeChain({
     ];
   }
 
-  return `${hypothesis} forces ${parts.join(', then ')}, but ${result.contradiction}, so ${conclusion}.`;
+  return `${hypothesis}, then ${parts.join(', then ')}, but ${result.contradiction}, so ${conclusion}.`;
 }
 
 /**
@@ -193,7 +223,7 @@ export function propagateFixedPoint(
         steps.push({
           cells: emptyList,
           value: 'star',
-          reason: `row ${r + 1} has only ${emptyList.length} empty cell${emptyList.length === 1 ? '' : 's'} for ${starsPerUnit} stars`,
+          reason: tightnessReason(`row ${r + 1}`, emptyList.length, starsPerUnit - stars),
         });
       }
     }
@@ -224,7 +254,7 @@ export function propagateFixedPoint(
         steps.push({
           cells: emptyList,
           value: 'star',
-          reason: `column ${c + 1} has only ${emptyList.length} empty cell${emptyList.length === 1 ? '' : 's'} for ${starsPerUnit} stars`,
+          reason: tightnessReason(`column ${c + 1}`, emptyList.length, starsPerUnit - stars),
         });
       }
     }
@@ -265,7 +295,7 @@ export function propagateFixedPoint(
         steps.push({
           cells: empties,
           value: 'star',
-          reason: `region ${idToLetter(id)} has only ${empties.length} empty cell${empties.length === 1 ? '' : 's'} for ${starsPerUnit} stars`,
+          reason: tightnessReason(`region ${idToLetter(id)}`, empties.length, starsPerUnit - stars),
         });
       }
     }
@@ -279,7 +309,7 @@ export function propagateFixedPoint(
         steps.push({
           cells: empties,
           value: 'star',
-          reason: `region ${idToLetter(id)} has only ${empties.length} empty cell${empties.length === 1 ? '' : 's'} for ${starsPerUnit} stars`,
+          reason: tightnessReason(`region ${idToLetter(id)}`, empties.length, starsPerUnit),
         });
       }
     }

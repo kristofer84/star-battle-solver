@@ -148,7 +148,7 @@ describe('G28_lineCaseSplit branch half', () => {
     expect(app?.schemaId).toBe('G28_lineCaseSplit');
     expect(app?.deductions).toEqual([{ cell: 49, type: 'forceEmpty' }]);
     const text = renderClaims(app!.claims!, ctxOf(state).state);
-    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).toContain("If column 10's star sat at R5C10");
     expect(text).toContain('so no column 10 placement may use R5C10.');
   });
 
@@ -178,9 +178,9 @@ describe('G28_lineCaseSplit case prose', () => {
     const text = dead?.explanation ?? '';
 
     // Hypothesis, named with 1-based coordinates.
-    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).toContain("If column 10's star sat at R5C10");
     // An early consequence of the hypothesis.
-    expect(text).toContain('R1C4, R2C2 and R2C4 to be crosses');
+    expect(text).toContain('R1C4, R2C2 and R2C4 must be crosses');
     // The long chain is summarised rather than dumped in full.
     expect(text).toMatch(/… \d+ further forced marks …/);
     // The rule that breaks.
@@ -195,7 +195,7 @@ describe('G28_lineCaseSplit case prose', () => {
     const marks = deadHypothesisDeductions(branches);
     const text = renderClaims(branchClaims(branches, marks), ctxOf(state).state);
 
-    expect(text).toContain('Placing the column 10 stars at R5C10');
+    expect(text).toContain("If column 10's star sat at R5C10");
     expect(text).not.toContain('technique determines');
     expect(text).not.toContain('Assuming');
   });

@@ -51,11 +51,11 @@ describe('forcing chains explanation', () => {
     expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
 
     // Hypothesis is named with 1-based coordinates.
-    expect(prose).toContain('Placing a cross at R3C4');
+    expect(prose).toContain('If R3C4 were a cross');
     // The forced marks in the chain are named.
-    expect(prose).toContain('R3C8 and R3C9 to be stars');
+    expect(prose).toContain('R3C8 and R3C9 must be stars');
     // The reason for those forced marks is given.
-    expect(prose).toContain('row 3 has only 2 empty cells for 2 stars');
+    expect(prose).toContain('row 3 has 2 empty cells left and needs 2 more stars');
     // The contradiction that kills the hypothesis is given.
     expect(prose).toContain('the stars at R3C8 and R3C9 are adjacent');
     // And the conclusion.
@@ -75,7 +75,7 @@ describe('forcing chains explanation', () => {
 
     expect(marks).toEqual([{ cell: 23, type: 'forceEmpty' }]);
     expect(prose.trim()).toBe(
-      'Placing a star at R3C4 is impossible: the stars at R3C4 and R3C5 are adjacent.',
+      'If R3C4 were a star, the position dies: the stars at R3C4 and R3C5 are adjacent, so R3C4 cannot be a star.',
     );
   });
 
@@ -93,7 +93,7 @@ describe('forcing chains explanation', () => {
     const { prose, marks } = await deadCaseProse(state);
 
     expect(marks).toHaveLength(1);
-    expect(prose).toContain('Placing a cross at R3C4 forces');
+    expect(prose).toContain('If R3C4 were a cross, then');
     expect(prose).not.toContain('technique determines');
   });
 });

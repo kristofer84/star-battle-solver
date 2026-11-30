@@ -20,14 +20,14 @@
  * behaviour was folded into the port.
  *
  * What the port adds is the explanation. The deleted technique wrote its cases
- * up with `describeChain`: "Placing a cross at R3C4 forces R3C8 and R3C9 to be
- * stars (row 3 has only 2 empty cells for 2 stars), but the stars at R3C8 and
- * R3C9 are adjacent, so R3C4 cannot be a cross." That sentence is the best copy
- * the app has for a case split, so the case carries it (`SchemaBranch.explanation`)
- * and the runtime renders it through the `branchChain` step instead of
- * re-deriving a generic "Assuming R3C4 is a cross is impossible" line from the
- * contradiction alone. The formatter stays in `src/logic/propagation.ts`; the
- * schema does not own a second one.
+ * up with `describeChain`: "If R3C4 were a cross, then R3C8 and R3C9 must be
+ * stars (row 3 has 2 empty cells left and needs 2 more stars), but the stars at
+ * R3C8 and R3C9 are adjacent, so R3C4 cannot be a cross." That sentence is the
+ * best copy the app has for a case split, so the case carries it
+ * (`SchemaBranch.explanation`) and the runtime renders it through the
+ * `branchChain` step instead of re-deriving a generic "Assuming R3C4 is a cross
+ * is impossible" line from the contradiction alone. The formatter stays in
+ * `src/logic/propagation.ts`; the schema does not own a second one.
  *
  * Ordering, and why the priority is not the schema number. G16_byAThread is a
  * branch schema over the same split and is the port of `by-a-thread`, the
@@ -110,7 +110,7 @@ function explain(
   const label = cellLabel({ row, col });
   const hypothesisWord = hypothesis === 'star' ? 'a star' : 'a cross';
   return describeChain({
-    hypothesis: `Placing ${hypothesisWord} at ${label}`,
+    hypothesis: `If ${label} were ${hypothesisWord}`,
     conclusion: `${label} cannot be ${hypothesisWord}`,
     result,
   });

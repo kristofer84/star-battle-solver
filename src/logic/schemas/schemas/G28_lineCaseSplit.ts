@@ -16,8 +16,8 @@
  *     its cells with it: no surviving placement uses them, so they are crosses.
  *     That is the technique's "every placement that uses this cell dies" step,
  *     including its preference for the first dead branch when it wrote the
- *     sentence (`explainDeadBranch` is ported with it, so the chain prose is
- *     unchanged).
+ *     sentence (`explainDeadBranch` is ported with it, so the chain prose is the
+ *     technique's, with the two wording fixes noted on `deadBranchProse`).
  *   - `commonDeductions` — a star forced in every surviving case is a plain
  *     deduction, which is the technique's cross-case intersection in the one
  *     form the branch pass can act on: a cell.
@@ -277,11 +277,12 @@ function collectSplits(state: PuzzleState): LineSplit[] {
  * that uses it dies, and the first such dead branch is spelled out (hypothesis,
  * forced marks, the rule that breaks).
  *
- * Ported from `techniques/lineCaseSplit.ts`. The only change is the subject of
- * the conclusion: a dead placement can kill several cells at once, so the
- * sentence names the cells the split actually crosses instead of the single cell
- * the technique's caller had asked about. For a one-cell placement the sentence
- * is byte-identical to the old one.
+ * Ported from `techniques/lineCaseSplit.ts`. Two changes are wording only: the
+ * conclusion names the cells the split actually crosses (a dead placement can
+ * kill several at once, and the technique's caller asked about one), and the
+ * hypothesis is stated as the case being tested — "If row 2's stars sat at
+ * R2C9" — instead of "Placing the row 2 stars at R2C9", which read as a star
+ * the hint was placing when the hint is a cross.
  */
 function deadBranchProse(
   split: LineSplit,
@@ -301,10 +302,12 @@ function deadBranchProse(
       ? `${deadPlacements.length} of the ${split.placements.length} ${label} placements use ${cellLabelList(deadCells)}, and none of them survive. `
       : '';
 
+  const starNoun = placement.length === 1 ? 'star' : 'stars';
+
   return (
     prefix +
     describeChain({
-      hypothesis: `Placing the ${label} stars at ${cellLabelList(placement)}`,
+      hypothesis: `If ${label}'s ${starNoun} sat at ${cellLabelList(placement)}`,
       conclusion: `no ${label} placement may use ${cellLabelList(deadCells)}`,
       result,
     })

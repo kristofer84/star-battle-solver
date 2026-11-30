@@ -28,7 +28,7 @@ describe('propagateFixedPoint', () => {
     if (result.ok) return;
     expect(result.steps.length).toBeGreaterThan(0);
     expect(result.steps[0].value).toBe('star');
-    expect(result.steps[0].reason).toBe('row 3 has only 2 empty cells for 2 stars');
+    expect(result.steps[0].reason).toBe('row 3 has 2 empty cells left and needs 2 more stars');
     expect(result.contradiction).toBe('the stars at R3C8 and R3C9 are adjacent');
   });
 
@@ -60,29 +60,31 @@ describe('describeChain', () => {
 
   it('names hypothesis, forced marks, contradiction and conclusion', () => {
     const result = chain(
-      [{ cells: [{ row: 2, col: 7 }, { row: 2, col: 8 }], value: 'star', reason: 'row 3 has only 2 empty cells for 2 stars' }],
+      [{ cells: [{ row: 2, col: 7 }, { row: 2, col: 8 }], value: 'star', reason: 'row 3 has 2 empty cells left and needs 2 more stars' }],
       'the stars at R3C8 and R3C9 are adjacent',
     );
 
     expect(
       describeChain({
-        hypothesis: 'Placing a cross at R3C4',
+        hypothesis: 'If R3C4 were a cross',
         conclusion: 'R3C4 cannot be a cross',
         result,
       }),
     ).toBe(
-      'Placing a cross at R3C4 forces R3C8 and R3C9 to be stars (row 3 has only 2 empty cells for 2 stars), but the stars at R3C8 and R3C9 are adjacent, so R3C4 cannot be a cross.',
+      'If R3C4 were a cross, then R3C8 and R3C9 must be stars (row 3 has 2 empty cells left and needs 2 more stars), but the stars at R3C8 and R3C9 are adjacent, so R3C4 cannot be a cross.',
     );
   });
 
   it('says so when the hypothesis contradicts without forcing anything', () => {
     expect(
       describeChain({
-        hypothesis: 'Placing a star at R3C4',
+        hypothesis: 'If R3C4 were a star',
         conclusion: 'R3C4 cannot be a star',
         result: chain([], 'the stars at R3C4 and R3C5 are adjacent'),
       }),
-    ).toBe('Placing a star at R3C4 is impossible: the stars at R3C4 and R3C5 are adjacent.');
+    ).toBe(
+      'If R3C4 were a star, the position dies: the stars at R3C4 and R3C5 are adjacent, so R3C4 cannot be a star.',
+    );
   });
 
   it('keeps the head and the tail of a long chain and counts what it skipped', () => {
@@ -93,7 +95,7 @@ describe('describeChain', () => {
     }));
 
     const text = describeChain({
-      hypothesis: 'Placing the row 1 stars at R1C1 and R1C7',
+      hypothesis: "If row 1's stars sat at R1C1 and R1C7",
       conclusion: 'no row 1 placement may use R1C1',
       result: chain(steps, 'row 4 could no longer reach 2 stars'),
     });
