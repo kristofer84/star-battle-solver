@@ -135,19 +135,27 @@ export function renderExplanation(
         const regionName = formatGroup('region', `region_${step.entities.regionId}`);
         const quota: number = step.entities.quota;
         const starsInBand: number = step.entities.starsInBand ?? 0;
-        const moreNeeded = quota - starsInBand;
         const reason: string = step.entities.quotaReason ?? 'computed';
-        const alreadyClause = starsInBand > 0
-          ? ` (${starsInBand} already placed)`
-          : '';
+        // The band figure and the fully-inside regions are stated as totals, so a
+        // partial region has to be stated the same way or the reader's sum does
+        // not close. `quota` is that total: the stars this region puts in the
+        // band, already-placed ones included.
+        if (quota === 0) break;
+        const placed = starsInBand > 0 ? `, ${starsInBand} already placed` : '';
+        const plural = quota !== 1 ? 's' : '';
+        const lowerBound = step.entities.quotaIsLowerBound === true;
+        if (lowerBound) {
+          lines.push(`${regionName} contributes at least ${quota} star${plural} to this band${placed}.`);
+          break;
+        }
         if (reason === 'singleCandidate') {
-          lines.push(`${regionName} has only 1 candidate cell in this band, so it contributes exactly 1 star here.`);
+          lines.push(`${regionName} contributes its 1 star to this band at its only candidate cell${placed}.`);
         } else if (reason === 'allCandidatesInBand') {
-          lines.push(`${regionName} has no candidates outside this band, so it must contribute all ${moreNeeded} remaining star${moreNeeded !== 1 ? 's' : ''} here${alreadyClause}.`);
+          lines.push(`${regionName} has all ${quota} of its star${plural} in this band${placed}.`);
         } else if (reason === 'allGlobalCandidatesForced') {
-          lines.push(`All remaining candidates in ${regionName} must be stars; ${moreNeeded} of them are in this band${alreadyClause}.`);
+          lines.push(`${regionName} contributes ${quota} star${plural} to this band${placed}.`);
         } else {
-          lines.push(`${regionName} must contribute exactly ${quota} star${quota !== 1 ? 's' : ''} to this band${alreadyClause}.`);
+          lines.push(`${regionName} contributes exactly ${quota} star${plural} to this band${placed}.`);
         }
         break;
       }
@@ -155,10 +163,7 @@ export function renderExplanation(
       case 'countRegionQuota': {
         const regions = step.entities.regions;
         if (Array.isArray(regions)) {
-          const regionNames = regions.map((r: any) => {
-            if (r.name) return `region ${r.name} (${idToLetter(r.regionId)})`;
-            return formatGroup('region', `region_${r.regionId}`);
-          }).join(' and ');
+          const regionNames = formatRegionList(regions.map((r: any) => r.regionId));
           const totalStars = step.entities.totalStars;
           const partial = step.entities.partial;
           if (totalStars !== undefined) {

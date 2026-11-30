@@ -56,6 +56,9 @@ function buildA1Explanation(
   }
 
   for (const info of otherPartialInfos) {
+    // A region that puts no stars in the band adds nothing to the sum; saying so
+    // makes the reader check arithmetic that is not part of the argument.
+    if (info.quota === 0 && info.starsInBand === 0) continue;
     steps.push({
       kind: 'partialRegionBandQuota' as ExplanationStepKind,
       entities: {
@@ -63,6 +66,10 @@ function buildA1Explanation(
         quota: info.quota,
         starsInBand: info.starsInBand,
         quotaReason: getQuotaReason(info),
+        // `computed` comes from getRegionBandQuota, which returns a lower bound,
+        // not an exact count. The rendered sentence has to say "at least" or the
+        // stated numbers over-claim what the argument proved.
+        quotaIsLowerBound: getQuotaReason(info) === 'computed',
       },
     });
   }
