@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { A1Schema } from '../src/logic/schemas/schemas/A1_rowBandRegionBudget';
+import { B1Schema } from '../src/logic/schemas/schemas/B1_exclusiveRegionsRowBand';
+import { B2Schema } from '../src/logic/schemas/schemas/B2_exclusiveRegionsColBand';
 import { A2Schema } from '../src/logic/schemas/schemas/A2_colBandRegionBudget';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { renderExplanation } from '../src/logic/schemas/explanations/templates';
@@ -123,6 +125,27 @@ describe('band-budget explanations state numbers that add up', () => {
         expect(line).not.toMatch(/\bcontains 0 stars?\b/);
       }
     })();
+  });
+
+  it('never names a region that is not the one the deduction marks', async () => {
+    // The screenshot's bug: the sentence said "region A must place exactly 2"
+    // while the marked cell sat in region B, because the explanation lettered
+    // regions by their position in a list instead of by their id.
+    for (const mode of [0, 1, 2, 3]) {
+      const state = stateWithMarks(mode);
+      const board = puzzleStateToBoardState(state);
+      for (const schema of [B1Schema, B2Schema]) {
+        for (const app of await schema.apply({ state: board })) {
+          const target = app.explanation.steps.find((step) => step.kind === 'countRemainingStars');
+          const regionId = target?.entities.targetRegion?.regionId;
+          expect(typeof regionId).toBe('number');
+          const markedRegionIds = new Set(
+            app.deductions.map((deduction) => board.regionByCell?.[deduction.cell] ?? board.regions.find((r) => r.cells.includes(deduction.cell))?.id),
+          );
+          expect(markedRegionIds.has(regionId)).toBe(true);
+        }
+      }
+    }
   });
 
   it('lists several regions once, as "regions A, B and C", not "region A and region B"', async () => {

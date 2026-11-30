@@ -515,6 +515,41 @@ export async function getRegionBandQuota(
 }
 
 /**
+ * The stars a region must place in the band, when that number follows from
+ * counting alone.
+ *
+ * `getRegionBandQuota` answers with a *lower bound* from a placement search.
+ * Subtracting a lower bound from an exact band total leaves an upper bound, so a
+ * schema that then says "the target places exactly N" over-claims: a reader can
+ * legitimately ask "what if that region placed one more?". This helper only
+ * returns a number that is exact by counting, and `null` when the argument would
+ * need the search, so callers can refuse instead of explaining an inequality.
+ */
+export function exactRegionBandQuota(
+  state: BoardState,
+  region: Region,
+  band: RowBand | ColumnBand
+): { quota: number; reason: 'satisfied' | 'confined' | 'allCandidatesForced' } | null {
+  const cellsInBand = getAllCellsOfRegionInBand(region, band, state);
+  const starsInBand = countStarsInUnit(state, cellsInBand);
+  const candidatesInBand = getCellsOfRegionInBand(region, band, state).length;
+  const allCandidates = emptyCellsInUnit(state, region.cells).length;
+  const remaining = remainingStarsInUnit(state, region);
+  const candidatesOutside = allCandidates - candidatesInBand;
+
+  if (remaining === 0) {
+    return { quota: starsInBand, reason: 'satisfied' };
+  }
+  if (candidatesOutside === 0) {
+    return { quota: starsInBand + remaining, reason: 'confined' };
+  }
+  if (remaining === allCandidates) {
+    return { quota: starsInBand + candidatesInBand, reason: 'allCandidatesForced' };
+  }
+  return null;
+}
+
+/**
  * Check if all partial regions have known band quotas
  */
 export async function allHaveKnownBandQuota(

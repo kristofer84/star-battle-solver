@@ -24,6 +24,7 @@ import {
   computeRemainingStarsInBand,
   getCandidatesInRegionAndRows,
   getRegionBandQuota,
+  exactRegionBandQuota,
   allHaveKnownBandQuota,
 } from '../helpers/bandHelpers';
 import { idToLetter } from '../../helpers';
@@ -38,7 +39,8 @@ function buildB1Explanation(
   target: Region,
   starsRemaining: number,
   allRegions: Region[],
-  state: any
+  state: any,
+  targetCells: number[] = []
 ): ExplanationInstance {
   const steps: ExplanationInstance['steps'] = [
     {
@@ -49,9 +51,8 @@ function buildB1Explanation(
           rows: band.rows,
         },
         starsNeeded: band.rows.length * state.starsPerLine,
-        note: 'Regions A, B, C, D cover the band',
-        regions: allRegions.map((r, i) => ({
-          name: idToLetter(i), // A, B, C, D...
+        regions: allRegions.map((r) => ({
+          name: idToLetter(r.id),
           regionId: r.id,
         })),
       },
@@ -62,8 +63,8 @@ function buildB1Explanation(
     steps.push({
       kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
-        regions: fullInside.map((r, i) => ({
-          name: idToLetter(i),
+        regions: fullInside.map((r) => ({
+          name: idToLetter(r.id),
           kind: 'region',
           regionId: r.id,
         })),
@@ -77,8 +78,8 @@ function buildB1Explanation(
     steps.push({
       kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
-        regions: otherPartial.map((r, i) => ({
-          name: idToLetter(fullInside.length + i),
+        regions: otherPartial.map((r) => ({
+          name: idToLetter(r.id),
           kind: 'region',
           regionId: r.id,
         })),
@@ -92,10 +93,12 @@ function buildB1Explanation(
     entities: {
       remainingStars: starsRemaining,
       targetRegion: {
-        name: idToLetter(fullInside.length + otherPartial.length),
+        name: idToLetter(target.id),
         kind: 'region',
         regionId: target.id,
       },
+      // The cells the deduction marks, so the sentence can name them.
+      cells: targetCells,
     },
   });
 
@@ -144,20 +147,28 @@ export const B1Schema: Schema = {
       for (const target of partial) {
         const otherPartial = partial.filter(r => r !== target);
 
-        if (!(await allHaveKnownBandQuota(otherPartial, band, state))) {
-          continue;
+        // Every quota this argument subtracts has to be exact by counting.
+        // `getRegionBandQuota` returns a lower bound from a placement search, and
+        // subtracting a lower bound leaves an upper bound, which cannot support
+        // "the target places exactly N".
+        const otherQuotas: number[] = [];
+        let everyOtherQuotaExact = true;
+        for (const r of otherPartial) {
+          const exact = exactRegionBandQuota(state, r, band);
+          if (!exact) {
+            everyOtherQuotaExact = false;
+            break;
+          }
+          otherQuotas.push(exact.quota);
         }
+        if (!everyOtherQuotaExact) continue;
 
         const starsForcedFullInside = fullInside.reduce(
           (sum, r) => sum + r.starsRequired,
           0
         );
 
-        let starsForcedOtherPartial = 0;
-        for (const r of otherPartial) {
-          const quota = await getRegionBandQuota(r, band, state);
-          starsForcedOtherPartial += quota;
-        }
+        const starsForcedOtherPartial = otherQuotas.reduce((sum, quota) => sum + quota, 0);
 
         const starsForcedInR = starsForcedFullInside + starsForcedOtherPartial;
         const starsRemainingInR = rowsStarsNeeded - starsForcedInR;
@@ -181,7 +192,8 @@ export const B1Schema: Schema = {
             target,
             starsRemainingInR,
             regionsWithCandidates,
-            state
+            state,
+            candInTargetBand
           );
 
           applications.push({

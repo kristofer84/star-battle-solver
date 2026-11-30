@@ -22,6 +22,7 @@ import {
   computeRemainingStarsInBand,
   getCandidatesInRegionAndCols,
   getRegionBandQuota,
+  exactRegionBandQuota,
   allHaveKnownBandQuota,
 } from '../helpers/bandHelpers';
 import { idToLetter } from '../../helpers';
@@ -36,7 +37,8 @@ function buildB2Explanation(
   target: Region,
   starsRemaining: number,
   allRegions: Region[],
-  state: any
+  state: any,
+  targetCells: number[] = []
 ): ExplanationInstance {
   const steps: ExplanationInstance['steps'] = [
     {
@@ -60,8 +62,8 @@ function buildB2Explanation(
     steps.push({
       kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
-        regions: fullInside.map((r, i) => ({
-          name: idToLetter(i),
+        regions: fullInside.map((r) => ({
+          name: idToLetter(r.id),
           kind: 'region',
           regionId: r.id,
         })),
@@ -75,8 +77,8 @@ function buildB2Explanation(
     steps.push({
       kind: 'countRegionQuota' as ExplanationStepKind,
       entities: {
-        regions: otherPartial.map((r, i) => ({
-          name: idToLetter(fullInside.length + i),
+        regions: otherPartial.map((r) => ({
+          name: idToLetter(r.id),
           kind: 'region',
           regionId: r.id,
         })),
@@ -90,10 +92,11 @@ function buildB2Explanation(
     entities: {
       remainingStars: starsRemaining,
       targetRegion: {
-        name: idToLetter(fullInside.length + otherPartial.length),
+        name: idToLetter(target.id),
         kind: 'region',
         regionId: target.id,
       },
+      cells: targetCells,
     },
   });
 
@@ -138,20 +141,24 @@ export const B2Schema: Schema = {
       for (const target of partial) {
         const otherPartial = partial.filter(r => r !== target);
 
-        if (!(await allHaveKnownBandQuota(otherPartial, band, state))) {
-          continue;
+        const otherQuotas: number[] = [];
+        let everyOtherQuotaExact = true;
+        for (const r of otherPartial) {
+          const exact = exactRegionBandQuota(state, r, band);
+          if (!exact) {
+            everyOtherQuotaExact = false;
+            break;
+          }
+          otherQuotas.push(exact.quota);
         }
+        if (!everyOtherQuotaExact) continue;
 
         const starsForcedFullInside = fullInside.reduce(
           (sum, r) => sum + r.starsRequired,
           0
         );
 
-        let starsForcedOtherPartial = 0;
-        for (const r of otherPartial) {
-          const quota = await getRegionBandQuota(r, band, state);
-          starsForcedOtherPartial += quota;
-        }
+        const starsForcedOtherPartial = otherQuotas.reduce((sum, quota) => sum + quota, 0);
 
         const starsForcedInC = starsForcedFullInside + starsForcedOtherPartial;
         const starsRemainingInC = colsStarsNeeded - starsForcedInC;
@@ -175,7 +182,8 @@ export const B2Schema: Schema = {
             target,
             starsRemainingInC,
             regionsWithCandidates,
-            state
+            state,
+            candInTargetBand
           );
 
           applications.push({

@@ -121,10 +121,12 @@ export function renderExplanation(
         const band = step.entities.band;
         const starsNeeded = step.entities.starsNeeded;
         if (starsNeeded === undefined) break;
+        const pluralUnits = (band?.rows?.length ?? band?.cols?.length ?? 0) > 1;
+        const together = pluralUnits ? ' together' : '';
         if (band?.kind === 'rowBand') {
-          lines.push(`${formatRowBand(band.rows)} together must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
+          lines.push(`${formatRowBand(band.rows)}${together} must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
         } else if (band?.kind === 'colBand') {
-          lines.push(`${formatColumnBand(band.cols)} together must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
+          lines.push(`${formatColumnBand(band.cols)}${together} must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
         } else {
           lines.push(`This band must contain ${starsNeeded} star${starsNeeded !== 1 ? 's' : ''}.`);
         }
@@ -224,12 +226,22 @@ export function renderExplanation(
       case 'countRemainingStars': {
         const remaining = step.entities.remainingStars;
         const targetRegion = step.entities.targetRegion;
+        const cells: number[] | undefined = step.entities.cells;
         if (targetRegion) {
           const regionName = targetRegion.name
             ? `region ${targetRegion.name}`
             : formatGroup('region', `region_${targetRegion.regionId}`);
+          const cellNames = Array.isArray(cells) && cells.length > 0
+            ? formatCellList(cells, size)
+            : '';
           if (remaining === 0) {
-            lines.push(`So ${regionName} must place 0 stars in this band — all its candidate cells here are empty.`);
+            lines.push(
+              cellNames
+                ? `So none of ${regionName}'s candidates in this band can be a star: ${cellNames} are empty.`
+                : `So ${regionName} places no stars in this band.`
+            );
+          } else if (cellNames && Array.isArray(cells) && cells.length === remaining) {
+            lines.push(`So all ${remaining} of its candidates here must be stars: ${cellNames}.`);
           } else {
             lines.push(`So ${regionName} must place exactly ${remaining} star${remaining !== 1 ? 's' : ''} in this band.`);
           }
