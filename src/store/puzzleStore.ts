@@ -11,7 +11,8 @@ import { neighbors8 } from '../logic/helpers';
 import { isDebugEnabled } from '../utils/debugFlag';
 
 export type Mode = 'editor' | 'play';
-export type SelectionMode = 'region' | 'star' | 'cross' | 'erase';
+/** `cycle` is the original tap behaviour: empty → cross → star → empty. */
+export type SelectionMode = 'region' | 'star' | 'cross' | 'erase' | 'cycle';
 
 export interface TechniqueTest {
   technique: string;
@@ -57,6 +58,8 @@ interface StoreState {
   issues: string[];
   showRowColNumbers: boolean;
   showAreaLabels: boolean;
+  /** Scroll the hint card into view when a hint arrives. */
+  scrollToHint: boolean;
   history: PuzzleState[];
   historyIndex: number;
   logEntries: LogEntry[];
@@ -90,6 +93,7 @@ interface StoredUIState {
   mode?: Mode;
   showRowColNumbers?: boolean;
   showAreaLabels?: boolean;
+  scrollToHint?: boolean;
   showLog?: boolean;
   regionTheme?: RegionTheme;
   disabledTechniques?: TechniqueId[];
@@ -183,6 +187,7 @@ function currentUIState(): StoredUIState {
     mode: store.mode,
     showRowColNumbers: store.showRowColNumbers,
     showAreaLabels: store.showAreaLabels,
+    scrollToHint: store.scrollToHint,
     showLog: debugEnabled ? store.showLog : uiState.showLog,
     regionTheme: store.regionTheme,
     disabledTechniques: store.disabledTechniques,
@@ -216,13 +221,14 @@ const debugEnabled = isDebugEnabled();
 
 export const store = reactive<StoreState>({
   mode: uiState.mode || (firstVisit ? 'play' : 'editor'),
-  selectionMode: firstVisit && !uiState.mode ? 'star' : 'region',
+  selectionMode: firstVisit && !uiState.mode ? 'cycle' : 'region',
   selectedRegionId: 1,
   puzzle: initialPuzzle,
   currentHint: null,
   issues: [],
   showRowColNumbers: uiState.showRowColNumbers ?? false,
   showAreaLabels: uiState.showAreaLabels ?? false,
+  scrollToHint: uiState.scrollToHint ?? true,
   history: [deepClonePuzzleState(initialPuzzle)],
   historyIndex: 0,
   logEntries: [],
@@ -355,8 +361,13 @@ export function setMode(mode: Mode) {
   // Editor paints regions, Play marks cells. Switching keeps a tool that
   // matches the new mode instead of leaving the previous one active.
   if (mode === 'editor') store.selectionMode = 'region';
-  else if (store.selectionMode === 'region') store.selectionMode = 'star';
+  else if (store.selectionMode === 'region') store.selectionMode = 'cycle';
   savePuzzleToStorage(store.puzzle);
+  persistUIState();
+}
+
+export function setScrollToHint(enabled: boolean) {
+  store.scrollToHint = enabled;
   persistUIState();
 }
 
@@ -406,6 +417,59 @@ export function enableAllTechniques() {
 
 export function isTechniqueEnabled(technique: TechniqueId): boolean {
   return !store.disabledTechniques.includes(technique);
+}
+
+/**
+ * Which crosses were placed automatically for which star.
+ *
+ * Added because "auto-cross around" is a promise: if the star goes away, the
+ * crosses it implied are no longer implied by anything. Keyed by the star's
+ * cell, holding the cells that star crossed. Any manual mark on one of those
+ * cells removes it from the record, so a cross the user took over is never
+ * deleted behind their back.
+ */
+const autoCrossesByStar = new Map<string, string[]>();
+
+function cellKey(cell: Coords): string {
+  return `${cell.row},${cell.col}`;
+}
+
+function forgetCellFromAutoCrosses(key: string): void {
+  for (const [starKey, cells] of autoCrossesByStar) {
+    const remaining = cells.filter((c) => c !== key);
+    if (remaining.length === 0) autoCrossesByStar.delete(starKey);
+    else autoCrossesByStar.set(starKey, remaining);
+  }
+}
+
+function recordAutoCrosses(star: Coords, crossed: Coords[]): void {
+  const key = cellKey(star);
+  if (crossed.length === 0) {
+    autoCrossesByStar.delete(key);
+    return;
+  }
+  autoCrossesByStar.set(key, crossed.map(cellKey));
+}
+
+/** Undo/redo/like-a-new-board: the recording no longer describes the board. */
+function clearAutoCrossProvenance(): void {
+  autoCrossesByStar.clear();
+}
+
+/** Drop the crosses this star implied, if they are still crosses. */
+function removeAutoCrossesFor(star: Coords): void {
+  const key = cellKey(star);
+  const crossed = autoCrossesByStar.get(key);
+  if (!crossed) return;
+  for (const crossedKey of crossed) {
+    const [rowStr, colStr] = crossedKey.split(',');
+    const row = Number(rowStr);
+    const col = Number(colStr);
+    if (store.puzzle.cells[row]?.[col] === 'cross') {
+      store.puzzle.cells[row][col] = 'empty';
+    }
+  }
+  autoCrossesByStar.delete(key);
 }
 
 const MAX_HISTORY_SIZE = 100;
@@ -459,6 +523,7 @@ function resetHistory() {
 
 export function undo() {
   if (store.historyIndex > 0) {
+    clearAutoCrossProvenance();
     store.historyIndex--;
     store.puzzle = deepClonePuzzleState(store.history[store.historyIndex]);
     clearVerificationCache();
@@ -468,6 +533,7 @@ export function undo() {
 
 export function redo() {
   if (store.historyIndex < store.history.length - 1) {
+    clearAutoCrossProvenance();
     store.historyIndex++;
     store.puzzle = deepClonePuzzleState(store.history[store.historyIndex]);
     clearVerificationCache();
@@ -524,6 +590,9 @@ export function handleCellClickPlay(coords: Coords) {
     next = 'empty';
   } else if (tool === 'star') {
     next = current === 'star' ? 'empty' : 'star';
+  } else if (tool === 'cycle') {
+    // The original behaviour, kept as a tool: one tap walks empty → cross → star.
+    next = current === 'empty' ? 'cross' : current === 'cross' ? 'star' : 'empty';
   } else {
     // Legacy cycle, kept for callers that never set a tool.
     next = current === 'empty' ? 'cross' : current === 'cross' ? 'star' : 'empty';
@@ -531,14 +600,22 @@ export function handleCellClickPlay(coords: Coords) {
 
   // Only push to history if state actually changed
   if (next !== current) {
+    // A star leaving takes its auto-crosses with it; a manual mark on a cell
+    // that was auto-crossed means the user owns that cell now.
+    if (current === 'star') removeAutoCrossesFor(coords);
+    else forgetCellFromAutoCrosses(cellKey(coords));
+
     store.puzzle.cells[coords.row][coords.col] = next;
     if (next === 'star' && store.autoMarkNeighbors) {
       const size = store.puzzle.def.size;
+      const crossed: Coords[] = [];
       for (const nb of neighbors8(coords, size)) {
         if (store.puzzle.cells[nb.row][nb.col] === 'empty') {
           store.puzzle.cells[nb.row][nb.col] = 'cross';
+          crossed.push(nb);
         }
       }
+      recordAutoCrosses(coords, crossed);
     }
     commitToHistory();
     clearVerificationCache();
@@ -582,11 +659,14 @@ export function applyHintToState(hint: Hint | null) {
         store.puzzle.cells[c.row][c.col] = 'star';
         if (store.autoMarkNeighbors) {
           const size = store.puzzle.def.size;
+          const crossed: Coords[] = [];
           for (const nb of neighbors8(c, size)) {
             if (store.puzzle.cells[nb.row][nb.col] === 'empty') {
               store.puzzle.cells[nb.row][nb.col] = 'cross';
+              crossed.push(nb);
             }
           }
+          recordAutoCrosses(c, crossed);
         }
       }
     }
@@ -598,6 +678,7 @@ export function applyHintToState(hint: Hint | null) {
 
 export function clearStarsAndCrosses() {
   const size = store.puzzle.def.size;
+  clearAutoCrossProvenance();
   let hasChanges = false;
   for (let r = 0; r < size; r += 1) {
     for (let c = 0; c < size; c += 1) {
@@ -635,6 +716,7 @@ export function replacePuzzleFromImport(regions: number[][], cells: CellState[][
   };
   
   store.puzzle = newPuzzle;
+  clearAutoCrossProvenance();
   resetHistory();
   clearVerificationCache();
   store.mode = 'editor';

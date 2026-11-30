@@ -15,6 +15,7 @@ import {
   store,
   setMode,
   setSelectionMode,
+  setScrollToHint,
   setSelectedRegion,
   handleCellClickEditor,
   handleCellClickPlay,
@@ -272,7 +273,7 @@ const hintCardRef = ref<HTMLElement | null>(null);
 watch(
   () => store.currentHint,
   (hint) => {
-    if (!hint) return;
+    if (!hint || !store.scrollToHint) return;
     // A phone shows the board full-width, so the hint lands below the fold.
     nextTick(() => hintCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   },
@@ -281,7 +282,7 @@ watch(
 const regionsUsed = computed(() => new Set(store.puzzle.def.regions.flat()).size);
 const canEnterPlay = computed(() => validateRegions(store.puzzle.def).length === 0);
 
-function onChangeSelection(mode: 'region' | 'star' | 'cross' | 'erase') {
+function onChangeSelection(mode: 'region' | 'star' | 'cross' | 'erase' | 'cycle') {
   setSelectionMode(mode);
 }
 
@@ -806,13 +807,14 @@ watch(
         :show-row-col-numbers="store.showRowColNumbers" :show-area-labels="store.showAreaLabels" :can-undo="canUndo()"
         :can-redo="canRedo()" :region-theme="store.regionTheme" :theme-options="regionThemeOptions"
         :auto-mark-neighbors="store.autoMarkNeighbors"
-        :regions-used="regionsUsed" :can-enter-play="canEnterPlay"
+        :regions-used="regionsUsed" :can-enter-play="canEnterPlay" :scroll-to-hint="store.scrollToHint"
         @change-mode="onChangeMode" @change-selection="onChangeSelection" @request-hint="requestHint"
         @clear-regions="clearRegions"
         @apply-hint="applyHint" @try-solve="trySolve" @stop-solve="stopSolve" @clear="clearBoard"
         @toggle-row-col-numbers="() => setShowRowColNumbers(!store.showRowColNumbers)"
         @toggle-area-labels="() => setShowAreaLabels(!store.showAreaLabels)" @undo="handleUndo" @redo="handleRedo"
-        @change-theme="onChangeTheme" @toggle-auto-mark-neighbors="toggleAutoMarkNeighbors" />
+        @change-theme="onChangeTheme" @toggle-auto-mark-neighbors="toggleAutoMarkNeighbors"
+        @toggle-scroll-to-hint="setScrollToHint(!store.scrollToHint)" />
 
       <div v-if="store.mode === 'editor'" class="editor-layout">
         <div class="editor-layout__board">

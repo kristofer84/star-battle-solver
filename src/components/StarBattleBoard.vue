@@ -13,7 +13,7 @@ import { idToLetter } from '../logic/helpers';
 
 const props = defineProps<{
   state: PuzzleState;
-  selectionMode: 'region' | 'star' | 'cross' | 'erase';
+  selectionMode: 'region' | 'star' | 'cross' | 'erase' | 'cycle';
   selectedRegionId?: number;
   hintHighlight?: HintHighlight | null;
   resultCells?: Coords[];

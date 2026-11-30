@@ -34,6 +34,16 @@ beforeEach(() => {
 });
 
 describe('play-mode tap applies the selected tool', () => {
+  it('cycle walks empty, cross, star, empty', () => {
+    setSelectionMode('cycle');
+    handleCellClickPlay({ row: 4, col: 4 });
+    expect(store.puzzle.cells[4][4]).toBe('cross');
+    handleCellClickPlay({ row: 4, col: 4 });
+    expect(store.puzzle.cells[4][4]).toBe('star');
+    handleCellClickPlay({ row: 4, col: 4 });
+    expect(store.puzzle.cells[4][4]).toBe('empty');
+  });
+
   it('never turns a star into a cross on one tap', () => {
     setSelectionMode('star');
     handleCellClickPlay({ row: 0, col: 0 });
@@ -57,13 +67,66 @@ describe('play-mode tap applies the selected tool', () => {
     expect(store.puzzle.cells[2][2]).toBe('empty');
   });
 
-  it('switching to play picks a marking tool, switching to editor picks region', () => {
+  it('switching to play picks the cycle tool, switching to editor picks region', () => {
     store.selectionMode = 'region';
     setMode('play');
-    expect(store.selectionMode).toBe('star');
+    expect(store.selectionMode).toBe('cycle');
 
     setMode('editor');
     expect(store.selectionMode).toBe('region');
+  });
+});
+
+describe('auto-crosses follow the star that caused them', () => {
+  it('removing the star removes the crosses it placed', () => {
+    store.autoMarkNeighbors = true;
+    setSelectionMode('star');
+    handleCellClickPlay({ row: 5, col: 5 });
+    expect(store.puzzle.cells[5][5]).toBe('star');
+    // The eight neighbours are crossed automatically.
+    for (const [r, c] of [[4, 4], [4, 5], [4, 6], [5, 4], [5, 6], [6, 4], [6, 5], [6, 6]]) {
+      expect(store.puzzle.cells[r][c]).toBe('cross');
+    }
+
+    handleCellClickPlay({ row: 5, col: 5 });
+    expect(store.puzzle.cells[5][5]).toBe('empty');
+    for (const [r, c] of [[4, 4], [4, 5], [4, 6], [5, 4], [5, 6], [6, 4], [6, 5], [6, 6]]) {
+      expect(store.puzzle.cells[r][c]).toBe('empty');
+    }
+  });
+
+  it('keeps a manually changed neighbour when the star goes', () => {
+    store.autoMarkNeighbors = true;
+    setSelectionMode('star');
+    handleCellClickPlay({ row: 5, col: 5 });
+    // The user turns one auto-crossed neighbour into a star.
+    handleCellClickPlay({ row: 4, col: 4 });
+    expect(store.puzzle.cells[4][4]).toBe('star');
+
+    handleCellClickPlay({ row: 5, col: 5 });
+    expect(store.puzzle.cells[5][5]).toBe('empty');
+    expect(store.puzzle.cells[4][4]).toBe('star');
+    // Untouched neighbours are cleared.
+    expect(store.puzzle.cells[4][5]).toBe('empty');
+  });
+
+  it('leaves crosses alone when auto-cross is off', () => {
+    store.autoMarkNeighbors = false;
+    setSelectionMode('star');
+    store.puzzle.cells[3][3] = 'cross';
+    handleCellClickPlay({ row: 5, col: 5 });
+    handleCellClickPlay({ row: 5, col: 5 });
+    expect(store.puzzle.cells[3][3]).toBe('cross');
+  });
+
+  it('does not touch crosses after undo, because the record no longer matches the board', () => {
+    store.autoMarkNeighbors = true;
+    setSelectionMode('star');
+    handleCellClickPlay({ row: 5, col: 5 });
+    undo();
+    store.puzzle.cells[5][5] = 'star';
+    handleCellClickPlay({ row: 5, col: 5 });
+    expect(store.puzzle.cells[4][4]).toBe('empty');
   });
 });
 

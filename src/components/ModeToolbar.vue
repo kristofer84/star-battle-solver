@@ -2,7 +2,7 @@
 import { RegionTheme, store } from '../store/puzzleStore';
 
 type Mode = 'editor' | 'play';
-type SelectionMode = 'region' | 'star' | 'cross' | 'erase';
+type SelectionMode = 'region' | 'star' | 'cross' | 'erase' | 'cycle';
 
 type ThemeOption = {
   value: string;
@@ -10,9 +10,11 @@ type ThemeOption = {
 };
 
 const markTools = [
+  { value: 'cycle' as const, label: 'Cycle', icon: 'autorenew' },
   { value: 'star' as const, label: 'Star', icon: 'star' },
   { value: 'cross' as const, label: 'Cross', icon: 'close' },
-  { value: 'erase' as const, label: 'Erase', icon: 'eraser' },
+  // `eraser` is not in every Material Symbols build; `delete` is.
+  { value: 'erase' as const, label: 'Erase', icon: 'delete' },
 ];
 
 const props = defineProps<{
@@ -27,6 +29,7 @@ const props = defineProps<{
   autoMarkNeighbors: boolean;
   regionsUsed: number;
   canEnterPlay: boolean;
+  scrollToHint: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -44,6 +47,7 @@ const emit = defineEmits<{
   (e: 'redo'): void;
   (e: 'changeTheme', theme: RegionTheme): void;
   (e: 'toggleAutoMarkNeighbors'): void;
+  (e: 'toggleScrollToHint'): void;
 }>();
 </script>
 
@@ -111,6 +115,17 @@ const emit = defineEmits<{
       >
         <span class="material-symbols-outlined btn__icon" aria-hidden="true">redo</span>
         <span class="btn__label">Redo</span>
+      </button>
+      <button
+        type="button"
+        class="btn secondary"
+        :class="{ active: props.scrollToHint }"
+        :aria-pressed="props.scrollToHint"
+        title="Scroll the hint into view when it arrives"
+        @click="emit('toggleScrollToHint')"
+      >
+        <span class="material-symbols-outlined btn__icon" aria-hidden="true">vertical_align_bottom</span>
+        <span class="btn__label">Scroll to hint</span>
       </button>
       <button
         v-if="props.mode === 'editor'"
