@@ -19,6 +19,7 @@
 import type { CellId } from '../model/types';
 import { exactRegionBandQuota } from '../helpers/bandHelpers';
 import type { BoardState, Region, RowBand, ColumnBand } from '../model/types';
+import type { ChainStep, Contradiction } from '../../propagation';
 
 export interface Band {
   kind: 'rowBand' | 'colBand';
@@ -44,6 +45,50 @@ export function toModelBand(band: Band, size: number): RowBand | ColumnBand {
 export interface UnitRef {
   kind: 'row' | 'column' | 'region';
   index: number;
+}
+
+/**
+ * Why a case is dead when the propagation rules are not the reason.
+ *
+ * `src/logic/propagation.ts` states the four rules it applies and the four ways
+ * they break; the rules that reason by cases over something else (a counted
+ * completion, a window's pigeonhole, a packing of 2×2 blocks) need their own
+ * variants, and every one of them carries the numbers the rule read so the
+ * renderer can write the clause.
+ */
+export type SchemaCaseArgument =
+  /** A count found no completion with the assumed mark (the branch judge). */
+  | { kind: 'noCompletion' }
+  /** A 2×2 window must hold one of a region's stars and has only one cell left (G1). */
+  | { kind: 'blockHoldsRegionStar'; block: CellId[]; region: number; crosses: number }
+  /** Every packing of a band's remaining stars into 2×2 windows uses this cell (G12). */
+  | { kind: 'packingUsesCell'; band: Band; cell: CellId }
+  /** A band's remaining stars do not fit the cells its star-free blocks leave (G21). */
+  | {
+    kind: 'blockCapacity';
+    band: Band;
+    need: number;
+    freeCells: CellId[];
+    blocks: number;
+    pivot: CellId;
+  };
+
+/** Every way a hypothetical position can be shown impossible. */
+export type CaseFailure = Contradiction | SchemaCaseArgument;
+
+/**
+ * A case that assumed a whole line placement rather than one cell (G28).
+ *
+ * `cells` is what the case assumed, `deadCells` what the conclusion crosses
+ * out, and the two counts are the split's own size, so the sentence can say
+ * "3 of the 5 row 2 placements use R2C9, and none of them survive".
+ */
+export interface LinePlacement {
+  line: UnitRef;
+  cells: CellId[];
+  deadCells: CellId[];
+  deadPlacements: number;
+  totalPlacements: number;
 }
 
 /**
@@ -329,8 +374,22 @@ export type Reason =
   | { kind: 'otherUnitStars'; other: UnitRef; otherNeed: number; otherCells: CellId[]; cells: CellId[] }
   /** The cell is the only candidate shared by two units that both need a star. */
   | { kind: 'lastSharedCandidate'; units: UnitRef[]; cells: CellId[] }
-  /** A case split: assuming the opposite dies, so this value holds. */
-  | { kind: 'exhaustedCase'; assumption: { cell: CellId; value: 'star' | 'cross' }; contradiction: string; steps?: string[] }
+  /**
+   * A case split: assuming the opposite dies, so this value holds.
+   *
+   * `steps` is the propagation trace, when the rule kept one (G27/G28). A case
+   * that carries it is rendered by `chain.ts` as hypothesis → forced marks →
+   * contradiction → conclusion; a case without it (G1/G12/G21, and the counted
+   * verdict) gets the shorter "the position dies: …" sentence in `render.ts`.
+   */
+  | {
+    kind: 'exhaustedCase';
+    assumption: { cell: CellId; value: 'star' | 'cross' };
+    contradiction: CaseFailure;
+    steps?: ChainStep[];
+    /** Set when the case assumed a whole line placement (G28). */
+    placement?: LinePlacement;
+  }
   /** An enumerated or mined pattern, with the cells it proved. */
   | { kind: 'pattern'; source: PatternSource; proved: CellId[] };
 

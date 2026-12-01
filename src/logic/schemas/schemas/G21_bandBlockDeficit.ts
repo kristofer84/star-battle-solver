@@ -55,7 +55,6 @@ import type {
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
-import { bandLabel, cellLabel, starWord } from '../explanation/labels';
 
 /** Strip width. `n = 1` reduces this rule to adjacent exclusion, G17's job. */
 const STRIP_WIDTH = 2;
@@ -210,18 +209,12 @@ function findCover(targets: CellId[], windows: CellId[][], maxSize: number): Cel
  * target is assumed and dies, and the numbers the contradiction uses are the
  * ones the search already decided with.
  */
-function buildClaims(state: BoardState, candidate: Candidate): CellClaim[] {
+function buildClaims(candidate: Candidate): CellClaim[] {
   const { strip, target, farCells, blockCells } = candidate;
-  const label = cellLabel(target, state.size);
   const band = strip.orientation === 'col'
-    ? bandLabel(strip.indices, 'column')
-    : bandLabel(strip.indices, 'row');
+    ? { kind: 'colBand' as const, indices: strip.indices }
+    : { kind: 'rowBand' as const, indices: strip.indices };
   const blockCount = blockCells.length / 4;
-  const contradiction =
-    `${band} would then have to place the ${strip.needed} ${starWord(strip.needed)} it still needs ` +
-    `in the ${farCells.length} cells that do not touch ${label}, and the ${blockCount} disjoint ` +
-    `2×2 block${blockCount === 1 ? '' : 's'} that cover those cells and hold no star can take ` +
-    `at most ${blockCount} of them.`;
 
   return [{
     cell: target,
@@ -229,7 +222,16 @@ function buildClaims(state: BoardState, candidate: Candidate): CellClaim[] {
     reason: {
       kind: 'exhaustedCase',
       assumption: { cell: target, value: 'star' },
-      contradiction,
+      // The band's shortfall, the cells the star leaves it and the capacity of
+      // the star-free blocks covering them: the renderer writes the clause.
+      contradiction: {
+        kind: 'blockCapacity',
+        band,
+        need: strip.needed,
+        freeCells: farCells,
+        blocks: blockCount,
+        pivot: target,
+      },
     },
   }];
 }
@@ -271,7 +273,7 @@ export const G21Schema: Schema = {
           const deductions: SchemaDeduction[] = [{ cell: target, type: 'forceEmpty' }];
 
           applications.push({
-            claims: buildClaims(state, candidate),
+            claims: buildClaims(candidate),
             schemaId: 'G21_bandBlockDeficit',
             params: {
               bandKind: orientation === 'col' ? 'column' : 'row',

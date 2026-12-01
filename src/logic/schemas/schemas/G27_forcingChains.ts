@@ -19,15 +19,13 @@
  * `CONSTRAINT_THRESHOLD` empty cells), same first dead hypothesis wins. No
  * behaviour was folded into the port.
  *
- * What the port adds is the explanation. The deleted technique wrote its cases
- * up with `describeChain`: "If R3C4 were a cross, then R3C8 and R3C9 must be
- * stars (row 3 has 2 empty cells left and needs 2 more stars), but the stars at
- * R3C8 and R3C9 are adjacent, so R3C4 cannot be a cross." That sentence is the
- * best copy the app has for a case split, so the case carries it
- * (`SchemaBranch.explanation`) and the runtime renders it through the
- * `branchChain` step instead of re-deriving a generic "Assuming R3C4 is a cross
- * is impossible" line from the contradiction alone. The formatter stays in
- * `src/logic/propagation.ts`; the schema does not own a second one.
+ * What the port adds is the explanation. A dead case carries the propagation
+ * trace it died with (`SchemaBranch.steps`), and `explanation/chain.ts` writes
+ * the sentence from it: "If R3C4 were a cross, then R3C8 and R3C9 must be stars
+ * (row 3 has 2 empty cells left and needs 2 more stars), but the stars at R3C8
+ * and R3C9 are adjacent, so R3C4 cannot be a cross." The schema names no words:
+ * the trace is typed (`ChainStep`/`ChainReason`) and every number in the
+ * sentence is read from it, so a rephrasing is one edit in the renderer.
  *
  * Ordering, and why the priority is not the schema number. G16_byAThread is a
  * branch schema over the same split and is the port of `by-a-thread`, the
@@ -50,8 +48,7 @@ import type {
   SchemaContext,
 } from '../types';
 import type { PuzzleState } from '../../../types/puzzle';
-import { describeChain, propagateFixedPoint } from '../../propagation';
-import { cellLabel } from '../../helpers';
+import { propagateFixedPoint } from '../../propagation';
 import { forcingChainBranchesToSchemaBranches } from '../branchAdapters';
 import type { ForcingChainBranch } from '../branchAdapters';
 
@@ -100,22 +97,6 @@ function candidateCells(state: PuzzleState): Array<{ row: number; col: number }>
   return candidates;
 }
 
-/** The technique's own sentence for one assumption: hypothesis to conclusion. */
-function explain(
-  row: number,
-  col: number,
-  hypothesis: 'star' | 'cross',
-  result: ReturnType<typeof propagateFixedPoint>,
-): string {
-  const label = cellLabel({ row, col });
-  const hypothesisWord = hypothesis === 'star' ? 'a star' : 'a cross';
-  return describeChain({
-    hypothesis: `If ${label} were ${hypothesisWord}`,
-    conclusion: `${label} cannot be ${hypothesisWord}`,
-    result,
-  });
-}
-
 /**
  * The cases of one cell: a star assumed first, then a cross, but only when it is
  * still worth asking. The deleted technique skipped the cross hypothesis once the
@@ -151,9 +132,12 @@ function splitCell(
   }
 
   const branches = forcingChainBranchesToSchemaBranches(state.def.size, cases);
+  // The chain sentence is the reason this rule exists over G16: keep the trace
+  // of every dead case, and let the renderer spell it out. A surviving case
+  // keeps no trace, because it explains no mark.
   cases.forEach((branch, index) => {
-    const prose = explain(cell.row, cell.col, branch.value, branch.result);
-    if (prose) branches[index].explanation = prose;
+    if (branch.result.ok) return;
+    branches[index].steps = branch.result.steps;
   });
 
   return branches;

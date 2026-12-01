@@ -178,15 +178,6 @@ export interface CellSplitJudgeOptions {
 }
 
 /**
- * Why a case is dead, in the words the `branchCase` explanation template expects
- * after its colon: a clause, not a sentence. The template already names the cell
- * and the assumed value before the colon, so this clause does not repeat them.
- */
-function noCompletionReason(): string {
-  return 'a full search finds no completion with that mark';
-}
-
-/**
  * Ask for a completion verdict per surviving case and fold a definitive one into
  * the branches.
  *
@@ -241,7 +232,9 @@ export async function judgeCellSplit(
   branches.forEach((branch, index) => {
     if (statuses[index] !== 'none') return;
     if (annotated === branches) annotated = [...branches];
-    annotated[index] = { ...branch, contradiction: noCompletionReason() };
+    // The counted verdict: a case failure of its own kind, rendered as
+    // "a full search finds no completion with that mark".
+    annotated[index] = { ...branch, contradiction: { kind: 'noCompletion' } };
     outcome = 'no-completion';
   });
 

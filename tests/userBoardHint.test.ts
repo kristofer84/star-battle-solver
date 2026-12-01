@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyPuzzleState, type PuzzleState } from '../src/types/puzzle';
 import { findNextHint } from '../src/logic/techniques';
+import { G28Schema } from '../src/logic/schemas/schemas/G28_lineCaseSplit';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
+import { branchClaims } from '../src/logic/schemas/runtime';
+import { renderClaims } from '../src/logic/schemas/explanation/render';
 import { solvePuzzle } from '../src/logic/search';
 import { validateState } from '../src/logic/validation';
 
@@ -78,6 +83,29 @@ describe('the user’s board', () => {
     // Row 1 holds one star at R1C5, so "row 1 must contain 2 stars" is true as a
     // rule but wrong as a step; the argument has to be in remaining stars.
     expect(text).not.toMatch(/^row 1 must contain 2 stars\.$/m);
+  });
+});
+
+/**
+ * The chain this board is known for, pinned on the rule that produces it.
+ *
+ * Whether it is the *first* hint depends on the plain pass finishing before its
+ * budget (G8 answers first when it does), so the sentence is judged on G28's own
+ * split rather than on whichever hint wins the race.
+ */
+describe('the user board chain', () => {
+  it('states the row 2 split as a tested case, with the column it breaks on', async () => {
+    const state = parse(BOARD);
+    const view = puzzleStateToBoardState(state);
+    const branches = await G28Schema.branch({ state: view, puzzleState: state });
+    const text = renderClaims(branchClaims(branches, deadHypothesisDeductions(branches)), view);
+
+    expect(text).toBe(
+      "If row 2's star sat at R2C9, then R1C9 and R3C8 must be crosses (adjacent to the star at R2C9), " +
+        'then … 13 further forced marks …, then R9C7 and R9C9 must be stars (row 9 has 2 empty cells left ' +
+        'and needs 2 more stars), then R10C4 must be a star (column 4 has 1 empty cell left and needs 1 ' +
+        'more star), but column 7 would hold 3 stars instead of 2, so no row 2 placement may use R2C9.',
+    );
   });
 });
 

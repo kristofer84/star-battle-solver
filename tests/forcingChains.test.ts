@@ -12,8 +12,8 @@ import { puzzleStateToBoardState as toBoard } from '../src/logic/schemas/model/s
  * and the propagated chain stays easy to read.
  *
  * Ported to `G27_forcingChains`: the technique's cell deductions are the branch
- * resolver's negations of the dead cases, and the chain sentence is carried by
- * the case itself (`SchemaBranch.explanation`).
+ * resolver's negations of the dead cases, and the chain sentence is written by
+ * `explanation/chain.ts` from the typed trace on the case (`SchemaBranch.steps`).
  */
 function rowRegionsState(): PuzzleState {
   const regions: number[][] = [];
@@ -49,6 +49,22 @@ describe('forcing chains explanation', () => {
 
     // A cross at (2,3) dies, so the cell is a star.
     expect(marks).toEqual([{ cell: 23, type: 'forceStar' }]);
+
+    // The trace behind the sentence is typed: the tightness rule carries both
+    // numbers, and the contradiction names the two stars that touch.
+    const dead = (await G27Schema.branch(ctxOf(state))).find((branch) => branch.contradiction);
+    expect(dead?.steps?.[0].reason).toEqual({
+      kind: 'unitTight',
+      unit: 'row',
+      index: 2,
+      empties: 2,
+      need: 2,
+    });
+    expect(dead?.contradiction).toEqual({
+      kind: 'adjacentStars',
+      a: { row: 2, col: 7 },
+      b: { row: 2, col: 8 },
+    });
 
     // Hypothesis is named with 1-based coordinates.
     expect(prose).toContain('If R3C4 were a cross');

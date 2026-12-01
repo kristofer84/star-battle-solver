@@ -4,6 +4,8 @@
 
 import type { BoardState, CellId } from './model/types';
 import type { PuzzleState } from '../../types/puzzle';
+import type { ChainStep } from '../propagation';
+import type { CaseFailure, LinePlacement } from './explanation/claims';
 
 /**
  * Deduction type
@@ -137,19 +139,19 @@ export interface SchemaBranch {
   /** Deductions that hold in this case. Empty when the case dies at once. */
   forced: SchemaDeduction[];
   /** Why this case is impossible, when it is. */
-  contradiction?: string;
+  contradiction?: CaseFailure;
   /**
-   * Prose for this case, when the case is the one the resolution acts on.
+   * The propagation trace the case died with, when the rule kept one (G27/G28).
    *
-   * The chain rules assemble their sentence from the propagation trace with
-   * `describeChain` (hypothesis, forced marks, the rule that broke,
-   * conclusion). Re-deriving that sentence inside an explanation template would
-   * be a second formatter for one fact, so the case carries the finished
-   * sentence and the `branchChain` explanation step only renders it. A case
-   * without prose falls back to the `branchCase` template, which reads the
-   * hypothesis and the contradiction alone.
+   * A case that carries it has its sentence written by
+   * `explanation/chain.ts`: hypothesis, the forced marks with the rule behind
+   * each, the contradiction and the conclusion. A case without it (G16/G32,
+   * the counted verdict) falls back to the shorter `exhaustedCase` sentence in
+   * `explanation/render.ts`, which reads the contradiction alone.
    */
-  explanation?: string;
+  steps?: ChainStep[];
+  /** The whole line placement the case assumed, when it was more than one cell (G28). */
+  placement?: LinePlacement;
 }
 
 /**

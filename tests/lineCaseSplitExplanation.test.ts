@@ -5,6 +5,7 @@ import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
 import { branchClaims } from '../src/logic/schemas/runtime';
 import { renderClaims } from '../src/logic/schemas/explanation/render';
+import { describeChain } from '../src/logic/schemas/explanation/chain';
 
 /**
  * A mid-solve state (68 of 100 cells decided) in which line-case-split kills a
@@ -12,8 +13,9 @@ import { renderClaims } from '../src/logic/schemas/explanation/render';
  * for its stars.
  *
  * Ported to `G28_lineCaseSplit`: the dead-branch cross is now the branch
- * resolver's negation of the dead placement, and the chain prose is carried by
- * the case itself (`SchemaBranch.explanation`) instead of a technique deduction.
+ * resolver's negation of the dead placement, and the case carries the placement
+ * it assumed plus its typed propagation trace (`SchemaBranch.placement`,
+ * `SchemaBranch.steps`); `explanation/chain.ts` writes the sentence.
  */
 const REGIONS: number[][] = [
   [0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
@@ -68,7 +70,24 @@ describe('line-case-split dead-branch explanation', () => {
       type: 'forceEmpty',
     });
 
-    const text = dead?.explanation ?? '';
+    // The case states the placement it assumed and the cells no surviving
+    // placement uses; the renderer names them.
+    expect(dead?.placement).toMatchObject({
+      line: { kind: 'column', index: 9 },
+      cells: [49],
+      deadCells: [49],
+      deadPlacements: 1,
+      totalPlacements: 2,
+    });
+    expect(dead?.steps?.length).toBeGreaterThan(0);
+    if (!dead?.contradiction || !dead.placement) return;
+    const text = describeChain({
+      assumption: { cell: 49, value: 'star' },
+      placement: dead.placement,
+      contradiction: dead.contradiction,
+      steps: dead.steps ?? [],
+      size: 10,
+    });
     // Hypothesis, named with 1-based coordinates.
     expect(text).toContain("If column 10's star sat at R5C10");
     // An early consequence of the hypothesis.

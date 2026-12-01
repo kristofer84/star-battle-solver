@@ -7,6 +7,7 @@ import {
 } from '../src/logic/schemas/branchResolver';
 import { branchClaims, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
 import { renderClaims } from '../src/logic/schemas/explanation/render';
+import { describeChain } from '../src/logic/schemas/explanation/chain';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -71,9 +72,22 @@ describe('G27_forcingChains', () => {
     expect(branches[1].hypothesis).toEqual([{ cell: 23, type: 'forceEmpty' }]);
 
     // A star at (2,3) survives; a cross there cannot, so its negation is the mark
-    // the deleted technique reported.
+    // the deleted technique reported. The dead case states the rule that broke,
+    // typed, and the trace it died with.
     expect(branches[0].contradiction).toBeUndefined();
-    expect(typeof branches[1].contradiction).toBe('string');
+    expect(branches[0].steps).toBeUndefined();
+    expect(branches[1].contradiction).toEqual({
+      kind: 'adjacentStars',
+      a: { row: 2, col: 7 },
+      b: { row: 2, col: 8 },
+    });
+    expect(branches[1].steps?.[0].reason).toEqual({
+      kind: 'unitTight',
+      unit: 'row',
+      index: 2,
+      empties: 2,
+      need: 2,
+    });
     expect(deadHypothesisDeductions(branches)).toEqual([{ cell: 23, type: 'forceStar' }]);
   });
 
@@ -86,7 +100,13 @@ describe('G27_forcingChains', () => {
     const branches = await G27Schema.branch(ctxOf(splitState()));
     const dead = branches.find((branch) => branch.contradiction);
     expect(dead).toBeDefined();
-    const text = dead?.explanation ?? '';
+    if (!dead?.contradiction) return;
+    const text = describeChain({
+      assumption: { cell: 23, value: 'cross' },
+      contradiction: dead.contradiction,
+      steps: dead.steps ?? [],
+      size: 10,
+    });
 
     // Hypothesis is named with 1-based coordinates.
     expect(text).toContain('If R3C4 were a cross');
@@ -107,9 +127,12 @@ describe('G27_forcingChains', () => {
     state.cells[2][4] = 'star';
     for (const c of [0, 1, 2, 5, 6, 7, 8, 9]) state.cells[2][c] = 'cross';
 
+    // No forced mark survived the seed, so the claim carries no trace and the
+    // renderer states the hypothesis and the contradiction alone.
     const branches = await G27Schema.branch(ctxOf(state));
-    const dead = branches.find((branch) => branch.contradiction);
-    expect(dead?.explanation).toBe(
+    expect(branches.find((branch) => branch.contradiction)?.steps).toEqual([]);
+    const claims = branchClaims(branches, deadHypothesisDeductions(branches));
+    expect(renderClaims(claims, ctxOf(state).state)).toBe(
       'If R3C4 were a star, the position dies: the stars at R3C4 and R3C5 are adjacent, so R3C4 cannot be a star.',
     );
     expect(deadHypothesisDeductions(branches)).toEqual([{ cell: 23, type: 'forceEmpty' }]);

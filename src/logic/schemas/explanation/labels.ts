@@ -48,6 +48,12 @@ export function bandLabel(indices: number[], kind: 'row' | 'column'): string {
   return `${noun}s ${joinWithAnd(indices.map((index) => String(index + 1)))}`;
 }
 
+/** `row 7`, `column 2`, `region D`: one unit named on its own. */
+export function unitLabel(unit: { kind: 'row' | 'column' | 'region'; index: number }): string {
+  if (unit.kind === 'region') return regionListLabel([unit.index]);
+  return `${unit.kind} ${unit.index + 1}`;
+}
+
 /** `region A`, `regions A, B and C`. */
 export function regionListLabel(regionIds: number[]): string {
   if (regionIds.length === 0) return 'no region';

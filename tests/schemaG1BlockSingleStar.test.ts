@@ -124,8 +124,10 @@ describe('G1_blockSingleStar', () => {
 
     const board = puzzleStateToBoardState(state);
     expect(renderClaims(claimsOf(app!), board)).toBe(
+      // "its other 3 cells": the count is the one the rule read, in the numeral
+      // form the rest of the hint text uses.
       'If R3C4 were a cross, the position dies: the 2×2 window R3C3 to R4C4 has to hold one of region 10\'s stars ' +
-      'and its other three cells are already crosses. So R3C4 must be a star.',
+      'and its other 3 cells are already crosses. So R3C4 must be a star.',
     );
 
     // The pigeonhole is a case split: the star claim is the assumption that the
@@ -134,7 +136,14 @@ describe('G1_blockSingleStar', () => {
     expect(claim.reason.kind).toBe('exhaustedCase');
     if (claim.reason.kind === 'exhaustedCase') {
       expect(claim.reason.assumption).toEqual({ cell: 23, value: 'cross' });
-      expect(claim.reason.contradiction).toContain('region 10');
+      // The window, the region and the number of cells already crossed: the
+      // renderer writes the clause from these.
+      expect(claim.reason.contradiction).toEqual({
+        kind: 'blockHoldsRegionStar',
+        block: [22, 23, 32, 33],
+        region: 10,
+        crosses: 3,
+      });
     }
   });
 

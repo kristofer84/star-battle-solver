@@ -62,8 +62,16 @@ describe('G16_byAThread', () => {
     expect(branches[1].hypothesis).toEqual([{ cell: 23, type: 'forceEmpty' }]);
 
     // Star at (2,3) survives; cross at (2,3) cannot, so its negation is the mark.
+    // The contradiction is the typed rule that broke, not a sentence.
     expect(branches[0].contradiction).toBeUndefined();
-    expect(typeof branches[1].contradiction).toBe('string');
+    expect(branches[1].contradiction).toEqual({
+      kind: 'adjacentStars',
+      a: { row: 2, col: 7 },
+      b: { row: 2, col: 8 },
+    });
+    // G16 keeps no trace: its case is stated with the short sentence, so the
+    // renderer has no chain to spell out.
+    expect(branches[1].steps).toBeUndefined();
     expect(deadHypothesisDeductions(branches)).toEqual([{ cell: 23, type: 'forceStar' }]);
   });
 

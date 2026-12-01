@@ -129,6 +129,45 @@ describe('the renderer says what the claim says', () => {
     expect(text).not.toMatch(/\b[A-J](?:10|[1-9])\b/);
   });
 
+  it('renders a dead case from its typed failure, with or without a trace', () => {
+    const state = board();
+    // No trace: the assumption and the rule that broke, in one sentence.
+    const short: CellClaim = {
+      cell: 28,
+      value: 'cross',
+      reason: {
+        kind: 'exhaustedCase',
+        assumption: { cell: 28, value: 'star' },
+        contradiction: { kind: 'unitShort', unit: 'column', index: 0, empties: 1, needed: 2 },
+      },
+    };
+    expect(renderReason(short.reason, short, state)).toBe(
+      'If R3C9 were a star, the position dies: column 1 could no longer reach 2 stars. So R3C9 must be a cross.',
+    );
+
+    // A trace: hypothesis, each forced mark with its rule, contradiction, conclusion.
+    const chained: CellClaim = {
+      cell: 28,
+      value: 'cross',
+      reason: {
+        kind: 'exhaustedCase',
+        assumption: { cell: 28, value: 'star' },
+        contradiction: { kind: 'unitShort', unit: 'column', index: 0, empties: 1, needed: 2 },
+        steps: [
+          {
+            cells: [{ row: 2, col: 3 }],
+            value: 'cross',
+            reason: { kind: 'adjacent', star: { row: 2, col: 8 } },
+          },
+        ],
+      },
+    };
+    expect(renderReason(chained.reason, chained, state)).toBe(
+      'If R3C9 were a star, then R3C4 must be a cross (adjacent to the star at R3C9), but column 1 ' +
+        'could no longer reach 2 stars, so R3C9 cannot be a star.',
+    );
+  });
+
   it('never prints undefined', () => {
     const state = board();
     const claim: CellClaim = {

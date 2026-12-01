@@ -8,6 +8,7 @@ import { commonDeductions, deadHypothesisDeductions } from '../src/logic/schemas
 import { branchClaims, findBranchSchemaApplication } from '../src/logic/schemas/runtime';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { renderClaims } from '../src/logic/schemas/explanation/render';
+import { describeChain } from '../src/logic/schemas/explanation/chain';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
 import { isBranchSchema } from '../src/logic/schemas/types';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
@@ -104,9 +105,18 @@ describe('G28_lineCaseSplit branch half', () => {
       [{ cell: 29, type: 'forceStar' }],
       [{ cell: 49, type: 'forceStar' }],
     ]);
-    // Only the second placement dies; the first survives.
+    // Only the second placement dies; the first survives. The dead case states
+    // the rule that broke, typed, and keeps the trace it died with.
     expect(branches[0].contradiction).toBeUndefined();
-    expect(branches[1].contradiction).toBe('column 1 could no longer reach 2 stars');
+    expect(branches[0].steps).toBeUndefined();
+    expect(branches[1].contradiction).toEqual({
+      kind: 'unitShort',
+      unit: 'column',
+      index: 0,
+      empties: 0,
+      needed: 2,
+    });
+    expect(branches[1].steps?.length).toBeGreaterThan(0);
   });
 
   it('crosses the cell no surviving placement uses', async () => {
@@ -175,7 +185,23 @@ describe('G28_lineCaseSplit case prose', () => {
   it('spells out the forced marks and the rule that broke', async () => {
     const branches = await G28Schema.branch(ctxOf(boardState()));
     const dead = branches.find((branch) => branch.contradiction);
-    const text = dead?.explanation ?? '';
+    if (!dead?.contradiction || !dead.placement) throw new Error('expected a dead placement');
+    // The case carries what it assumed and what it crosses; the sentence is the
+    // renderer's.
+    expect(dead.placement).toMatchObject({
+      line: { kind: 'column', index: 9 },
+      cells: [49],
+      deadCells: [49],
+      deadPlacements: 1,
+      totalPlacements: 2,
+    });
+    const text = describeChain({
+      assumption: { cell: 49, value: 'star' },
+      placement: dead.placement,
+      contradiction: dead.contradiction,
+      steps: dead.steps ?? [],
+      size: 10,
+    });
 
     // Hypothesis, named with 1-based coordinates.
     expect(text).toContain("If column 10's star sat at R5C10");

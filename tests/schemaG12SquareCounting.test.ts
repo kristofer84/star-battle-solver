@@ -126,7 +126,12 @@ describe('G12_squareCounting', () => {
       expect(claim.reason.kind).toBe('exhaustedCase');
       if (claim.reason.kind === 'exhaustedCase') {
         expect(claim.reason.assumption).toEqual({ cell: claim.cell, value: 'cross' });
-        expect(claim.reason.contradiction).toContain('non-overlapping 2×2 windows');
+        // The band every packing starts from, and the cell every packing uses.
+        expect(claim.reason.contradiction).toEqual({
+          kind: 'packingUsesCell',
+          band: { kind: 'rowBand', indices: [0, 1] },
+          cell: claim.cell,
+        });
       }
     }
   });

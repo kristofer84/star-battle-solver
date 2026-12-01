@@ -400,9 +400,10 @@ export async function findBestSchemaApplication(
  * - `deadHypothesisDeductions` — the negation of a case that only dies; here
  *   the technique-independent version of `G27_forcingChains`' cell mark.
  *
- * A case may also carry the prose it was reasoned with (`SchemaBranch.explanation`,
- * set by G27/G28 from the `describeChain` formatter); {@link branchExplanation}
- * renders it instead of the generic `branchCase` sentence.
+ * A case may also carry the trace it died with (`SchemaBranch.steps`, set by
+ * G27/G28) and, for a line split, the placement it assumed
+ * (`SchemaBranch.placement`); {@link branchClaims} copies both into the claim and
+ * `explanation/chain.ts` writes the sentence from them.
  *
  * Only cell deductions become marks. Block, area, exclusive-set and
  * area-relation facts need the deduction pool that tier 4 installs; emitting
@@ -494,10 +495,11 @@ export async function findBranchSchemaApplication(
  * The typed reasons for the marks a resolved split produced.
  *
  * A mark whose cell is the negation of a dead case's hypothesis is explained by
- * that case: the assumption, the contradiction and, when the case assembled one
- * (G27/G28's `describeChain` sentence), the chain prose it was reasoned with.
- * A mark no dead case reaches came from the cross-case intersection - every
- * surviving case forces it - and is stated as that, with the number of cases.
+ * that case: the assumption, the contradiction and, when the rule kept one
+ * (G27/G28), the propagation trace the case died with. The sentence is not
+ * written here: `explanation/chain.ts` renders it from those fields. A mark no
+ * dead case reaches came from the cross-case intersection - every surviving case
+ * forces it - and is stated as that, with the number of cases.
  *
  * Only the cases that produced an emitted mark are used when any did: a split
  * can kill several placements and the ones whose crosses are already on the
@@ -542,7 +544,8 @@ export function branchClaims(branches: SchemaBranch[], marks: Deduction[] = []):
           value: hypothesis.type === 'forceStar' ? 'star' : 'cross',
         },
         contradiction: branch.contradiction,
-        steps: branch.explanation ? [branch.explanation] : undefined,
+        steps: branch.steps,
+        placement: branch.placement,
       },
     });
   }

@@ -92,7 +92,15 @@ describe('G32_byAThreadAtSea', () => {
     // The star case survives, the cross case cannot: row 10 would be one cell
     // short of its two stars. The contradiction names the quota.
     expect(branches[0].contradiction).toBeUndefined();
-    expect(branches[1].contradiction).toContain('row 10 could no longer reach 2 stars');
+    expect(branches[1].contradiction).toEqual({
+      kind: 'unitShort',
+      unit: 'row',
+      index: 9,
+      // The star the case assumed is no longer available, so one cell is left
+      // for the two stars row 10 needs.
+      empties: 1,
+      needed: 2,
+    });
     expect(deadHypothesisDeductions(branches)).toEqual([{ cell: 9 * 10 + 1, type: 'forceStar' }]);
   });
 

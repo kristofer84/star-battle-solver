@@ -54,11 +54,19 @@ describe('G21_bandBlockDeficit', () => {
     const reason = app!.claims![0].reason;
     if (reason.kind !== 'exhaustedCase') throw new Error('expected an exhaustedCase claim');
     expect(reason.assumption).toEqual({ cell: 24, value: 'star' });
-    // The numbers the rule decided with, in the sentence it renders.
-    expect(reason.contradiction).toContain('the 3 stars it still needs');
-    expect(reason.contradiction).toContain('the 6 cells that do not touch R3C5');
-    expect(reason.contradiction).toContain('the 2 disjoint 2×2 blocks');
-    expect(reason.contradiction).toContain('at most 2 of them');
+    // The numbers the rule decided with, on the case itself; the sentence is the
+    // renderer's.
+    expect(reason.contradiction).toMatchObject({
+      kind: 'blockCapacity',
+      band: { kind: 'colBand', indices: [2, 3] },
+      need: 3,
+      blocks: 2,
+      pivot: 24,
+    });
+    if (reason.contradiction.kind === 'blockCapacity') {
+      expect(reason.contradiction.freeCells).toHaveLength(6);
+      expect(reason.contradiction.freeCells).not.toContain(24);
+    }
 
     const narrative = buildSchemaNarrative(app!, state);
     expect(narrative.baseExplanation).toBe(

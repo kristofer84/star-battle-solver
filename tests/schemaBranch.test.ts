@@ -13,9 +13,16 @@ import type {
 } from '../src/logic/schemas/types';
 import type { CellId } from '../src/logic/schemas/model/types';
 import type { Deduction, SchemaDeduction } from '../src/logic/schemas/types';
+import type { CaseFailure } from '../src/logic/schemas/explanation/claims';
 
 const star = (cell: CellId): Deduction => ({ cell, type: 'forceStar' });
 const cross = (cell: CellId): Deduction => ({ cell, type: 'forceEmpty' });
+
+/**
+ * A dead-case reason. The resolvers only read that one exists, so the fixtures
+ * carry the counted verdict rather than a propagation contradiction.
+ */
+const dead: CaseFailure = { kind: 'noCompletion' };
 
 describe('commonDeductions', () => {
   it('returns the deduction shared by two surviving branches', () => {
@@ -49,8 +56,8 @@ describe('commonDeductions', () => {
 
   it('returns [] when every branch is dead', () => {
     const branches: SchemaBranch[] = [
-      { hypothesis: [star(0)], forced: [], contradiction: 'two stars in one column' },
-      { hypothesis: [star(5)], forced: [], contradiction: 'region over quota' },
+      { hypothesis: [star(0)], forced: [], contradiction: dead },
+      { hypothesis: [star(5)], forced: [], contradiction: dead },
     ];
 
     expect(commonDeductions(branches)).toEqual([]);
@@ -61,7 +68,7 @@ describe('commonDeductions', () => {
 
     const oneSurvivor: SchemaBranch[] = [
       { hypothesis: [star(0)], forced: [cross(1)] },
-      { hypothesis: [star(5)], forced: [], contradiction: 'region over quota' },
+      { hypothesis: [star(5)], forced: [], contradiction: dead },
     ];
     expect(commonDeductions(oneSurvivor)).toEqual([]);
   });
@@ -70,7 +77,7 @@ describe('commonDeductions', () => {
     const branches: SchemaBranch[] = [
       { hypothesis: [star(0)], forced: [cross(1)] },
       { hypothesis: [star(5)], forced: [cross(1)] },
-      { hypothesis: [star(7)], forced: [cross(1), cross(2)], contradiction: 'dead' },
+      { hypothesis: [star(7)], forced: [cross(1), cross(2)], contradiction: dead },
     ];
 
     expect(commonDeductions(branches)).toEqual([cross(1)]);
@@ -92,7 +99,7 @@ describe('deadHypothesisDeductions', () => {
       {
         hypothesis: [star(0)],
         forced: [cross(1)],
-        contradiction: 'R1C1 star leaves region 1 without two stars',
+        contradiction: dead,
       },
       { hypothesis: [star(5)], forced: [cross(1)] },
     ];
@@ -102,7 +109,7 @@ describe('deadHypothesisDeductions', () => {
 
   it('negates a dead forceEmpty hypothesis back to forceStar', () => {
     const branches: SchemaBranch[] = [
-      { hypothesis: [cross(3)], forced: [], contradiction: 'row 1 short of stars' },
+      { hypothesis: [cross(3)], forced: [], contradiction: dead },
       { hypothesis: [star(4)], forced: [cross(5)] },
     ];
 
@@ -111,7 +118,7 @@ describe('deadHypothesisDeductions', () => {
 
   it('does not negate a hypothesis that some surviving branch also assumes', () => {
     const branches: SchemaBranch[] = [
-      { hypothesis: [star(0)], forced: [], contradiction: 'dead' },
+      { hypothesis: [star(0)], forced: [], contradiction: dead },
       { hypothesis: [star(0)], forced: [cross(1)] },
     ];
 
@@ -131,7 +138,7 @@ describe('deadHypothesisDeductions', () => {
       {
         hypothesis: [blockHypothesis, areaHypothesis],
         forced: [],
-        contradiction: 'blocked by two stars in the row',
+        contradiction: dead,
       },
       { hypothesis: [star(9)], forced: [cross(8)] },
     ];
@@ -145,7 +152,7 @@ describe('deadHypothesisDeductions', () => {
       {
         hypothesis: [blockHypothesis, cross(6)],
         forced: [],
-        contradiction: 'dead',
+        contradiction: dead,
       },
       { hypothesis: [star(9)], forced: [cross(8)] },
     ];
@@ -155,8 +162,8 @@ describe('deadHypothesisDeductions', () => {
 
   it('deduplicates the negation of the same dead hypothesis in several branches', () => {
     const branches: SchemaBranch[] = [
-      { hypothesis: [star(2)], forced: [], contradiction: 'dead case 1' },
-      { hypothesis: [star(2)], forced: [], contradiction: 'dead case 2' },
+      { hypothesis: [star(2)], forced: [], contradiction: dead },
+      { hypothesis: [star(2)], forced: [], contradiction: dead },
       { hypothesis: [star(9)], forced: [cross(8)] },
     ];
 

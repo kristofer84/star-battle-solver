@@ -7,7 +7,8 @@
  * fields.
  */
 import type { BoardState } from '../model/types';
-import type { Area, Band, BandBudget, BoundSource, CellClaim, LinePattern, Reason, UnitRef } from './claims';
+import type { Area, Band, BandBudget, BoundSource, CellClaim, LinePattern, Reason } from './claims';
+import { describeChain, renderContradiction } from './chain';
 import {
   bandLabel,
   blockLabel,
@@ -17,12 +18,8 @@ import {
   fishName,
   regionListLabel,
   starWord,
+  unitLabel,
 } from './labels';
-
-function unitLabel(unit: UnitRef): string {
-  if (unit.kind === 'region') return regionListLabel([unit.index]);
-  return `${unit.kind} ${unit.index + 1}`;
-}
 
 function bandText(band: Band): string {
   return band.kind === 'rowBand' ? bandLabel(band.indices, 'row') : bandLabel(band.indices, 'column');
@@ -140,13 +137,22 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     }
 
     case 'exhaustedCase': {
-      // A case that carries the chain it was reasoned with (G27/G28's
-      // `describeChain` sentence) is stated verbatim: it already names the
-      // hypothesis, the forced marks, the rule that broke and the conclusion.
-      // A case without prose gets the assumption and its contradiction.
-      if (reason.steps && reason.steps.length > 0) return reason.steps.join(' ');
+      // A case that kept its propagation trace (G27/G28) is rendered by the
+      // chain renderer: it names the hypothesis, the forced marks with the rule
+      // behind each, the contradiction and the conclusion. A case whose reason
+      // is a rule of its own, or a counted verdict, gets the assumption and the
+      // contradiction alone.
+      if (reason.steps) {
+        return describeChain({
+          assumption: reason.assumption,
+          placement: reason.placement,
+          contradiction: reason.contradiction,
+          steps: reason.steps,
+          size,
+        });
+      }
       const assumed = `${cellLabel(reason.assumption.cell, size)} were ${reason.assumption.value === 'star' ? 'a star' : 'a cross'}`;
-      return `If ${assumed}, the position dies: ${reason.contradiction}${reason.contradiction.endsWith('.') ? '' : '.'} So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
+      return `If ${assumed}, the position dies: ${renderContradiction(reason.contradiction, size)}. So ${label} must be ${claim.value === 'star' ? 'a star' : 'a cross'}.`;
     }
 
     case 'pattern': {
@@ -186,9 +192,11 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
     case 'cageQuota': {
       const unit = unitLabel(reason.unit);
       const blocks = reason.blocks.map((cells) => blockLabel(cells, size)).join('; ');
-      const blockWord = reason.blocks.length === 1 ? 'block lies' : 'blocks lie';
-      const one = reason.blocks.length === 1 ? 'one' : 'each';
-      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${reason.blocks.length} of its 2×2 ${blockWord} wholly inside it (${blocks}), so ${one} of them holds ${reason.blocks.length === 1 ? 'that star' : 'one of those stars'} and ${cellsVerdict(claim, reason.cells, size)}.`;
+      const blockCount = reason.blocks.length;
+      const blockPhrase = blockCount === 1
+        ? `its 2×2 block ${blocks} lies wholly inside it, so that block holds one of those stars`
+        : `${blockCount} of its 2×2 blocks lie wholly inside it (${blocks}), so each of them holds one of those stars`;
+      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${blockPhrase}, so ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
     case 'packing': {

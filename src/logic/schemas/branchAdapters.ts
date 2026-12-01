@@ -78,8 +78,10 @@ function cellId(size: number, coord: Coords): CellId {
  * Convert one `lineCaseSplit` case to a `SchemaBranch`.
  *
  * `hypothesis` is every cell of the placement marked `forceStar`; `forced` is
- * the propagation trace; `contradiction` carries the propagation failure text
- * when the case dies.
+ * the propagation trace; `contradiction` carries the typed failure when the
+ * case dies. The adapters stop there: only the rules that want a chain sentence
+ * (G27/G28) attach `steps`, because a rule that does not (G16, G32) is better
+ * served by the short "the position dies" sentence than by a spelled-out chain.
  */
 export function lineCaseSplitBranchToSchemaBranch(
   size: number,
@@ -112,9 +114,9 @@ export function lineCaseSplitBranchesToSchemaBranches(
  * Convert one `forcingChains` hypothesis to a `SchemaBranch`.
  *
  * `hypothesis` is the single cell assumption; `forced` is the propagation
- * trace; `contradiction` carries the propagation failure text when the
- * hypothesis dies, which is what `deadHypothesisDeductions` negates back into
- * the mark the technique reports.
+ * trace; `contradiction` carries the typed failure when the hypothesis dies,
+ * which is what `deadHypothesisDeductions` negates back into the mark the
+ * technique reports.
  */
 export function forcingChainBranchToSchemaBranch(
   size: number,

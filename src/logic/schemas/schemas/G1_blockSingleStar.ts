@@ -23,7 +23,6 @@ import type { Schema, SchemaContext, SchemaApplication } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import { CellState, cellIdToCoord, fromSchemaCellState } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
-import { blockLabel, regionListLabel } from '../explanation/labels';
 import type { PuzzleState, CellState as SolverCellState } from '../../../types/puzzle';
 import { subsetContainsStar } from '../../regionCandidatesCache';
 
@@ -158,9 +157,14 @@ export const G1Schema: Schema = {
             reason: {
               kind: 'exhaustedCase',
               assumption: { cell: empties[0], value: 'cross' },
-              contradiction:
-                `the 2×2 window ${blockLabel(blockCells, size)} has to hold one of ` +
-                `${regionListLabel([regionId])}'s stars and its other three cells are already crosses.`,
+              contradiction: {
+                kind: 'blockHoldsRegionStar',
+                block: blockCells,
+                region: regionId,
+                crosses: blockCells.filter(
+                  (cellId) => state.cellStates[cellId] === CellState.Empty,
+                ).length,
+              },
             },
           },
         ],

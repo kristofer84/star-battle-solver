@@ -45,7 +45,6 @@ import type {
 } from '../types';
 import type { BoardState, CellId } from '../model/types';
 import type { CellClaim } from '../explanation/claims';
-import { bandLabel, cellLabel } from '../explanation/labels';
 import {
   buildPackingView,
   buildViabilityIndex,
@@ -222,20 +221,21 @@ function evaluateBand(
  * cross and the band can no longer place its remaining stars in non-overlapping
  * windows.
  */
-function starClaims(result: BandResult, size: number): CellClaim[] {
+function starClaims(result: BandResult): CellClaim[] {
   const { band } = result;
-  const rowsOrCols = band.kind === 'row'
-    ? bandLabel(band.units, 'row')
-    : bandLabel(band.units, 'column');
+  const bandRef = band.kind === 'row'
+    ? { kind: 'rowBand' as const, indices: band.units }
+    : { kind: 'colBand' as const, indices: band.units };
   return result.forcedStars.map((cellId) => ({
     cell: cellId,
     value: 'star',
     reason: {
       kind: 'exhaustedCase',
       assumption: { cell: cellId, value: 'cross' },
-      contradiction:
-        `${rowsOrCols} place their remaining stars in non-overlapping 2×2 windows, ` +
-        `and every such packing uses ${cellLabel(cellId, size)}.`,
+      // The band, the packing and the cell every packing uses: the renderer
+      // writes "rows 1–2 place their remaining stars in non-overlapping 2×2
+      // windows, and every such packing uses R1C1".
+      contradiction: { kind: 'packingUsesCell', band: bandRef, cell: cellId },
     },
   }));
 }
@@ -259,7 +259,7 @@ export const G12Schema: Schema = {
       if (result.forcedStars.length > 0) {
         applications.push({
           schemaId: 'G12_squareCounting',
-          claims: starClaims(result, state.size),
+          claims: starClaims(result),
           params: {
             case: 'stars',
             unitKind: band.kind,

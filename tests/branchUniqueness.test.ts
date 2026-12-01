@@ -180,9 +180,7 @@ describe('completion verdicts for one cell split', () => {
 
     // The dead case carries the counting reason, so the resolvers negate it
     // exactly like a case that died in propagation.
-    expect(judged.branches[0].contradiction).toBe(
-      'a full search finds no completion with that mark',
-    );
+    expect(judged.branches[0].contradiction).toEqual({ kind: 'noCompletion' });
     expect(judged.branches[1].contradiction).toBeUndefined();
     expect(deadHypothesisDeductions(judged.branches)).toEqual([{ cell: 2, type: 'forceEmpty' }]);
   });

@@ -1,7 +1,7 @@
 /**
  * One sentence shape for hint explanations, modelled on `describeChain` in
- * ../propagation.ts: name the cells the hint is about, then the count or quota
- * that forces them.
+ * ../schemas/explanation/chain.ts: name the cells the hint is about, then the
+ * count or quota that forces them.
  *
  *   "<unit> needs N stars in M cells, so R3C4 must be a star."
  *

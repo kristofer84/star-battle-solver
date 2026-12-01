@@ -64,9 +64,9 @@ import type {
 } from '../types';
 import type { Coords, PuzzleState } from '../../../types/puzzle';
 import type { Propagation } from '../../propagation';
-import { describeChain, propagateFixedPoint } from '../../propagation';
+import { propagateFixedPoint } from '../../propagation';
 import type { CellId } from '../model/types';
-import type { BoundSource, CellClaim } from '../explanation/claims';
+import type { BoundSource, CellClaim, LinePlacement } from '../explanation/claims';
 import { coordToCellId } from '../model/types';
 import {
   rowCells,
@@ -76,9 +76,6 @@ import {
   countStars,
   neighbors8,
   getCell,
-  formatRow,
-  formatCol,
-  cellLabelList,
   remainingStars,
 } from '../../helpers';
 import { lineCaseSplitBranchesToSchemaBranches } from '../branchAdapters';
@@ -131,10 +128,6 @@ function cellKey(cell: Coords): string {
 
 function lineCellsOf(state: PuzzleState, lineType: 'row' | 'column', lineId: number): Coords[] {
   return lineType === 'row' ? rowCells(state, lineId) : colCells(state, lineId);
-}
-
-function lineLabel(lineType: 'row' | 'column', lineId: number): string {
-  return lineType === 'row' ? formatRow(lineId) : formatCol(lineId);
 }
 
 /**
@@ -273,50 +266,41 @@ function collectSplits(state: PuzzleState): LineSplit[] {
 }
 
 /**
- * Why a candidate cell may never take one of the line's stars: every placement
- * that uses it dies, and the first such dead branch is spelled out (hypothesis,
- * forced marks, the rule that breaks).
+ * What a dead placement leaves for the renderer, when a candidate cell may
+ * never take one of the line's stars.
  *
- * Ported from `techniques/lineCaseSplit.ts`. Two changes are wording only: the
- * conclusion names the cells the split actually crosses (a dead placement can
- * kill several at once, and the technique's caller asked about one), and the
- * hypothesis is stated as the case being tested — "If row 2's stars sat at
- * R2C9" — instead of "Placing the row 2 stars at R2C9", which read as a star
- * the hint was placing when the hint is a cross.
+ * The case carries the placement it assumed and the cells the split crosses;
+ * `explanation/chain.ts` writes the sentence. Ported from
+ * `techniques/lineCaseSplit.ts`, where two wording decisions were made and are
+ * now the renderer's: the conclusion names the cells the split actually crosses
+ * (a dead placement can kill several at once, and the technique's caller asked
+ * about one), and the hypothesis is stated as the case being tested - "If row
+ * 2's stars sat at R2C9" - instead of "Placing the row 2 stars at R2C9", which
+ * read as a star the hint was placing when the hint is a cross.
  */
-function deadBranchProse(
+function deadBranchPlacement(
   split: LineSplit,
   deadCells: Coords[],
   placement: Coords[],
-  result: Propagation,
-): string {
-  const label = lineLabel(split.lineType, split.lineId).toLowerCase();
-
+  size: number,
+): LinePlacement {
   const deadPlacements = split.placements.filter(
     (candidate, index) =>
       !split.results[index].ok && candidate.some((cell) => deadCells.some((d) => cellKey(d) === cellKey(cell))),
   );
 
-  const prefix =
-    deadPlacements.length > 1
-      ? `${deadPlacements.length} of the ${split.placements.length} ${label} placements use ${cellLabelList(deadCells)}, and none of them survive. `
-      : '';
-
-  const starNoun = placement.length === 1 ? 'star' : 'stars';
-
-  return (
-    prefix +
-    describeChain({
-      hypothesis: `If ${label}'s ${starNoun} sat at ${cellLabelList(placement)}`,
-      conclusion: `no ${label} placement may use ${cellLabelList(deadCells)}`,
-      result,
-    })
-  );
+  return {
+    line: { kind: split.lineType, index: split.lineId },
+    cells: placement.map((cell) => coordToCellId(cell, size)),
+    deadCells: deadCells.map((cell) => coordToCellId(cell, size)),
+    deadPlacements: deadPlacements.length,
+    totalPlacements: split.placements.length,
+  };
 }
 
 /**
- * One split as schema branches, with the chain prose attached to the dead cases
- * whose cells the split crosses.
+ * One split as schema branches, with the placement and the propagation trace
+ * attached to the dead cases whose cells the split crosses.
  */
 function splitToBranches(state: PuzzleState, split: LineSplit): SchemaBranch[] {
   const size = state.def.size;
@@ -341,7 +325,8 @@ function splitToBranches(state: PuzzleState, split: LineSplit): SchemaBranch[] {
       (cell) => !usedInSurvivingPlacement.has(cellKey(cell)),
     );
     if (deadCells.length === 0) return;
-    branches[index].explanation = deadBranchProse(split, deadCells, oneCase.placement, oneCase.result);
+    branches[index].placement = deadBranchPlacement(split, deadCells, oneCase.placement, size);
+    branches[index].steps = oneCase.result.steps;
   });
 
   return branches;
