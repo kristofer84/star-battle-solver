@@ -218,8 +218,32 @@ export type Reason =
   }
   /** A unit must place exactly `quota` of its stars in `area`; `cells` is what it has there. */
   | { kind: 'areaQuota'; unit: UnitRef; area: Area; quota: number; cells: CellId[] }
-  /** A region's band quota is exactly filled by 2x2 blocks that lie wholly inside it. */
-  | { kind: 'cageQuota'; unit: UnitRef; band: Band; quota: number; blocks: CellId[][]; cells: CellId[] }
+  /**
+   * A band's 2x2 blocks account for a unit's whole remaining star count.
+   *
+   * `bandBlocks` is the band's packing and `candidates` its empty cells, all of
+   * which lie inside those blocks: the band needs one star per block and a block
+   * holds at most one, so each block holds exactly one. `blocks` are the
+   * `quota` blocks of that packing which lie wholly inside the unit, and `quota`
+   * is also every star the unit has left. Both halves are premise: without the
+   * first, a block wholly inside the unit says nothing, because a star could sit
+   * in any other band cell; without the second, the unit could place another
+   * star beside the blocks.
+   */
+  | {
+    kind: 'cageQuota';
+    unit: UnitRef;
+    band: Band;
+    /** Stars the unit still has to place: exactly `blocks.length`. */
+    quota: number;
+    /** The blocks wholly inside the unit; they hold all of its remaining stars. */
+    blocks: CellId[][];
+    /** The band's disjoint blocks, one star each: `bandBlocks.length` stars. */
+    bandBlocks: CellId[][];
+    /** Every empty cell in the band; each one lies inside one of `bandBlocks`. */
+    candidates: CellId[];
+    cells: CellId[];
+  }
   /** Every packing of a region's 2x2 blocks avoids `cells`. */
   | { kind: 'packing'; unit: UnitRef; band: Band; quota: number; packings: number; cells: CellId[] }
   /** A region's remaining stars all sit in one line, so the rest of the line is empty. */

@@ -16,6 +16,7 @@ import {
   cellListLabel,
   cellWord,
   fishName,
+  joinWithAnd,
   regionListLabel,
   starWord,
   unitLabel,
@@ -191,12 +192,28 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
 
     case 'cageQuota': {
       const unit = unitLabel(reason.unit);
-      const blocks = reason.blocks.map((cells) => blockLabel(cells, size)).join('; ');
-      const blockCount = reason.blocks.length;
-      const blockPhrase = blockCount === 1
-        ? `its 2×2 block ${blocks} lies wholly inside it, so that block holds one of those stars`
-        : `${blockCount} of its 2×2 blocks lie wholly inside it (${blocks}), so each of them holds one of those stars`;
-      return `${unit} must place exactly ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)}, and ${blockPhrase}, so ${cellsVerdict(claim, reason.cells, size)}.`;
+      const band = bandText(reason.band);
+      const blocks = joinWithAnd(reason.blocks.map((cells) => blockLabel(cells, size)));
+      const quota = reason.quota;
+      // The band needs one star per block of its packing, so the block count is
+      // the number of stars it still has to place.
+      const bandStars = reason.bandBlocks.length;
+      // Two steps, in this order. First the band: its remaining stars can only
+      // sit in its empty cells, those all lie in its disjoint blocks, and a
+      // block holds at most one star, so each block holds exactly one. Then the
+      // region: the blocks wholly inside it are as many as the stars it has
+      // left, so they account for all of them.
+      const cover = bandStars === 1
+        ? 'a single 2×2 block, which therefore holds it'
+        : `one of ${bandStars} disjoint 2×2 blocks, so each block holds exactly one of them`;
+      const bandVerb = reason.band.indices.length === 1 ? 'needs' : 'need';
+      const bandNeed = `still ${bandVerb} ${bandStars} ${starWord(bandStars)}`;
+      const holds = reason.blocks.length === 1
+        ? bandStars === 1
+          ? `The block ${blocks} lies wholly inside ${unit}, so it holds that star`
+          : `The block ${blocks} lies wholly inside ${unit}, so it holds one of those stars`
+        : `The blocks ${blocks} lie wholly inside ${unit}, so they hold ${quota} of those stars`;
+      return `${unit} still needs ${quota} ${starWord(quota)} in ${band}, and ${band} ${bandNeed}; every empty cell there lies inside ${cover}. ${holds}, and that is every star ${unit} still needs: ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
     case 'packing': {
@@ -216,7 +233,7 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const unit = unitLabel(reason.unit);
       const regions = regionListLabel(reason.regions);
       const regionVerb = reason.regions.length === 1 ? 'needs' : 'together need';
-      return `${unit} still needs ${reason.unitNeed} ${starWord(reason.unitNeed)} and ${regions} ${regionVerb} ${reason.regionsNeed} ${starWord(reason.regionsNeed)} more. At most ${reason.unitOutsideCap} ${starWord(reason.unitOutsideCap)} of the first fit outside the ${reason.cells.length} ${cellWord(reason.cells.length)} they share, and at most ${reason.regionsOutsideCap} of the second, so every shared cell holds a star: ${cellsVerdict(claim, reason.cells, size)}.`;
+      return `${unit} still needs ${reason.unitNeed} ${starWord(reason.unitNeed)} and ${regions} ${regionVerb} ${reason.regionsNeed} ${starWord(reason.regionsNeed)}. At most ${reason.unitOutsideCap} ${starWord(reason.unitOutsideCap)} of the first fit outside the ${reason.cells.length} ${cellWord(reason.cells.length)} they share, and at most ${reason.regionsOutsideCap} of the second, so every shared cell holds a star: ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
     case 'bandFill': {

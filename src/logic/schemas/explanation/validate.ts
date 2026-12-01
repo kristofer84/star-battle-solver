@@ -101,6 +101,36 @@ export function validateClaims(
     if (claim.cell < 0 || claim.cell >= size * size) {
       problems.push({ cell: claim.cell, problem: 'cell out of bounds' });
     }
+    if (claim.reason.kind === 'cageQuota') {
+      // The argument is: every empty cell of the band lies inside one of the
+      // band's blocks, so each block holds one star; the blocks wholly inside
+      // the unit are as many as the stars it has left, so they account for all
+      // of them. A candidate outside the band's blocks, a unit block that is not
+      // one of them, a mark inside the unit's blocks, or a star count that does
+      // not match the block count is a step the sentence would overclaim.
+      const key = (block: number[]) => [...block].sort((a, b) => a - b).join(',');
+      const blockCells = new Set<number>(claim.reason.blocks.flat());
+      const bandBlockCells = new Set<number>(claim.reason.bandBlocks.flat());
+      const bandBlockKeys = new Set(claim.reason.bandBlocks.map(key));
+      if (claim.reason.cells.some((cell) => blockCells.has(cell))) {
+        problems.push({ cell: claim.cell, problem: 'cageQuota marks a cell inside its blocks' });
+      }
+      if (claim.reason.candidates.some((cell) => !bandBlockCells.has(cell))) {
+        problems.push({ cell: claim.cell, problem: 'cageQuota candidate lies outside the band blocks' });
+      }
+      // Exact block identity, not just membership of their cells: a 2×2 block
+      // straddling two of the band's blocks is a different set, and only the
+      // band's own blocks are known to hold one star each.
+      for (const block of claim.reason.blocks) {
+        if (!bandBlockKeys.has(key(block))) {
+          problems.push({ cell: claim.cell, problem: 'cageQuota block is not one of the band blocks' });
+          break;
+        }
+      }
+      if (claim.reason.quota !== claim.reason.blocks.length) {
+        problems.push({ cell: claim.cell, problem: 'cageQuota quota does not match its block count' });
+      }
+    }
     if (claim.reason.kind === 'saturation' || claim.reason.kind === 'confinement') {
       const budget = claim.reason.budget;
       const committed = budget.contributions.reduce((sum, c) => sum + c.stars, 0);
