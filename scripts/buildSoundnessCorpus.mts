@@ -33,7 +33,7 @@ import { getAllSchemas, getBranchSchemas } from '../src/logic/schemas/registry';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { CellState } from '../src/logic/schemas/model/types';
 import { parsePuzzleString } from '../tests/helpers/parsePuzzleString';
-import { toPuzzleString, tryGenerate } from '../tests/helpers/boardGenerator';
+
 
 initSchemas();
 
@@ -90,17 +90,24 @@ const PRESSURED_T_SHAPES: Array<Array<[number, number]>> = [
 const MAX_POSITIONS = 16;
 
 /**
- * Generated boards whose walks join the candidate pool.
+ * Generated boards whose walks join the candidate pool, read from the committed
+ * fixture rather than regenerated.
  *
- * Seeds rather than stored boards: the generator is deterministic, so these are
- * reproducible, and their uniqueness is established by the refinement search (see
- * `tests/helpers/boardGenerator.ts`). They are here because the bundled boards are
- * eight layouts chosen for the app, and a gate that only ever sees them cannot
- * reach a rule whose shapes they do not contain — which is how four dead schemas
- * survived a year. Adding a seed is the cheap way to widen the gate; regenerating
- * is a slow run and a reviewable diff.
+ * The bundled boards are eight layouts chosen for the app, and a gate that only
+ * ever sees them cannot reach a rule whose shapes they do not contain — which is how
+ * four dead schemas survived a year. The generated set supplies shapes nobody wrote
+ * rules for, and it is a *fixture* because generation is a search: the boards are
+ * built once (`scripts/generateBoards.mts`), verified (`scripts/buildGeneratedFixture.mts`),
+ * and reviewed as a diff. Regenerating them here would make the corpus depend on a
+ * search whose result is pinned nowhere.
  */
-const GENERATED_SEEDS = [13, 40, 76];
+const GENERATED_FIXTURE = 'tests/fixtures/generatedBoards.json';
+
+interface GeneratedBoard {
+  seed: number;
+  puzzle: string;
+  solution: string;
+}
 
 /**
  * Boards reported from real use, one file per board, in the app's notation
@@ -322,24 +329,18 @@ async function main(): Promise<void> {
 
   // Generated boards: legal, unique by construction, and not shaped by the eight
   // layouts the app ships. Their walks are the positions the gate lacked.
-  if (GENERATED_SEEDS.length > 0) {
-    for (const seed of GENERATED_SEEDS) {
-      // Pinned seeds, not a batch scan: the refinement search is the expensive
-      // part, so the builder asks for the seeds whose boards are known and keeps
-      // the run reproducible instead of re-finding them every time.
-      const attempt = tryGenerate(seed, { strategy: 'refine', refineMoves: 400 });
-      if (!attempt.ok) {
-        console.warn(`generated seed ${seed} produced no board (${attempt.reason}); skipping`);
-        continue;
-      }
-      const puzzle = attempt.puzzle;
-      const walked = parsePuzzleString(toPuzzleString(puzzle));
+  if (existsSync(GENERATED_FIXTURE)) {
+    const generated = JSON.parse(readFileSync(GENERATED_FIXTURE, 'utf8')) as { boards: GeneratedBoard[] };
+    for (const board of generated.boards) {
+      const seed = board.seed;
+      const solution = parsePuzzleString(board.solution);
+      const walked = parsePuzzleString(board.puzzle);
       for (let step = 0; ; step += 1) {
         if (step % 3 === 0) {
           candidates.push({
             label: `generated board seed ${seed} step ${step}`,
             state: { def: walked.def, cells: walked.cells.map((line) => [...line]) },
-            solution: puzzle.solution,
+            solution,
           });
         }
         const hint = await findNextHint(walked);

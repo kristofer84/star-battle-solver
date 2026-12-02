@@ -642,6 +642,17 @@ the per-board difficulty; `--allow-ambiguous` switches to the `stars-first`
 construction, which is the cheapest source of *legal but ambiguous* boards — exactly
 what `H1_allCompletions` has to stay silent on.
 
-The corpus builder now includes three pinned refined seeds (`13, 40, 76`), and
+The generated boards live in `tests/fixtures/generatedBoards.json` — 18 boards with
+proven uniqueness, each recording which tier answered its hint walk — and two things
+read it: the corpus builder, which walks them as candidate positions, and
+`tests/generatedBoards.test.ts`, which is the capability regression this branch was
+missing. That test asserts, for every board, that the completion is legal and the
+count is one; that the set keeps a difficulty profile (some board needs the search
+tier, some are carried by local reasoning, sizes run from 3 to 16 cells); and, for
+the three hardest, that the walk completes in 100 hints with **every mark checked
+against the oracle** rather than trusted. That is the assertion that would have caught
+the Maho Yokota stall and the missing capacity rule on the day they appeared, on a
+board nobody had thought to try.
+
 `tests/fixtures/userBoards/*.txt` is read when present, so a board a person reports
 becomes a corpus position without touching the builder.
