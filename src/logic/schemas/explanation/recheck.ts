@@ -153,11 +153,12 @@ export function recheckClaim(
       if (reason.needed < 1 || reason.needed > need) {
         fail('needed', `sentence says it needs ${reason.needed}, board says ${need}`);
       }
+      // `viable` is what the unit would have left *under the hypothesis that the
+      // marked cell is a star*, so it legitimately contains the marked cell (G8's
+      // "would leave region H with 1 cell (R6C6)"). Only membership and state are
+      // checkable here.
       expectSubset('viable', reason.viable, inUnit(reason.unit));
       expectUnknown('viable', reason.viable);
-      if (reason.cell !== undefined && reason.viable.includes(reason.cell)) {
-        fail('viable', 'the cell being marked is still counted as viable');
-      }
       break;
     }
     case 'intersectionCap': {

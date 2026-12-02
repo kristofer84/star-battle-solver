@@ -42,6 +42,16 @@ export const BRANCH_SCHEMAS_ENABLED = true;
 const BRANCH_BUDGET_MS = 500;
 
 /**
+ * Plain-pass time held back so tier 3 has a turn.
+ *
+ * Without it the reservation is nominal: at the example board's stall the plain
+ * pass spent 516-620 ms against a 500 ms budget, `Math.max(0, start + 500 - now)`
+ * evaluated to 0, and the one mark tier 3 could prove (a star at R3C6, in 19 ms)
+ * never got asked for, so the hint was null.
+ */
+const BRANCH_RESERVE_MS = 200;
+
+/**
  * Extra wall time one branch pass may spend on completion verdicts
  * (`verification/branchCompletion.ts`), on top of what the schema spent
  * propagating its cases. Separate from {@link BRANCH_BUDGET_MS} because it is
@@ -178,7 +188,14 @@ export const lastBranchPass: {
   outcomes: string[];
   stoppedByBudget: boolean;
   hit: string | null;
-} = { totalMs: 0, counted: 0, outcomes: [], stoppedByBudget: false, hit: null };
+  /**
+   * Budget the pass was given. Recorded because it is exactly the quantity that
+   * used to be computed from the plain pass's start time: a plain pass that ran
+   * past its own 500 ms left this pass 0 ms, so a provable mark was never asked
+   * for and `findNextHint` returned null over a solvable position.
+   */
+  budgetMs: number;
+} = { totalMs: 0, counted: 0, outcomes: [], stoppedByBudget: false, hit: null, budgetMs: 0 };
 
 function resetBranchPass(): void {
   lastBranchPass.totalMs = 0;
@@ -186,6 +203,7 @@ function resetBranchPass(): void {
   lastBranchPass.outcomes = [];
   lastBranchPass.stoppedByBudget = false;
   lastBranchPass.hit = null;
+  lastBranchPass.budgetMs = 0;
 }
 
 function resetSchemaTimings(): void {
@@ -275,10 +293,13 @@ export async function findBestSchemaApplication(
   const schemaTimings = lastSchemaTimings;
   const schemaApplicationCounts: Record<string, number> = {};
   let totalSchemasChecked = 0;
-  const deadline = Math.min(
-    startTime + PLAIN_PASS_BUDGET_MS,
-    options.deadline ?? Number.POSITIVE_INFINITY,
-  );
+  const sharedDeadline = options.deadline ?? Number.POSITIVE_INFINITY;
+  // The plain pass may stop anywhere between two schemas, so one slow schema can
+  // run it past its own budget (measured at the example board's stall: 516 ms of
+  // a 500 ms budget, 38 of 53 schemas). Reserving the branch pass's slice here is
+  // what keeps that overshoot from starving tier 3, which is where the only
+  // available mark was on that position.
+  const deadline = Math.min(startTime + PLAIN_PASS_BUDGET_MS, sharedDeadline - BRANCH_RESERVE_MS);
   const signal = host.signal ?? null;
 
   resetSchemaTimings();
@@ -406,7 +427,12 @@ export async function findBestSchemaApplication(
   // Tier 3: no plain schema fired, so give branch schemas a turn.
   lastSchemaPass.plainMs = now() - startTime;
   if (options.branchSchemasEnabled ?? BRANCH_SCHEMAS_ENABLED) {
-    const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - now());
+    // Measured from the branch pass's own start, not the plain pass's: anchoring
+    // it at `startTime` meant a plain pass that used its whole budget left this
+    // pass 0 ms, and a provable star was dropped because nobody asked for it
+    // (`findBranchSchemaApplication` answers that position in 19-26 ms).
+    const branchStart = now();
+    const budgetMs = Math.max(0, Math.min(sharedDeadline - branchStart, BRANCH_BUDGET_MS));
     const branchApp = await findBranchSchemaApplication(state, ctx, { signal, budgetMs, context: host });
     if (branchApp) {
       const { baseExplanation, baseHighlights } = buildSchemaNarrative(branchApp, state);
@@ -470,6 +496,8 @@ export async function findBranchSchemaApplication(
   // `SCHEMA_DEBUG=1`, and they are the only place a `unique-case` verdict lands
   // because it deliberately produces no mark.
   resetBranchPass();
+  // After the reset, never before: `resetBranchPass` clears the field.
+  lastBranchPass.budgetMs = budgetMs;
 
   for (const schema of getBranchSchemas()) {
     if (signal?.aborted) break;

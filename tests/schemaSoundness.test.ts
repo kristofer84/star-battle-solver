@@ -32,6 +32,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { getAllSchemas, getBranchSchemas } from '../src/logic/schemas/registry';
+import { isBranchSchema } from '../src/logic/schemas/types';
+import { branchClaims } from '../src/logic/schemas/runtime';
+import { commonDeductions, deadHypothesisDeductions } from '../src/logic/schemas/branchResolver';
 import { initSchemas } from '../src/logic/schemas';
 import { recheckClaims } from '../src/logic/schemas/explanation/recheck';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
@@ -56,16 +59,14 @@ const RUP_CROSS_CHECK_EVERY = 4;
  * admitted gap, not a pass: the oracle does not check that rule today.
  */
 const NOT_REACHED: Record<string, string> = {
+  A1_rowBand_regionBudget: 'a row band whose regions contribute an exact budget with nothing left over for a partially covered region; the corpus lost the position that reached it',
   A3_region_rowBandPartition: 'one region split across two row bands with the other bands quota exact; no sampled position has it',
   A4_region_colBandPartition: 'the column-band twin of A3; no sampled position has it',
   F1_regionPairExclusion: 'two regions competing for one saturated area; no sampled position has it',
   F2_exclusivityChains: 'a chain A forces B forces C across areas; no sampled position has it',
   C2_cages_regionQuota: 'a band whose empty cells are exactly its 2x2 block packing, rare in sampled positions',
-  G16_byAThread: 'a cell whose star or cross hypothesis propagation kills outright; not seen in sampled positions',
   G22_kissingLs: 'two L-shaped regions that touch; needs a board layout the sampled positions do not produce',
   G24_pressuredTs: 'a T-shaped region under pressure; needs a board layout the sampled positions do not produce',
-  G27_forcingChains: 'a depth-1 chain whose hypothesis dies at once; not seen in sampled positions',
-  G32_byAThreadAtSea: 'a tight unit plus the sea condition; not seen in sampled positions',
 };
 
 describe('schema soundness', () => {
@@ -214,6 +215,81 @@ const schemas = [...new Map(
           }
         }
       }
+
+      // Branch schemas implement `apply()` as `return []` and do their work in
+      // `branch()`, so the loop above never sees them. Resolve each schema's own
+      // cases here, with the two resolvers the runtime uses, and check the marks
+      // they yield: this is the layer that carries the stall position now
+      // (`G16_byAThread`), so leaving it out would leave the fix itself unchecked.
+      for (const schema of schemas) {
+        if (!isBranchSchema(schema)) continue;
+        let branches;
+        try {
+          branches = await schema.branch({ state: board, puzzleState: entry.state });
+        } catch (error) {
+          findings.push({
+            where: entry.label,
+            schema: schema.id,
+            detail: `branch threw: ${error instanceof Error ? error.message : String(error)}`,
+          });
+          continue;
+        }
+        if (branches.length === 0) continue;
+        const resolved = [
+          ...commonDeductions(branches),
+          ...deadHypothesisDeductions(branches),
+        ];
+        const cells = resolved.filter(
+          (deduction): deduction is { cell: number; type: 'forceStar' | 'forceEmpty' } =>
+            !('kind' in deduction),
+        );
+        if (cells.length === 0) continue;
+        applications.set(schema.id, (applications.get(schema.id) ?? 0) + 1);
+
+        const marks = cells.map((deduction) => ({
+          cell: deduction.cell,
+          value: (deduction.type === 'forceStar' ? 'star' : 'cross') as 'star' | 'cross',
+        }));
+        const sentence = renderClaims(
+          branchClaims(branches, cells).filter((claim) => claim.context !== true),
+          board,
+        );
+        const markedStars = new Set(
+          branchClaims(branches, cells)
+            .filter((claim) => claim.context !== true && claim.value === 'star')
+            .map((claim) => claim.cell),
+        );
+        for (const problem of recheckClaims(board, branchClaims(branches, cells), markedStars)) {
+          findings.push({
+            where: entry.label,
+            schema: schema.id,
+            detail: `recheck ${problem.field}: ${problem.problem}`,
+          });
+        }
+        for (const mark of marks) {
+          const row = Math.floor(mark.cell / board.size);
+          const col = mark.cell % board.size;
+          if (entry.state.cells[row][col] !== 'empty') continue;
+          claimsChecked.set(schema.id, (claimsChecked.get(schema.id) ?? 0) + 1);
+          const verdict = checkEntailment(entry.state, mark.cell, mark.value);
+          if (verdict.kind === 'refuted') {
+            findings.push({
+              where: entry.label,
+              schema: schema.id,
+              detail:
+                `branch mark ${cellLabel({ row, col })} as ${mark.value}, but ` +
+                `${verdict.completions} completion(s) hold the opposite. sentence: ${sentence}`,
+            });
+          }
+          if (verdict.kind === 'unknown') {
+            findings.push({
+              where: entry.label,
+              schema: schema.id,
+              detail: `oracle could not decide ${cellLabel({ row, col })} (${verdict.why})`,
+            });
+          }
+        }
+      }
     }
 
     // A schema the corpus never reaches is a schema the oracle never checks.
@@ -259,7 +335,7 @@ const schemas = [...new Map(
     expect(schemas.length).toBeGreaterThan(30);
     // The admitted gap is allowed to shrink, not to grow silently: if this fails,
     // the corpus lost coverage and the new entry has to be justified here.
-    expect(untested.length).toBeLessThanOrEqual(10);
+    expect(untested.length).toBeLessThanOrEqual(8);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);

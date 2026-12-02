@@ -56,7 +56,6 @@ function buildClaims(
   target: Region,
   cells: CellId[],
   value: 'star' | 'cross',
-  placedInBand: number,
 ): CellClaim[] {
   return cells.map((cell) => ({
     cell,
@@ -68,11 +67,16 @@ function buildClaims(
       // count hits that coincidence therefore states the target's own figure
       // instead of printing the opposite conclusion.
       : {
-        kind: 'unitQuota' as const,
+        // The rule's own premise is "this region places no star in this band", so
+        // the sentence states that and nothing wider. It used to be a `unitQuota`
+        // with the region's *in-band* placed count, which the renderer stated as
+        // the region's whole placed count ("already has all 1 of its stars" for a
+        // region holding 2); `recheck` caught it on a corpus position.
+        kind: 'areaQuota' as const,
         unit: { kind: 'region' as const, index: target.id },
-        need: 0,
+        area: { kind: 'band' as const, band: budget.band },
+        quota: 0,
         cells,
-        placed: placedInBand,
       },
   }));
 }
@@ -179,7 +183,7 @@ export const A1Schema: Schema = {
 
         const otherPartialInfos = partialInfos.filter((info) => info.region !== target.region);
         applications.push({
-          claims: buildClaims(budget, target.region, candInTargetBand, value, target.starsInBand),
+          claims: buildClaims(budget, target.region, candInTargetBand, value),
           schemaId: 'A1_rowBand_regionBudget',
           params: { rows: band.rows, targetRegionId: target.region.id, starsInBand: starsForTarget },
           deductions: candInTargetBand.map((cell) => ({

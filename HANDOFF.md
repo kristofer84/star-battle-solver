@@ -90,7 +90,7 @@ contradicted by a completion: 6960 from C4, 1430 from C3.
 `getQuotaInBlock` and the `packing` reason kind went with them. Registered schemas: 53, of which
 4 are branch-capable (`G16`, `G27`, `G28`, `G32`).
 
-## 5. The consequence: one position, five failing tests
+## 5. The consequence: one position, five tests that were failing
 
 Those two rules were producing most of the solver's marks on the bundled boards, which the tests
 had been attributing to the rule set. Deleting them costs capability:
@@ -101,11 +101,9 @@ had been attributing to the rule set. Deleting them costs capability:
     tests/regressions/midBoardSchemaHintSoundness.test.ts
     tests/explanationNamesCells.test.ts        (the "mid-solve board" case)
 
-All five fail for one reason, and it is the same position in every case: the example board walk
-stops at hint 39, and the "mid-solve board" fixture in `tests/regressions/` is that identical
-position. Last full run before the final cleanups: 100 files, 627 tests, 621 passed, 5 failed,
-1 skipped. Counts are a little lower now (the C3/C4 test files are gone); re-run `npm test`
-first, and expect the same five.
+All five failed for one reason, and it is the same position in every case: the example board walk
+stopped at hint 39, and the "mid-solve board" fixture in `tests/regressions/` is that identical
+position. All five pass now, after the budget fix in section 7.
 
 ## 6. The target position, with ground truth
 
@@ -145,57 +143,72 @@ What has been ruled out at this position, each measured, so nobody repeats it:
 The matcher itself was verified working by placing a library shape on the board (19 of 206 rules
 mapped), so G29's silence is data coverage, not a bug.
 
-## 7. Open questions, and the two agents that were still running
+## 7. The stall was a budget bug, not a missing rule
 
-Decision, settled by the measurements in section 6: (a) an exhaustive-check tier, bounded by a
-cap and silent when the cap is hit.
+The last probe changed the conclusion, and the fix is in the working tree.
 
-The subsystem sweep is what settles it. Nothing that qualifies as a local rule reaches these
-cells: 2-3 rows and one region derive nothing, 4 rows derive 1 of 43, and the first fragment that
-derives most of them (region + rows + cols, 84 cells) costs 0.3-18 s. Enumerating the board's
-completions once derives all 43 crosses on this position in 1.6 ms, because the position has a
-handful of completions and the fragments have thousands of partial assignments. Cost is
-non-monotone in scope, and the whole-board enumeration is both the strongest and the cheapest.
-On the corpus the same enumeration is 1.6-3.9 ms per position and derives 38 marks per position.
+`G16_byAThread` *does* answer the stall position: it proves a star at R3C6 in 19-26 ms, and the
+pipeline's own verifier confirms it in 3 ms. It was never asked. The branch pass computed its
+budget from the plain pass's start time:
 
-So the tier is: enumerate completions up to a cap; if the cap is hit, state nothing, because a
-truncated enumeration proves nothing; otherwise a cell that is a star in no completion is a
-cross, and a cell that is a star in every completion is a star, both stated as exactly that. Early
-positions hit the cap and take their hints from the cheap rules, which is how it should be.
+    const budgetMs = Math.max(0, Math.min(deadline, startTime + BRANCH_BUDGET_MS) - now());
 
-The other two options stay on the record: (b) accept the stall, rewrite the five tests and drop the
-end-to-end claim; (c) a rule nobody has written yet, which the table above has now ruled out for
-every family tried.
+The plain pass checks its budget *before* starting a schema, not during one, so a slow schema (C1
+120 ms, G20 100 ms, G21 86 ms) runs it to 516-620 ms against a 500 ms budget. The branch pass then
+evaluated to 0 ms, `findHint` returned null, and the walk stopped with 61 cells that only counting
+could decide. That is why five tests failed; the rule set was not the cause.
 
-The subsystem probe is answered, and its numbers are in the table in section 6: the sweep is the
-evidence for the tier. Its script is `scripts/probeSubsystem.mts`, and it pins the 61-cell board
-instead of re-walking (`PROBE_WALK=1` re-runs the live walk), because the walk itself is
-timing-dependent.
+Fixed, in `src/logic/schemas/runtime.ts`:
 
-One probe was still running when this was written: `scripts/probeOrder.mts`. Is the dead end a
-selection artifact? Re-walk with star-first, region-order and seeded-random orderings of the same
-sound pipeline. If some ordering completes the example board, the stall is partly a hint-order
-problem, which is worth knowing, but it no longer gates the fix: the exhaustive tier makes the
-board solvable in any order. Its result changes the product, not the plan.
+- the plain pass now stops at `sharedDeadline - BRANCH_RESERVE_MS` (200 ms), so its overshoot
+  cannot consume tier 3's slice;
+- the branch budget is measured from the branch pass's own start and clamped by the shared
+  attempt deadline, instead of from the plain pass's start;
+- `lastBranchPass.budgetMs` records the budget it was given, because that number is the bug.
+
+`tests/regressions/branchPassBudget.test.ts` pins both halves: the first case uses a clock that
+advances 50 ms per read, so the plain pass truncates deterministically, and it fails on the old
+formula (`branchPassBudget` was verified red before the fix and green after); the second asserts
+that the position answers with the star at R3C6.
+
+Effect: the published example board completes (100 hints, 20 stars, about 4 s), and all five
+tests pass. Suite: 101 files, 628 passed, 1 skipped.
+
+The same corpus run also caught a premise error in `A1`, `B1` and `B2`: their cross claims said
+"region G already has all 1 of its star" from the stars the region has *in the band*, rendered as
+its whole placed count. It is false whenever the region is not wholly inside the band. They now
+state the rule's own premise, "region G cannot place a star in columns 1-3". `tests/
+bandBudgetExplanation.test.ts` had been asserting the false sentence and was updated with the
+reason.
+
+What is still true from the sweep in section 6, and still open: **two bundled boards stall** with
+the fix in place. Maho Yokota stops after 1 hint with 99 cells left, Puzzle 5 after 26 hints with
+2 stars; on both, the remaining cells are provable only by counting, and no local family reaches
+them (the sweep's numbers stand: a rule-shaped fragment needs 84 cells and 0.3-18 s, while one
+completion enumeration is 1.6 ms). So the exhaustive tier described below remains the way to
+close those two, with the same cap semantics: enumerate completions, stay silent when the cap is
+hit, and state the conclusion as exactly what was proved.
 
 ## 8. Working tree, not committed
 
-- `scripts/buildSoundnessCorpus.mts` (modified): the pool now also walks the *example* board, not
-  only `samplePuzzles`. This is needed so a rule that fires only at the stall position is still
-  covered by the soundness test. Regenerate the fixture after any rule lands.
-- `scripts/probe*.mts`, `scripts/_ac3.mts`, `scripts/_pair.mts`: research scripts from the four
-  probes. `probeShared.mts` (`exampleStall`, `forcedAt`, `draw`, `rc`) is the useful one; the
-  rest can go, or be folded into one `scripts/probe.mts`.
+`scripts/buildSoundnessCorpus.mts` now also walks the *example* board, not only `samplePuzzles`,
+so the position the fix depends on is inside the gate, and the fixture was regenerated from it
+(9 positions, 42 of 53 schemas reached by `apply` alone, plus the branch pass).
+
+Kept as research aids, committed: `scripts/probeShared.mts` (`exampleStall`, `forcedAt`, `draw`,
+`rc`), `probeCheck.mts`, `probeJoint.mts`, `probeSubsystem.mts`, `probeOrder.mts`. The throwaway
+probes from the four research agents were deleted.
 
 ## 9. Admitted gaps in the gate itself
 
 - 10 schemas are in `NOT_REACHED` (A3, A4, C2, F1, F2, G16, G22, G24, G27, G32) with what each
   needs. The corpus reaches 43 of 53.
-- **Bug in the harness, worth fixing first**: branch schemas implement `apply()` as `return []`
-  and do their work in `branch()`. The soundness test calls `apply`, so `G16`, `G27`, `G32` (and
-  `G28`'s branch half) are not checked at all, even though they appear in `NOT_REACHED`. Fix:
-  for `isBranchSchema(schema)`, call `branch(ctx)` and check the marks that `branchResolver`
-  derives from it.
+- Branch schemas used to escape the gate: they implement `apply()` as `return []` and do their
+  work in `branch()`, so the test checked nothing for them. It now resolves each branch schema's
+  own cases with `commonDeductions` and `deadHypothesisDeductions` and checks the marks. That is
+  how `G16_byAThread` and `G32_byAThreadAtSea` came inside the gate, and `G16` is the schema the
+  stall position now answers through, so this was not cosmetic.
+- The admitted list is now 8: `A1`, `A3`, `A4`, `C2`, `F1`, `F2`, `G22`, `G24`.
 - Corpus coverage is a floor of 10 admitted entries and fails in both directions, so it cannot
   rot silently, but shrinking it is real work: each entry needs a position the corpus can reach.
 
@@ -204,25 +217,24 @@ board solvable in any order. Its result changes the product, not the plan.
 The schema pass has a wall-clock budget (500 ms plain, 500 ms branch, 400 ms verdicts) and
 truncates when the machine is busy. With four research agents running, the same walk ended with
 61, 70 and 84 undecided cells on different runs, and `[TIMEOUT] Schema-Based Logic took 10-11 s`
-appeared. Single process, the walk is stable at 39 hints / 61 cells. Measure on an idle machine,
-and if a number here does not reproduce, check load before suspecting the rule.
+appeared. Single process, the walk was stable at 39 hints / 61 cells. This caveat turned out to be the bug
+itself: the branch pass was starved by exactly this budget accounting, so load did not just skew a
+measurement, it removed a hint that existed (section 7). Measure on an idle machine, and if a
+number here does not reproduce, check load before suspecting the rule.
 
 ## 11. Next steps, in order
 
-1. Run `npm test` on the new host, confirm the five failures are exactly the stall position, and
-   confirm `npm run soundness` exits 0.
-2. Fix the branch-schema hole in the soundness test (section 9). It is the largest remaining
-   blind spot in the gate.
-3. Implement the exhaustive-check tier from section 7: cap the completion enumeration, stay silent
-   when capped, and state the conclusion as "no completion of this position puts a star at X" or
-   "every completion puts a star at X". It needs its own reason kind, a renderer case, a `recheck`
-   case (recheck the cap: a truncated enumeration must never produce a claim), and a counter of how
-   often the solver falls back to proof by exhaustion. Add the stalled position to the corpus so
-   the new rule is inside the gate.
-4. Only then judge the leftover probe: `scripts/probeOrder.mts` (is the dead end partly a selection
-   artifact). It no longer gates anything, because the tier makes the board solvable either way.
-5. Merge `soundness-oracle` to `main` only when the suite is green; until then main stays at
-   `e8677c9`, which is honest but retains the unsound cage rules.
+1. `npm test` and `npm run soundness` on the new host; both should pass (628 tests, 1 skipped).
+2. Close the two remaining stalls (Maho Yokota, Puzzle 5) with the capped exhaustive tier from
+   section 7, or leave them and record them in the app's own claim about what it can solve. They
+   are the only capability gap left, and the sweep says no local rule reaches them.
+3. Exercise `scripts/probeOrder.mts` once on the fixed tree: the hint-order probe showed
+   star-first completes the example board, which is no longer needed to pass tests but says
+   something about hint quality (37 crosses before the second star is a poor teaching order).
+4. Admitted gaps: 8 schemas in `NOT_REACHED`, listed with what each needs; and `G15`'s
+   `wouldStarve.needed` still states the stars outside the band as "the N stars it still needs"
+   (section 3). Both are honest, neither blocks the branch.
+5. Merge `soundness-oracle` to `main` once (1) is green.
 
 ## 12. Why this shape and not "fix the wording"
 

@@ -318,12 +318,18 @@ describe('the sentence the recorded position produces', () => {
   });
 
   it('says a cell is a cross when its region has no star left to spend in the band', async () => {
-    // Region G must place nothing in columns 1–3, so its one empty cell there is
-    // a cross. `saturation` would print "must all be stars" here (the cell count
-    // equals the band's one remaining star), so the claim states the unit's own
-    // quota: it already holds all of its stars.
+    // Region G must place nothing in columns 1–3, so its one empty cell there is a
+    // cross. `saturation` would print "must all be stars" here (the cell count
+    // equals the band's one remaining star), so the claim states the region's
+    // in-band figure: it cannot place a star in this band.
+    //
+    // It used to say "region G already has all 1 of its star", built from the
+    // stars the region has *in the band* and rendered as its whole placed count.
+    // That is only true when the region sits wholly inside the band; on a corpus
+    // position where the region held 2 stars the sentence claimed 1, and `recheck`
+    // refused the hint. The new sentence is the rule's actual premise.
     expect(await sentenceFor(B2Schema, { cols: [0, 1, 2], targetRegionId: 6 })).toBe(
-      'region G already has all 1 of its star, so R9C3 must be a cross.',
+      'region G cannot place a star in columns 1–3, so R9C3 must be a cross.',
     );
   });
 

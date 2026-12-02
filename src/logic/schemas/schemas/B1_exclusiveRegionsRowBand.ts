@@ -43,7 +43,6 @@ function buildClaims(
   target: Region,
   cells: CellId[],
   value: 'star' | 'cross',
-  placedInBand: number,
 ): CellClaim[] {
   return cells.map((cell) => ({
     cell,
@@ -54,11 +53,16 @@ function buildClaims(
       // equals the band's remaining stars, so the cross states the target's own
       // (zero) in-band figure instead. See A1.
       : {
-        kind: 'unitQuota' as const,
+        // The rule's own premise is "this region places no star in this band", so
+        // the sentence states that and nothing wider. It used to be a `unitQuota`
+        // with the region's *in-band* placed count, which the renderer stated as
+        // the region's whole placed count ("already has all 1 of its stars" for a
+        // region holding 2); `recheck` caught it on a corpus position.
+        kind: 'areaQuota' as const,
         unit: { kind: 'region' as const, index: target.id },
-        need: 0,
+        area: { kind: 'band' as const, band: budget.band },
+        quota: 0,
         cells,
-        placed: placedInBand,
       },
   }));
 }
@@ -149,12 +153,10 @@ export const B1Schema: Schema = {
         else if (starsRemainingInR === candInTargetBand.length) value = 'star';
         else continue;
 
-        const targetCellsInBand = getAllCellsOfRegionInBand(target, band, state);
-        const starsInTargetBand = countStarsInUnit(state, targetCellsInBand);
 
 
         applications.push({
-          claims: buildClaims(budget, target, candInTargetBand, value, starsInTargetBand),
+          claims: buildClaims(budget, target, candInTargetBand, value),
           schemaId: 'B1_exclusiveRegions_rowBand',
           params: {
             rows,
