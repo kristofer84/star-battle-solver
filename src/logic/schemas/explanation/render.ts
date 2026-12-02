@@ -395,6 +395,40 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const block = blockLabel(reason.block, size);
       return `Block row ${reason.blockRow + 1} and block column ${reason.blockCol + 1} each hold exactly one empty 2×2 block, and the block at ${block} is the only candidate left for both, so it is empty: ${cellsVerdict(claim, reason.cells, size)}.`;
     }
+
+    case 'bandOutside': {
+      // The bound is the argument, so it is stated with the band it was computed
+      // for; the cells are the region's out-of-band candidates, and the sentence
+      // says why the marked cell cannot be a star rather than naming a rule.
+      const unit = unitLabel(reason.unit);
+      const reach = cellListLabel(reason.outside, size, 8);
+      const needs = `${reason.needed} ${starWord(reason.needed)}`;
+      return `${unit} can place at most ${reason.inBandCap} ${starWord(reason.inBandCap)} in ${bandText(reason.band)}, so it needs ${needs} outside it, and ${reason.outside.length === 1 ? 'its only cell there is' : 'its cells there are'} ${reach}. A star at ${label} would touch ${reason.outside.length === 1 ? 'it' : 'all of them'}, so ${label} must be a cross.`;
+    }
+
+    case 'maxPacking': {
+      const unit = unitLabel(reason.unit);
+      const cells = cellListLabel(reason.cells, size, 8);
+      const needs = `${reason.needed} ${starWord(reason.needed)}`;
+      return claim.value === 'star'
+        ? `${unit} has to place ${needs} among ${cells}, and every way of fitting them uses ${label}, so ${label} must be a star.`
+        : `${unit} has to place ${needs} among ${cells}, and no way of fitting them uses ${label}, so ${label} must be a cross.`;
+    }
+
+    case 'setAssumption': {
+      const assumed = cellListLabel(reason.assumed, size, 8);
+      const regions = reason.regions.length > 0 ? ` (${regionListLabel(reason.regions)})` : '';
+      // With a witness the sentence says which region breaks and by how much;
+      // without one it can only say that the assumption fails. The witness is the
+      // difference between a verdict and an argument, so it is preferred whenever
+      // the run found it.
+      const witness = reason.witness;
+      const why = witness
+        ? `assuming none of them is a star would leave ${regionListLabel([witness.region])} with ${witness.capacity} ${cellWord(witness.capacity)} for the ${witness.needed} ${starWord(witness.needed)} it still needs`
+        : 'assuming none of them is a star leaves the position unplaceable';
+      const touches = reason.assumed.length === 2 ? 'both' : 'all';
+      return `At least one of ${assumed} is a star${regions}: ${why}. ${label} touches ${touches} of them, so ${label} must be a cross.`;
+    }
   }
 }
 

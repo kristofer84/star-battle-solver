@@ -388,6 +388,15 @@ function narrowReasonToCell(reason: CellClaim['reason'], cellId: number): CellCl
       // not list; narrowing it keeps the claim describing the one cell the hint
       // marks. The completion count is the argument and is untouched.
       return { ...reason, cells: only(reason.cells) };
+    case 'bandOutside':
+      // `outside` is what the region has beyond the band and the sentence lists
+      // it; the marked cell is not one of them, so nothing here names it.
+      return reason;
+    case 'maxPacking':
+      return { ...reason, cells: only(reason.cells) };
+    case 'setAssumption':
+      // `assumed` is the set the argument turns on, not the marks.
+      return reason;
     case 'wouldStarve':
     case 'exhaustedCase':
     case 'projection':

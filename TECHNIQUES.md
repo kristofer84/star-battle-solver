@@ -16,7 +16,7 @@ Star Battle rules (10×10, 2-star variant):
 | Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 0 | the field still exists; no row sets it |
 | Technique modules | 3 | `src/logic/techniques/` (`schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 50 | `src/logic/schemas/index.ts` |
+| Registered schemas | 51 | `src/logic/schemas/index.ts` |
 | Branch-capable schemas | 4 | `G16`, `G27`, `G28`, `G32` |
 | Exhaustive-only schemas | 1 | `H1_allCompletions`, tier 5; `exhaustiveOnly`, run after the branch pass |
 | Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
@@ -26,6 +26,15 @@ Two cage rules were deleted rather than ported, both on soundness grounds measur
 a packing enumeration that is not a partition (the region's stars need not form one), and
 `C4_cageExclusion` read `getQuotaInBlock`'s 0 as "cannot use this block" when three of its four
 causes mean something else. Together they produced 8390 marks that a completion contradicts.
+
+`A5_bandCapacityBounds` is the bound-carrying sibling of the band-budget rules (tier 2): where
+`A1`/`A2`/`B1`/`B2` need an *exact* in-band quota and refuse the band otherwise, A5 asks what each
+region's cells *outside* the band can pack and works from that bound. It states four conclusions —
+a region that can place nothing in the band, a cell that blocks every out-of-band cell a region
+needs, a region forced to exactly its out-of-band capacity, and a group whose assumed-empty
+out-of-band cells make the position inconsistent — all from packing capacity rather than search.
+It exists because a person solves Maho Yokota's second hint in a minute with an argument the rule
+set could not make; see `HANDOFF.md` section 16.
 
 Four more schemas were deleted for the opposite reason: they could never mark anything.
 `A3`/`A4` (region vs row/column-band quota) treated `enumerateRowBands`' every contiguous window

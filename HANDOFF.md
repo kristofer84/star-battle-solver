@@ -467,3 +467,103 @@ emit only area facts (`C1_band_exactCages` with 620 applications, `C3_internalCa
 `G35_forcedPlacement` 47) check **zero** cell claims, so the oracle checks their premises
 (`validateClaims`, `recheckClaims`) but never asks whether the bound they state is entailed. That is
 the next gate question, not more marks.
+
+## 16. The arguments a person makes on Maho Yokota, and the rule that could not
+
+The trigger was a reader solving the same board by hand and posting three crosses, each from a
+short argument:
+
+1. **R9C2** — R9C2 touches all of region H's cells except R6C1 and R7C1, which touch each other,
+   so H could only place one star. ✔ the solver already found this (hint 1, via `G13`).
+2. **R7C2** — rows 9–10 need four stars; regions I and J can place at most one of their four
+   outside them (their outside cells are R8C9, R7C10, R8C10, pairwise adjacent), so regions G and
+   H keep at most one star in those rows. A star at R7C2 touches every one of H's out-of-band
+   cells, so H would have nowhere to put the star it still needs. ✘ the solver found nothing.
+3. **R7C9** — assuming none of R8C9, R7C10, R8C10 is a star leaves region G with only the 2×2
+   block R7C3–R8C4, which holds one star, so at least one of the three is a star; R7C9 touches all
+   three. ✘ the solver found nothing, so at hint 2 it answered with the tier-5 "the single
+   completion of this board".
+
+All three conclusions are entailed (`countSolutions` with the star placed: zero completions for
+all three), so the arguments were sound and the rule set was the thing that was short.
+
+**Why it was short.** Every ingredient of argument 2 exists in the code, but the band rules only
+accept *exact* quotas: `buildBandBudget` returns `{error: {kind: 'inexact'}}` the moment a region's
+in-band share cannot be pinned down, and argument 2 only needs bounds ("I and J take at least
+three of the four"). `maxPackableStars` can compute exactly that bound (three pairwise-adjacent
+cells hold one star), but no band rule called it; the branch pass's propagation has no capacity
+rule; and argument 3 needs a set fact ("at least one of these three is a star") that nothing
+derived, so `G9_crossPressure` had nothing to consume.
+
+This also corrects a claim in section 13/15: the ≤6 sweep concluded that no *rule-shaped fragment*
+decides these cells, which is true of subsystem exact cover, and I read it as "no local argument
+exists". Argument 2 is local and cheap; it is a chain of two bounds, not a fragment search.
+
+**The rule: `A5_bandCapacityBounds` (tier 2, priority 6).** For a band it computes, per region,
+`outCap = maxPackableStars(viable cells outside the band)` and `lower = max(0, rem - outCap)`;
+`need - Σ lower(others)` is then an upper bound on the target region's stars in the band. A pair of
+other regions may be cheaper to pack together than apart, and merging can only *raise* the
+committed total, which is the safe direction for that bound. Four conclusions follow:
+
+1. the bound is 0 — the region's in-band candidates are crosses;
+2. the region must place stars outside and one cell touches all of its out-of-band cells — that
+   cell is a cross (argument 2);
+3. the region must place exactly its out-of-band capacity — a cell in no maximum packing of those
+   cells is a cross, one in every maximum packing is a star;
+4. a group whose out-of-band cells can hold at most one of the band's stars, where assuming all of
+   them are crosses makes the position inconsistent — at least one is a star, so a cell touching
+   all of them is a cross (argument 3).
+
+Conclusion 4 is the only place a hypothesis appears: at most four cells assumed to be crosses, the
+capacity analysis repeated, and the conclusion used only when the assumed position has *no*
+completion. That is the branch pass's reading of a dead hypothesis, and it needs no `countSolutions`
+— an inconsistent set of packing facts is a contradiction on its own. Direction is the soundness
+argument and it is documented at the top of `helpers/bandCapacity.ts`: a capacity answer may
+over-estimate, so a lower bound built from it stays sound; spending a lower bound as an exact figure
+is what `cageQuota` did.
+
+**Three bugs the gate caught in this implementation, all before it landed.** Worth recording
+because they are the failure modes this branch exists to catch:
+
+- the first version marked R7C1 — a cell that *is* one of the region's out-of-band stars, so the
+  star it would block is the star the region needs. The oracle refuted it on 8 of 59 marks;
+- the analysis is carried per band but the driver paired analyses with bands *by index*, and the
+  analysis skips bands it can say nothing about, so claims were labelled with the wrong band
+  ("86 is inside the band"). The marks were fine; the sentences were false;
+- an earlier version ran the bounds to a fixpoint and reported the later rounds too. A mark from
+  round two is stated in terms of a position that has already absorbed round one's marks, while
+  its claim is checked against the position the schema was called with — stale arithmetic, caught
+  as a premise error rather than as a false mark. The public entry point is now one pass; only the
+  assumption run iterates internally.
+
+**Measured.** Every mark entailed over 148 positions of the bundled walks (3699 marks, 0 refuted);
+the gate checks 82 A5 marks over the corpus with all four conclusions represented
+(`bandOutside` 27, `setAssumption` 28, `areaQuota` 20, `maxPacking` 7). All eight boards complete
+in 100 hints. A5 answers 15–26 of the 100 hints per board, and tier 5 is now needed on one board
+only: Maho Yokota goes from 2 enumeration hints to 1, and the other seven drop to 0.
+
+Maho Yokota's walk now reads:
+
+    hint 1  G13  R9C2  region H still needs 2 stars in its 8 remaining cells, and every valid
+                       arrangement of them rules out R9C2
+    hint 2  A5   R2C7  At least one of R3C7 and R3C8 is a star (regions A and B): assuming none
+                       of them is a star would leave region G with 1 cell for the 2 stars it still
+                       needs. R2C7 touches both of them
+    hint 6  A5   R7C2  region H can place at most 1 star in rows 9–10, so it needs 1 star outside
+                       it, and its cells there are R6C1, R7C1 and R8C1. A star at R7C2 would touch
+                       all of them
+    hint 7  A5   R7C9  At least one of R7C10, R8C10 and R8C9 is a star (regions J and I):
+                       assuming none of them is a star would leave region G with 1 cell for the
+                       2 stars it still needs. R7C9 touches all of them
+
+Hints 2 and 3 are new capability in a place the handoff had written off; hints 6 and 7 are the two
+the reader found. Cost: the walk of Maho Yokota goes from 1.0 s to 3.3 s, because the rule runs
+whenever tiers 1–2 above it stay silent and costs 20–120 ms there; the other boards move from
+0.3–0.7 s to 1.5–2.4 s. That is the price of 15–26 teachable hints per board, and it is inside the
+plain pass's budget (the rule stops cleanly and reports `stoppedByBudget` if its own ceiling is
+hit).
+
+Still open, and not changed by this: the per-schema thinness tail in section 15, and the two
+claim kinds A5 emits through existing reasons (`areaQuota` for the zero bound, `maxPacking` for
+argument 3's crosses and stars) do not yet name the *pair* of regions whose bounds combined, so
+their sentences are correct but thinner than argument 2's.

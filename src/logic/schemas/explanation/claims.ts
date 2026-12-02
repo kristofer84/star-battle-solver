@@ -435,7 +435,52 @@ export type Reason =
    * enumeration is a sample, and agreement inside a sample is not a deduction,
    * so `H1_allCompletions` returns nothing at all when the cap binds.
    */
-  | { kind: 'allCompletions'; completions: number; cells: CellId[] };
+  | { kind: 'allCompletions'; completions: number; cells: CellId[] }
+  /**
+   * A band's budget is met by the *other* regions up to a bound, so this region
+   * may place at most `inBandCap` stars in the band, and therefore needs
+   * `needed` of its stars outside it. `outside` is what it has out there, and
+   * every one of those cells touches the marked cell — so the marked cell cannot
+   * be a star. Capacity, not search: `bandCapacity.ts` explains the direction.
+   */
+  | {
+      kind: 'bandOutside';
+      unit: UnitRef;
+      band: Band;
+      inBandCap: number;
+      needed: number;
+      outside: CellId[];
+    }
+  /**
+   * The region has to place exactly what `cells` can pack, so its stars there are
+   * a maximum packing: a cell in no maximum packing is a cross, a cell in every
+   * one is a star.
+   */
+  | {
+      kind: 'maxPacking';
+      unit: UnitRef;
+      band: Band;
+      needed: number;
+      cells: CellId[];
+      value: 'star' | 'cross';
+    }
+  /**
+   * Assuming every cell of `assumed` is a cross makes the position inconsistent,
+   * so at least one of them is a star. Every one of them touches the marked cell,
+   * so the marked cell cannot be.
+   */
+  | {
+      kind: 'setAssumption';
+      band: Band;
+      assumed: CellId[];
+      regions: number[];
+      /**
+       * The region the assumed position strands, and by how much. Optional so a
+       * board where the run stopped before naming one still renders a sentence,
+       * but a witness present is checked by `recheck` like any other number.
+       */
+      witness?: { region: number; needed: number; capacity: number; cells: CellId[] };
+    };
 
 /**
  * Where a "at least N stars among these cells" bound comes from.

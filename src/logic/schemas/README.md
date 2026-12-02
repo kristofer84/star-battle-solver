@@ -110,7 +110,9 @@ Schemas are applied in priority order (lower number = higher priority):
 1. **E1, E2** – Core primitives (candidate deficit, partitioned candidates) ✅
 2. **A1, A2** – Band-budget schemas ✅ (A3/A4 were deleted: their "partition" was an
    enumeration of overlapping bands, so the target quota could never be positive)
-3. **B1-B4** – Exclusive-area schemas ✅
+3. **A5** – Band capacity bounds (the bound-carrying sibling of A1/A2: capacity of a region's
+   out-of-band cells, four conclusions, no search) ✅
+4. **B1-B4** – Exclusive-area schemas ✅
 4. **C1-C3** – 2×2 cage schemas ✅ (C4 was deleted: `getQuotaInBlock`'s 0 does not mean "cannot use this block")
 5. **D1-D2** – Mixed intersection ✅
 6. **F1-F2** – Multi-region: both deleted. F1 concluded "the other region is excluded from

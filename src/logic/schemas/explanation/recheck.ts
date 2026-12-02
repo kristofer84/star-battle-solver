@@ -31,6 +31,13 @@ import {
   isViableStarCandidate,
   maxPackableStars,
 } from '../helpers/packingCapacity';
+import {
+  assumptionIsInconsistent,
+  assumptionWitness,
+  bandCapacityCap,
+  capacityOf,
+  maximumPackingsOf,
+} from '../helpers/bandCapacity';
 
 export interface RecheckProblem {
   field: string;
@@ -50,6 +57,21 @@ const UNKNOWN = CellState.Unknown;
  */
 export function regionById(state: BoardState, id: number): Region | undefined {
   return state.regions.find((region) => region.id === id);
+}
+
+/**
+ * Whether two cells touch, which is what makes a mark a cross in rules 2 and 4:
+ * a star at the marked cell would block every cell of the set the sentence names.
+ * Diagonal counts, as everywhere else in this puzzle.
+ */
+function touches(state: BoardState, a: CellId, b: CellId): boolean {
+  if (a === b) return false;
+  const size = state.size;
+  const rowA = Math.floor(a / size);
+  const colA = a % size;
+  const rowB = Math.floor(b / size);
+  const colB = b % size;
+  return Math.abs(rowA - rowB) <= 1 && Math.abs(colA - colB) <= 1;
 }
 
 function unitCells(state: BoardState, unit: UnitRef): CellId[] {
@@ -182,6 +204,96 @@ export function recheckClaim(
       // checkable here.
       expectSubset('viable', reason.viable, inUnit(reason.unit));
       expectUnknown('viable', reason.viable);
+      break;
+    }
+    case 'bandOutside': {
+      // The bound is the whole argument, so it is recomputed rather than trusted:
+      // the sentence says the unit "can place at most N stars" in the band, and
+      // `bandCapacityCap` is what N has to be on this position.
+      const need = remainingStars(state, reason.unit);
+      const cap = bandCapacityCap(state, reason.band, reason.unit.index);
+      if (cap === null) {
+        fail('unit', `${reason.unit.index} does not reach the band`);
+        break;
+      }
+      if (reason.inBandCap !== cap) {
+        fail('inBandCap', `sentence says at most ${reason.inBandCap} in the band, capacity says ${cap}`);
+      }
+      if (reason.needed !== need - cap) {
+        fail('needed', `sentence says ${reason.needed} outside, ${need} - ${cap} says ${need - cap}`);
+      }
+      if (reason.needed < 1) fail('needed', 'the sentence needs at least one star outside to block the mark');
+      const bandCells = new Set(areaCells(state, { kind: 'band', band: reason.band }));
+      const unitCellsSet = new Set(unitCells(state, reason.unit));
+      for (const cell of reason.outside) {
+        if (!unitCellsSet.has(cell)) fail('outside', `${cell} is not in the unit`);
+        if (bandCells.has(cell)) fail('outside', `${cell} is inside the band`);
+        if (!touches(state, cell, claim.cell)) fail('outside', `${cell} does not touch the marked cell`);
+      }
+      expectUnknown('outside', reason.outside);
+      break;
+    }
+    case 'maxPacking': {
+      const need = remainingStars(state, reason.unit);
+      const cap = bandCapacityCap(state, reason.band, reason.unit.index);
+      if (cap === null) {
+        fail('unit', `${reason.unit.index} does not reach the band`);
+        break;
+      }
+      if (reason.needed !== need - cap) {
+        fail('needed', `sentence says ${reason.needed} outside, ${need} - ${cap} says ${need - cap}`);
+      }
+      const outNeed = reason.needed;
+      if (outNeed < 1) fail('needed', 'the rule needs at least one star outside the band');
+      if (capacityOf(state, reason.cells, outNeed) !== outNeed) {
+        fail('cells', `the cells cannot hold the ${outNeed} stars the sentence assumes`);
+      }
+      const packings = maximumPackingsOf(state, reason.cells, outNeed);
+      if (packings.length === 0) {
+        fail('cells', 'no packing of the stated size uses these cells');
+        break;
+      }
+      const appears = packings.some((packing) => packing.includes(claim.cell));
+      if (reason.value === 'cross' && appears) {
+        fail('value', 'a maximum packing uses the marked cell, so it is not a cross');
+      }
+      if (reason.value === 'star') {
+        const inAll = packings.every((packing) => packing.includes(claim.cell));
+        if (!inAll) fail('value', 'a maximum packing avoids the marked cell, so it is not a star');
+      }
+      expectUnknown('cells', reason.cells);
+      break;
+    }
+    case 'setAssumption': {
+      // The premise is the inconsistency, and it is re-derived here: a set whose
+      // "none of these is a star" case is fine must not carry a cross.
+      for (const cell of reason.assumed) {
+        if (!touches(state, cell, claim.cell)) fail('assumed', `${cell} does not touch the marked cell`);
+        if (state.cellStates[cell] === 1) fail('assumed', `${cell} already holds a star`);
+      }
+      if (!assumptionIsInconsistent(state, reason.assumed)) {
+        fail('assumed', 'assuming none of the cells is a star is not inconsistent on this position');
+        break;
+      }
+      if (reason.witness) {
+        // The witness describes the *assumed* position, not this one: it is the
+        // region left short after the hypothesis has been propagated. So it is
+        // checked by re-deriving it, not by arithmetic on this board's counts.
+        const fresh = assumptionWitness(state, reason.assumed);
+        if (!fresh) {
+          fail('witness', 'the assumption run names no stranded region on this position');
+          break;
+        }
+        if (reason.witness.region !== fresh.region) {
+          fail('witness', `sentence names region ${reason.witness.region}, the run strands ${fresh.region}`);
+        }
+        if (reason.witness.needed !== fresh.needed) {
+          fail('witness', `sentence says ${fresh.region} needs ${reason.witness.needed}, the run says ${fresh.needed}`);
+        }
+        if (reason.witness.capacity !== fresh.capacity) {
+          fail('witness', `sentence says ${fresh.region} can hold ${reason.witness.capacity}, the run says ${fresh.capacity}`);
+        }
+      }
       break;
     }
     case 'intersectionCap': {

@@ -1,0 +1,692 @@
+/**
+ * Band capacity bounds: what a band's star budget forces about the regions that
+ * cross it, computed from packing capacity rather than from an exact quota.
+ *
+ * The A-family rules (`A1`, `A2`, `B1`, `B2`) subtract *exact* in-band quotas: a
+ * band's remaining stars minus the settled contributions of the other regions is
+ * what the target region must place there. `exactRegionBandQuota` answers with
+ * nothing at all when a region's share cannot be pinned down, so a position whose
+ * argument only needs a *bound* is invisible to them. The board that exposed this
+ * (Maho Yokota, hint 2) needs exactly that: regions I and J can place at most one
+ * of their four stars outside rows 9-10, because their outside cells are three
+ * pairwise-adjacent cells (R8C9, R7C10, R8C10). That is a capacity fact, and it
+ * caps every other region in the band at `need - 3`.
+ *
+ * Everything here is combinatorics over one position (`maxPackableStars`), never
+ * a search: no hypothesis is followed past the packing capacity of a cell set,
+ * and every conclusion is a statement about cells the position has not decided.
+ * The one place a hypothesis appears (the assumption run) is bounded: a set of at
+ * most four cells is assumed to be crosses, the capacity analysis is repeated, and
+ * the conclusion is only used when the position becomes *inconsistent* — that is,
+ * when no completion of the assumed position exists at all. That is the same
+ * reading the branch pass takes of a dead hypothesis, and it is why the marks it
+ * yields are sound; the schema still hands every mark to the verifier.
+ *
+ * ## The four conclusions
+ *
+ * 1. `inBandCap` is 0 — the region places no star in the band, so its in-band
+ *    candidates are crosses.
+ * 2. A cell that touches every one of the region's out-of-band cells — the region
+ *    has to place `outsideNeed >= 1` stars there, so that cell cannot be a star.
+ * 3. The region has to place *exactly* what its out-of-band cells can pack — then
+ *    its stars there form a maximum packing: a cell in no maximum packing is a
+ *    cross, a cell in every maximum packing is a star.
+ * 4. A group of regions whose out-of-band cells can hold at most one of the
+ *    band's stars: assuming all of them are crosses makes the position
+ *    inconsistent, so at least one is a star, and a cell touching all of them is
+ *    a cross.
+ *
+ * ## Direction
+ *
+ * The bounds are used in one direction only, and it is the direction that is
+ * sound: `lower(R) = rem(R) - capacity(R outside the band)` is a *lower* bound on
+ * the stars the region must place in the band, and a band's need minus a sum of
+ * lower bounds is an *upper* bound on what is left for everybody else. Every
+ * capacity answer is an upper bound on a packing, so `maxPackableStars` may
+ * over-estimate freely (it returns `limit` for sets larger than eight cells) and
+ * a lower bound built from it stays sound; under-estimating would invent a mark.
+ * That asymmetry is the one `cageQuota` got wrong in the other direction, and it
+ * is the reason the pair-merge below only ever *raises* the committed total.
+ */
+
+import type { BoardState, CellId } from '../model/types';
+import { CellState, cellIdToCoord, coordToCellId } from '../model/types';
+import { buildPackingView, isViableStarCandidate, maxPackableStars } from './packingCapacity';
+import type { PackingView } from './packingCapacity';
+import { enumerateColumnBands, enumerateRowBands } from './bandHelpers';
+import type { Band } from '../explanation/claims';
+
+/** How many cells a conclusion is allowed to reason about at once. */
+const MAX_SMALL_SET = 8;
+/** Sets larger than this are not assumed to be crosses (the run would be wasted). */
+const MAX_ASSUMED_SET = 4;
+/** Rounds of the capacity fixpoint. Two are enough for the bound/blocked cascade. */
+const MAX_ROUNDS = 3;
+
+/**
+ * What went wrong under the assumption: the region that is left with fewer
+ * packable cells than the stars it needs. The sentence names it, because "leaves
+ * the position unplaceable" is a verdict while this is an argument.
+ */
+export interface CapacityWitness {
+  region: number;
+  /** Stars the region still needs. */
+  needed: number;
+  /** How many its remaining cells can hold. */
+  capacity: number;
+  /** The cells it has left. */
+  cells: CellId[];
+}
+
+/** One cell the analysis decided, with the argument that decided it. */
+export type BandCapacityMark =
+  | {
+      kind: 'inBandCapZero';
+      cell: CellId;
+      band: Band;
+      region: number;
+      /** The band's remaining stars (`need`) the subtraction started from. */
+      need: number;
+      /** What the other regions are committed to in the band. */
+      committed: number;
+    }
+  | {
+      kind: 'blocksOutside';
+      cell: CellId;
+      band: Band;
+      region: number;
+      need: number;
+      committed: number;
+      /** Upper bound on the region's stars in the band. */
+      inBandCap: number;
+      /** Stars the region must place outside the band: `rem - inBandCap`. */
+      outsideNeed: number;
+      /** The region's out-of-band candidates the marked cell touches. */
+      outside: CellId[];
+    }
+  | {
+      kind: 'maxPacking';
+      cell: CellId;
+      band: Band;
+      region: number;
+      /** Stars the region must place outside the band. */
+      outsideNeed: number;
+      /** The region's out-of-band candidates. */
+      outside: CellId[];
+      value: 'star' | 'cross';
+    }
+  | {
+      kind: 'setAssumption';
+      cell: CellId;
+      band: Band;
+      /** The assumed-to-be-crosses cells: at least one of them is a star. */
+      assumedCells: CellId[];
+      /** Regions whose stars were assumed away. */
+      regions: number[];
+      /** Why the assumption fails, when the run found the region that breaks. */
+      witness: CapacityWitness | null;
+    };
+
+export interface BandCapacityOptions {
+  /** Wall-clock ceiling; the analysis stops cleanly and returns what it has. */
+  budgetMs?: number;
+  /** Injected clock so tests can pin the budget without sleeping. */
+  now?: () => number;
+  /**
+   * Whether the group-assumption rule may run. It is the expensive one (each run
+   * repeats the whole analysis under a hypothesis), so tests that only care about
+   * the bounds turn it off.
+   */
+  allowSetAssumption?: boolean;
+}
+
+/**
+ * What the last run cost and did. The pass is silent in several different ways,
+ * and the numbers are what tells them apart when a position that should yield a
+ * mark does not.
+ */
+export const lastBandCapacityRun = {
+  ms: 0,
+  bands: 0,
+  bandsAnalysed: 0,
+  assumptionRuns: 0,
+  assumptionMs: 0,
+  rounds: 0,
+  stoppedByBudget: false,
+};
+
+interface BandInfo {
+  region: number;
+  /** Stars the region still needs. */
+  rem: number;
+  /** Viable candidates outside the band. */
+  out: CellId[];
+  /** Viable candidates inside the band. */
+  in: CellId[];
+  /** `rem - capacity(out)`, i.e. stars the region must place in the band. */
+  lower: number;
+  /** Upper bound on the region's stars in the band, filled in after the merge. */
+  cap: number;
+}
+
+/** Capacity of a cell set, memoised for the run: bands ask about the same sets. */
+function makeCapacity(view: PackingView): (cells: CellId[], limit: number) => number {
+  const cache = new Map<string, number>();
+  return (cells, limit) => {
+    if (cells.length === 0) return 0;
+    const key = `${limit}|${cells.join(',')}`;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const value = maxPackableStars(view, cells, limit);
+    cache.set(key, value);
+    return value;
+  };
+}
+
+function viableCellsOf(state: BoardState, view: PackingView, cells: CellId[]): CellId[] {
+  return cells.filter((cell) => isViableStarCandidate(state, view, cell));
+}
+
+function neighbours8(cell: CellId, size: number): CellId[] {
+  const { row, col } = cellIdToCoord(cell, size);
+  const out: CellId[] = [];
+  for (let dr = -1; dr <= 1; dr += 1) {
+    for (let dc = -1; dc <= 1; dc += 1) {
+      if (dr === 0 && dc === 0) continue;
+      const r = row + dr;
+      const c = col + dc;
+      if (r >= 0 && r < size && c >= 0 && c < size) out.push(coordToCellId({ row: r, col: c }, size));
+    }
+  }
+  return out;
+}
+
+/**
+ * Every packing of `cells` that uses exactly `k` stars, respecting the quotas the
+ * board has already spent. Only called with small sets.
+ */
+function maximumPackings(
+  view: PackingView,
+  cells: CellId[],
+  k: number,
+  size: number,
+): CellId[][] {
+  const out: CellId[][] = [];
+  const chosen: CellId[] = [];
+  const rows = new Map<number, number>();
+  const cols = new Map<number, number>();
+  const regions = new Map<number, number>();
+
+  const touches = (a: CellId, b: CellId): boolean => {
+    const A = cellIdToCoord(a, size);
+    const B = cellIdToCoord(b, size);
+    return Math.abs(A.row - B.row) <= 1 && Math.abs(A.col - B.col) <= 1;
+  };
+
+  const visit = (index: number): void => {
+    if (chosen.length === k) {
+      out.push([...chosen]);
+      return;
+    }
+    if (index >= cells.length) return;
+    if (chosen.length + (cells.length - index) < k) return;
+    const cell = cells[index];
+    const { row, col } = cellIdToCoord(cell, size);
+    const region = view.regionByCell[cell];
+    const fits =
+      (view.rowStars[row] ?? 0) + (rows.get(row) ?? 0) < view.starsPerLine &&
+      (view.colStars[col] ?? 0) + (cols.get(col) ?? 0) < view.starsPerLine &&
+      (view.regionStars.get(region) ?? 0) + (regions.get(region) ?? 0) < view.starsPerRegion &&
+      chosen.every((other) => !touches(other, cell));
+    if (fits) {
+      chosen.push(cell);
+      rows.set(row, (rows.get(row) ?? 0) + 1);
+      cols.set(col, (cols.get(col) ?? 0) + 1);
+      regions.set(region, (regions.get(region) ?? 0) + 1);
+      visit(index + 1);
+      regions.set(region, (regions.get(region) ?? 0) - 1);
+      cols.set(col, (cols.get(col) ?? 0) - 1);
+      rows.set(row, (rows.get(row) ?? 0) - 1);
+      chosen.pop();
+    }
+    visit(index + 1);
+  };
+  visit(0);
+  return out;
+}
+
+/**
+ * The band's remaining stars are more than the position can hold: a region that
+ * still needs `rem` stars has fewer packable cells left than that. This is the
+ * inconsistency the assumption run looks for, and on a position without
+ * assumptions it should never hold — a schema that reports it would be reporting
+ * a broken board.
+ */
+function overCapacity(
+  state: BoardState,
+  view: PackingView,
+  capacity: (cells: CellId[], limit: number) => number,
+): CapacityWitness | null {
+  for (const region of state.regions) {
+    const placed = region.cells.filter((cell) => state.cellStates[cell] === CellState.Star).length;
+    const rem = state.starsPerRegion - placed;
+    if (rem <= 0) continue;
+    const viable = viableCellsOf(state, view, region.cells);
+    if (viable.length < rem) {
+      return { region: region.id, needed: rem, capacity: viable.length, cells: viable };
+    }
+    const packable = capacity(viable, rem);
+    if (packable < rem) {
+      return { region: region.id, needed: rem, capacity: packable, cells: viable };
+    }
+  }
+  return null;
+}
+
+interface BandAnalysis {
+  /** The band these bounds belong to. Carried here, not by array position: the
+   * analysis skips bands it cannot say anything about, so an index into `bands`
+   * would pair the wrong band with the wrong bounds — which reads as a false
+   * premise ("86 is inside the band") and was caught by the soundness gate. */
+  band: Band;
+  marks: BandCapacityMark[];
+  /** Regions in this band and their bounds, for the assumption step. */
+  infos: BandInfo[];
+  need: number;
+  committed: Map<number, number>;
+}
+
+/**
+ * The bound for one (band, region) pair, recomputed from the position.
+ *
+ * `recheck` calls this to verify the number a sentence states instead of trusting
+ * it: the sentence says "can place at most N stars in rows i-j", and this is what
+ * N has to be. Null when the region does not reach the band.
+ */
+export function bandCapacityCap(state: BoardState, band: Band, region: number): number | null {
+  const view = buildPackingView(state);
+  const capacity = makeCapacity(view);
+  const analyses = analyseBands(state, view, capacity, [band], 0);
+  for (const analysis of analyses) {
+    for (const info of analysis.infos) {
+      if (info.region === region) return info.cap;
+    }
+  }
+  return null;
+}
+
+/** The packings of `cells` that use exactly `k` stars: `recheck`'s view of rule 3. */
+export function maximumPackingsOf(state: BoardState, cells: CellId[], k: number): CellId[][] {
+  const view = buildPackingView(state);
+  return maximumPackings(view, cells, k, state.size);
+}
+
+/** Capacity of a cell set on this board: `recheck`'s view of the bound itself. */
+export function capacityOf(state: BoardState, cells: CellId[], limit: number): number {
+  const view = buildPackingView(state);
+  return maxPackableStars(view, cells, limit);
+}
+
+/** Cached per position so one application with several claims pays once. */
+const assumptionCache = new WeakMap<BoardState, Map<string, AssumptionVerdict>>();
+
+export interface AssumptionVerdict {
+  inconsistent: boolean;
+  witness: CapacityWitness | null;
+}
+
+function cachedAssumption(state: BoardState, cells: CellId[], budgetMs: number): AssumptionVerdict {
+  let perState = assumptionCache.get(state);
+  if (!perState) {
+    perState = new Map();
+    assumptionCache.set(state, perState);
+  }
+  const key = [...cells].sort((a, b) => a - b).join(',');
+  const hit = perState.get(key);
+  if (hit !== undefined) return hit;
+  const value = runAssumptionOnce(state, cells, budgetMs);
+  perState.set(key, value);
+  return value;
+}
+
+/**
+ * Whether assuming every cell of `cells` is a cross makes the position
+ * inconsistent. This is the premise rule 4 rests on, and `recheck` recomputes it.
+ */
+export function assumptionIsInconsistent(state: BoardState, cells: CellId[], budgetMs = 250): boolean {
+  return cachedAssumption(state, cells, budgetMs).inconsistent;
+}
+
+/** The reason the assumption fails, for the sentence and for `recheck`. */
+export function assumptionWitness(state: BoardState, cells: CellId[]): CapacityWitness | null {
+  return cachedAssumption(state, cells, 250).witness;
+}
+
+/**
+ * One assumption run: set the cells to crosses, then let the capacity bounds talk
+ * until they contradict or stop saying anything. Returns the culprit region, which
+ * is what the sentence and `recheck` need.
+ */
+function runAssumptionOnce(base: BoardState, cells: CellId[], budgetMs: number): AssumptionVerdict {
+  const deadline = performance.now() + budgetMs;
+  const silent: AssumptionVerdict = { inconsistent: false, witness: null };
+  const next: BoardState = { ...base, cellStates: base.cellStates.map((value) => value) };
+  for (const cell of cells) {
+    if (next.cellStates[cell] !== CellState.Unknown) return silent;
+    next.cellStates[cell] = CellState.Empty;
+  }
+  const view = buildPackingView(next);
+  const capacity = makeCapacity(view);
+  const immediate = overCapacity(next, view, capacity);
+  if (immediate) return { inconsistent: true, witness: immediate };
+  const bands: Band[] = [
+    ...enumerateRowBands(next).map((band) => ({ kind: 'rowBand' as const, indices: band.rows })),
+    ...enumerateColumnBands(next).map((band) => ({ kind: 'colBand' as const, indices: band.cols })),
+  ];
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    if (performance.now() > deadline) return silent;
+    const analyses = analyseBands(next, view, capacity, bands, round);
+    const applied: Array<{ cell: CellId; value: 'star' | 'cross' }> = [];
+    for (let index = 0; index < analyses.length; index += 1) {
+      for (const mark of marksForBand(next, view, capacity, analyses[index], analyses[index].band, {
+        allowAssumption: false,
+        assumption: () => silent,
+      })) {
+        const value = valueOf(mark);
+        if (value === undefined) continue;
+        applied.push({ cell: mark.cell, value });
+      }
+    }
+    for (const step of applied) next.cellStates[step.cell] = step.value === 'star' ? CellState.Star : CellState.Empty;
+    const witness = overCapacity(next, view, capacity);
+    if (witness) return { inconsistent: true, witness };
+    if (applied.length === 0) break;
+  }
+  return silent;
+}
+
+/** One pass of the bounds over every band, with no marks applied. */
+function analyseBands(
+  state: BoardState,
+  view: PackingView,
+  capacity: (cells: CellId[], limit: number) => number,
+  bands: Band[],
+  round: number,
+): BandAnalysis[] {
+  const results: BandAnalysis[] = [];
+  for (const band of bands) {
+    const indices = band.kind === 'rowBand' ? band.indices : band.indices;
+    const inBand = new Set(
+      band.kind === 'rowBand'
+        ? band.indices.flatMap((row) => Array.from({ length: state.size }, (_, col) => row * state.size + col))
+        : band.indices.flatMap((col) => Array.from({ length: state.size }, (_, row) => row * state.size + col)),
+    );
+    let placed = 0;
+    for (const cell of inBand) if (state.cellStates[cell] === CellState.Star) placed += 1;
+    const need = state.starsPerLine * indices.length - placed;
+    if (need <= 0) continue;
+
+    const infos: BandInfo[] = [];
+    for (const region of state.regions) {
+      const cells = region.cells;
+      if (!cells.some((cell) => inBand.has(cell))) continue;
+      const stars = cells.filter((cell) => state.cellStates[cell] === CellState.Star).length;
+      const rem = state.starsPerRegion - stars;
+      if (rem <= 0) continue;
+      const out = viableCellsOf(state, view, cells.filter((cell) => !inBand.has(cell)));
+      const inside = viableCellsOf(state, view, cells.filter((cell) => inBand.has(cell)));
+      infos.push({
+        region: region.id,
+        rem,
+        out,
+        in: inside,
+        lower: Math.max(0, rem - capacity(out, rem)),
+        cap: rem,
+      });
+    }
+    if (infos.length < 2) continue;
+    // Cheap rejection: without a region whose outside candidates are small enough
+    // for the capacity helper to answer exactly, every lower bound is 0, every cap
+    // is `need`, and no mark follows. That is the common case for a wide band, and
+    // it is what keeps the pass over 110 bands affordable.
+    if (!infos.some((info) => info.out.length <= MAX_SMALL_SET && info.rem > 0)) continue;
+
+    const totalLower = infos.reduce((sum, info) => sum + info.lower, 0);
+    // What the *other* regions are committed to in this band. Two regions' cells
+    // can be cheaper to pack together than apart, so a merged pair may commit
+    // strictly more than the sum of its halves; merging can only raise the total,
+    // which is the safe direction for an upper bound on the target.
+    const mergedGains: Array<{ a: number; b: number; gain: number }> = [];
+    for (let a = 0; a < infos.length; a += 1) {
+      for (let b = a + 1; b < infos.length; b += 1) {
+        const A = infos[a];
+        const B = infos[b];
+        const merged = Math.max(0, A.rem + B.rem - capacity([...A.out, ...B.out], A.rem + B.rem));
+        const gain = merged - A.lower - B.lower;
+        if (gain > 0) mergedGains.push({ a, b, gain });
+      }
+    }
+    const committed = new Map<number, number>();
+    for (let target = 0; target < infos.length; target += 1) {
+      let others = totalLower - infos[target].lower;
+      for (const pair of mergedGains) {
+        if (pair.a === target || pair.b === target) continue;
+        others = Math.max(others, totalLower - infos[target].lower - infos[pair.a].lower - infos[pair.b].lower + (infos[pair.a].lower + infos[pair.b].lower + pair.gain));
+      }
+      committed.set(infos[target].region, others);
+      infos[target].cap = Math.max(0, Math.min(infos[target].rem, need - others));
+    }
+
+    results.push({ band, marks: [], infos, need, committed });
+  }
+  return results;
+}
+
+/**
+ * The marks one band yields from its bounds, including the bounded assumption
+ * run for the group case.
+ */
+function marksForBand(
+  state: BoardState,
+  view: PackingView,
+  capacity: (cells: CellId[], limit: number) => number,
+  analysis: BandAnalysis,
+  band: Band,
+  options: { allowAssumption: boolean; assumption: (cells: CellId[]) => AssumptionVerdict },
+): BandCapacityMark[] {
+  const marks: BandCapacityMark[] = [];
+  const { infos, need } = analysis;
+  const committedFor = (region: number) => analysis.committed.get(region) ?? 0;
+
+  for (const info of infos) {
+    const committed = Math.max(0, need - info.cap);
+    if (info.cap === 0) {
+      for (const cell of info.in) {
+        marks.push({
+          kind: 'inBandCapZero',
+          cell,
+          band,
+          region: info.region,
+          need,
+          committed: committedFor(info.region),
+        });
+      }
+    }
+    const outsideNeed = info.rem - info.cap;
+    if (outsideNeed < 1 || info.out.length === 0) continue;
+
+    // 2. a cell that touches every out-of-band candidate of the region
+    if (info.out.length <= MAX_SMALL_SET) {
+      const candidates = new Set<CellId>();
+      for (const cell of info.out) {
+        for (const neighbour of neighbours8(cell, state.size)) candidates.add(neighbour);
+      }
+      const outsideSet = new Set(info.out);
+      for (const cell of candidates) {
+        if (outsideSet.has(cell)) continue; // that star would *be* the region's star
+        if (state.cellStates[cell] !== CellState.Unknown) continue;
+        const touchesAll = info.out.every((outside) =>
+          neighbours8(outside, state.size).includes(cell),
+        );
+        if (!touchesAll) continue;
+        marks.push({
+          kind: 'blocksOutside',
+          cell,
+          band,
+          region: info.region,
+          need,
+          committed: committedFor(info.region),
+          inBandCap: info.cap,
+          outsideNeed,
+          outside: info.out,
+        });
+      }
+    }
+
+    // 3. the region must place exactly its out-of-band capacity there
+    const outCap = capacity(info.out, info.rem);
+    if (outsideNeed === outCap && info.out.length > 0 && info.out.length <= MAX_SMALL_SET) {
+      const packings = maximumPackings(view, info.out, outCap, state.size);
+      if (packings.length === 0) continue;
+      for (const cell of info.out) {
+        const inSome = packings.some((packing) => packing.includes(cell));
+        const inAll = packings.every((packing) => packing.includes(cell));
+        if (!inSome) {
+          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, outside: info.out, value: 'cross' });
+        } else if (inAll) {
+          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, outside: info.out, value: 'star' });
+        }
+      }
+    }
+  }
+
+  // 4. a group whose outside cells can hold at most one of the band's stars
+  if (options.allowAssumption) {
+    for (let a = 0; a < infos.length; a += 1) {
+      const groups: number[][] = [[a]];
+      for (let b = a + 1; b < infos.length; b += 1) groups.push([a, b]);
+      for (const group of groups) {
+        const selected = group.map((index) => infos[index]);
+        const sumRem = selected.reduce((sum, info) => sum + info.rem, 0);
+        const assumed = [...new Set(selected.flatMap((info) => info.out))];
+        if (sumRem < 1 || assumed.length === 0 || assumed.length > MAX_ASSUMED_SET) continue;
+        const groupLower = Math.max(0, sumRem - capacity(assumed, sumRem));
+        // The band must be nearly saturated by this group: the rest may keep at
+        // most one star there, which is what makes "none of them is a star" fail.
+        if (groupLower < need - 1 || groupLower > need) continue;
+        const verdict = options.assumption(assumed);
+        if (!verdict.inconsistent) continue;
+        const assumedSet = new Set(assumed);
+        for (let row = 0; row < state.size; row += 1) {
+          for (let col = 0; col < state.size; col += 1) {
+            const cell = coordToCellId({ row, col }, state.size);
+            if (state.cellStates[cell] !== CellState.Unknown || assumedSet.has(cell)) continue;
+            const touchesAll = assumed.every((inside) =>
+              neighbours8(inside, state.size).includes(cell),
+            );
+            if (!touchesAll) continue;
+            marks.push({
+              kind: 'setAssumption',
+              cell,
+              band,
+              assumedCells: assumed,
+              regions: selected.map((info) => info.region),
+              witness: verdict.witness,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return marks;
+}
+
+/**
+ * All band-capacity marks for one position.
+ *
+ * Runs the bounds to a small fixpoint: a mark is applied and the bounds recomputed,
+ * because a forced out-of-band star blocks cells for the next region (the cascade
+ * is what turns "region H must use R6C1 and R8C1" into "region G is left with a
+ * 2x2 block"). The assumption run uses the same code with the hypothesis applied,
+ * and only its *inconsistency* verdict is used.
+ */
+export function bandCapacityMarks(
+  state: BoardState,
+  options: BandCapacityOptions = {},
+): BandCapacityMark[] {
+  const now = options.now ?? (() => performance.now());
+  const deadline = now() + (options.budgetMs ?? 250);
+  const bands: Band[] = [
+    ...enumerateRowBands(state).map((band) => ({ kind: 'rowBand' as const, indices: band.rows })),
+    ...enumerateColumnBands(state).map((band) => ({ kind: 'colBand' as const, indices: band.cols })),
+  ];
+
+  const allowAssumption = options.allowSetAssumption ?? true;
+  const runAssumption = (cells: CellId[]): AssumptionVerdict => {
+    if (!allowAssumption) return { inconsistent: false, witness: null };
+    lastBandCapacityRun.assumptionRuns += 1;
+    const started = now();
+    const verdict = runAssumptionOnce(state, cells, Math.max(1, deadline - now()));
+    lastBandCapacityRun.assumptionMs += now() - started;
+    return verdict;
+  };
+
+  const started = now();
+  lastBandCapacityRun.ms = 0;
+  lastBandCapacityRun.bands = bands.length;
+  lastBandCapacityRun.bandsAnalysed = 0;
+  lastBandCapacityRun.assumptionRuns = 0;
+  lastBandCapacityRun.assumptionMs = 0;
+  lastBandCapacityRun.rounds = 1;
+  lastBandCapacityRun.stoppedByBudget = false;
+
+  if (now() > deadline) {
+    lastBandCapacityRun.stoppedByBudget = true;
+    lastBandCapacityRun.ms = now() - started;
+    return [];
+  }
+
+  // One pass over the position as it stands. An earlier version ran these marks
+  // to a fixpoint and reported the later rounds too, and that was wrong: a mark
+  // from round two is stated in terms of a position that has already absorbed
+  // round one's marks, while the claim that carries it is checked (and rechecked)
+  // against the position the schema was called with. The soundness gate caught it
+  // as stale arithmetic rather than as a false mark, which is what the premise
+  // check is for. The assumption run still iterates internally — its rounds never
+  // leave the run, only the inconsistency verdict does.
+  const view = buildPackingView(state);
+  const capacity = makeCapacity(view);
+  const analyses = analyseBands(state, view, capacity, bands, 0);
+  lastBandCapacityRun.bandsAnalysed = analyses.length;
+  const marks: BandCapacityMark[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < analyses.length; index += 1) {
+    if (now() > deadline) {
+      lastBandCapacityRun.stoppedByBudget = true;
+      break;
+    }
+    const produced = marksForBand(state, view, capacity, analyses[index], analyses[index].band, {
+      allowAssumption,
+      assumption: (cells) => runAssumption(cells),
+    });
+    for (const mark of produced) {
+      const value = valueOf(mark);
+      if (value === undefined) continue;
+      if (state.cellStates[mark.cell] !== CellState.Unknown) continue;
+      const key = `${mark.cell}:${value}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      marks.push(mark);
+    }
+  }
+
+  lastBandCapacityRun.ms = now() - started;
+  return marks;
+}
+
+/** The value a mark states, or undefined when its kind needs no cell value. */
+export function valueOf(mark: BandCapacityMark): 'star' | 'cross' | undefined {
+  if (mark.kind === 'maxPacking') return mark.value;
+  return 'cross';
+}

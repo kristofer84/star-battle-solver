@@ -17,22 +17,47 @@
  */
 import { describe, expect, it } from 'vitest';
 import { findNextHint } from '../../src/logic/techniques';
-import { findBestSchemaApplication, lastBranchPass } from '../../src/logic/schemas/runtime';
+import {
+  findBestSchemaApplication,
+  findBranchSchemaApplication,
+  lastBranchPass,
+} from '../../src/logic/schemas/runtime';
 import { initSchemas } from '../../src/logic/schemas';
 import { createEmptyPuzzleState } from '../../src/types/puzzle';
 import type { PuzzleState } from '../../src/types/puzzle';
 import { EXAMPLE_REGIONS } from '../fixtures/exampleBoard';
 
-/** The published example board, walked to the position where it used to stall. */
-async function stallPosition(): Promise<PuzzleState> {
+/**
+ * The exact position the budget bug stalled at: the published example board after
+ * 39 hints, recorded here as a grid rather than re-derived by walking.
+ *
+ * Walking it was fragile in the way that matters: the walk is `findNextHint`, so
+ * adding a rule changes the position, and a test whose *board* depends on the
+ * rule set cannot say anything stable about the rule set. This grid is
+ * `HANDOFF.md` section 6; `S` is a star, `x` a cross.
+ */
+const STALL_GRID = [
+  '.....xSx.x',
+  '.....xxx.x',
+  '.......xx.',
+  '....xxxxx.',
+  '.......x.x',
+  '....xxxx.x',
+  '....xSx.xx',
+  '....xxx.x.',
+  '.x...xx.x.',
+  '...x.xx.x.',
+];
+
+function stallPosition(): PuzzleState {
   const state = createEmptyPuzzleState({ size: 10, starsPerUnit: 2, regions: EXAMPLE_REGIONS });
-  for (let i = 0; i < 39; i += 1) {
-    const hint = await findNextHint(state);
-    if (!hint) break;
-    for (const cell of hint.resultCells) {
-      state.cells[cell.row][cell.col] = hint.kind === 'place-star' ? 'star' : 'cross';
+  STALL_GRID.forEach((line, row) => {
+    for (let col = 0; col < line.length; col += 1) {
+      const mark = line[col];
+      if (mark === 'S') state.cells[row][col] = 'star';
+      else if (mark === 'x') state.cells[row][col] = 'cross';
     }
-  }
+  });
   return state;
 }
 
@@ -61,14 +86,27 @@ describe('branch pass budget', () => {
     expect(lastBranchPass.budgetMs).toBe(500);
   });
 
-  it('answers the stall position with the star tier 3 can prove', async () => {
+  it('lets tier 3 prove the star the argument needs, and the pipeline answer', async () => {
     const state = await stallPosition();
-    const hint = await findNextHint(state);
 
+    // Asked directly, because the pipeline no longer reaches tier 3 on this
+    // position: `A5_bandCapacityBounds` (tier 2) answers it first, which is the
+    // cheaper and more local explanation and therefore the right order. What this
+    // case pins is that the branch pass can still do its half — with the old
+    // budget arithmetic it evaluated to 0 ms and proved nothing.
+    const branch = await findBranchSchemaApplication(state, undefined, { budgetMs: 500 });
+    expect(branch).not.toBeNull();
+    const stars = branch!.deductions
+      .filter((deduction) => !('kind' in deduction) && deduction.type === 'forceStar')
+      .map((deduction) => (deduction as { cell: number }).cell);
+    const coords = stars.map((cell) => ({ row: Math.floor(cell / 10), col: cell % 10 }));
+    // R3C6 is the star the branch pass proved in 19-26 ms on this position; the
+    // application carries other marks too, so this is membership, not the first.
+    expect(coords).toContainEqual({ row: 2, col: 5 });
+
+    // And the position as a whole is answered: the failure this regression was
+    // written for is a null hint over a position with work in it.
+    const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    expect(hint!.kind).toBe('place-star');
-    expect(hint!.resultCells).toEqual([{ row: 2, col: 5 }]);
-    // The sentence is the branch pass's own: a dead hypothesis, not a rule.
-    expect(hint!.explanation).toContain('R3C6');
   });
 });

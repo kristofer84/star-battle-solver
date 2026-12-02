@@ -51,6 +51,12 @@ function cellsOf(reason: Reason): number[] | null {
       return reason.proved;
     case 'allCompletions':
       return reason.cells;
+    case 'bandOutside':
+      return reason.outside;
+    case 'maxPacking':
+      return reason.cells;
+    case 'setAssumption':
+      return reason.assumed;
     case 'wouldStarve':
       return reason.viable;
     case 'exhaustedCase':
@@ -96,7 +102,17 @@ export function validateClaims(
     }
 
     const reasonCells = cellsOf(claim.reason);
-    if (reasonCells && claim.reason.kind !== 'wouldStarve' && !reasonCells.includes(claim.cell)) {
+    // A reason may be about the cells that *block* the mark instead of containing
+    // it: `wouldStarve` names what a unit would be left with, `bandOutside` the
+    // unit's out-of-band cells the mark touches, `setAssumption` the set whose
+    // members touch it. For those the cell's presence in the list would be the
+    // opposite of what the sentence claims. Every other reason states the mark's
+    // own unit or set, so the cell has to appear in it.
+    const blocking =
+      claim.reason.kind === 'wouldStarve' ||
+      claim.reason.kind === 'bandOutside' ||
+      claim.reason.kind === 'setAssumption';
+    if (reasonCells && !blocking && !reasonCells.includes(claim.cell)) {
       problems.push({ cell: claim.cell, problem: `reason does not mention the cell` });
     }
     if (claim.cell < 0 || claim.cell >= size * size) {

@@ -9,6 +9,7 @@ export * from './registry';
 export * from './schemas/E1_candidateDeficit';
 export * from './schemas/E2_partitionedCandidates';
 export * from './schemas/A1_rowBandRegionBudget';
+export * from './schemas/A5_bandCapacityBounds';
 export * from './schemas/A2_colBandRegionBudget';
 export * from './schemas/C1_bandExactCages';
 export * from './schemas/C2_cagesRegionQuota';
@@ -62,6 +63,7 @@ import { registerSchema } from './registry';
 import { E1Schema } from './schemas/E1_candidateDeficit';
 import { E2Schema } from './schemas/E2_partitionedCandidates';
 import { A1Schema } from './schemas/A1_rowBandRegionBudget';
+import { A5Schema } from './schemas/A5_bandCapacityBounds';
 import { A2Schema } from './schemas/A2_colBandRegionBudget';
 import { B1Schema } from './schemas/B1_exclusiveRegionsRowBand';
 import { B2Schema } from './schemas/B2_exclusiveRegionsColBand';
@@ -123,6 +125,7 @@ export function initSchemas() {
     E1Schema,
     E2Schema,
     A1Schema,
+    A5Schema,
     A2Schema,
     B1Schema,
     B2Schema,

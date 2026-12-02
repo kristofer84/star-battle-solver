@@ -143,6 +143,18 @@ function pushReason(highlights: HintHighlight, reason: Reason, state: BoardState
     case 'caseCommon':
     case 'allCompletions':
       break;
+    // The band and the region are named in the sentence; the cells it reasons
+    // about are the ones the hint already acts on, plus the set the argument
+    // turns on. Highlighting the band would paint half the board.
+    case 'bandOutside':
+      pushUnit(highlights, reason.unit);
+      break;
+    case 'maxPacking':
+      pushUnit(highlights, reason.unit);
+      break;
+    case 'setAssumption':
+      pushCells(highlights, reason.assumed, state);
+      break;
     case 'otherUnitStars':
       pushUnit(highlights, reason.other);
       break;

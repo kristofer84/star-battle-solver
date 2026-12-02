@@ -226,13 +226,14 @@ describe('the tier is one hint at a time', () => {
     expect(app!.claims?.length).toBe(1);
     expect(app!.deductions[0]).toMatchObject({ type: 'forceStar' });
 
-    // The same position through the pipeline: the hint is that star, and its
-    // sentence states the count.
+    // The pipeline used to answer this position with the tier's star. It does not
+    // any more: `A5_bandCapacityBounds` (tier 2) reaches it with a capacity
+    // bound now, which is cheaper and more teachable, and that is the ordering the
+    // engine wants. What stays pinned here is H1's own contract — one mark, never
+    // the whole board — and that the position is answered at all.
     const hint = await findNextHint(state);
     expect(hint).not.toBeNull();
-    expect(hint!.kind).toBe('place-star');
-    expect(hint!.id).toContain('H1_allCompletions');
-    expect(hint!.explanation).toContain('completion');
+    expect(hint!.id).not.toContain('H1_allCompletions');
   }, 120_000);
 });
 
