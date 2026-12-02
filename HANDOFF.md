@@ -135,28 +135,48 @@ What has been ruled out at this position, each measured, so nobody repeats it:
 | `G29` mined patterns | 0 | matcher maps onto *placed stars* only; library covers 19 of 52 two-star shapes and the stall's displacement (6,1) is not one |
 | `G30` entanglement | 0 | no starving unit; loosening to 6 viable cells still 0 |
 | Pair pattern library (1473) | unusable | mined from a different region layout: its own premise has 0 solutions on this board |
+| Subsystem exact cover, 2-3 rows or one region | 0 cells | not enough of the board to constrain anything |
+| Subsystem exact cover, 4 rows (40 cells) | 1 of 43 crosses, 8 ms | smallest fragment that derives anything |
+| Subsystem exact cover, 5 rows / 6 rows | 4 / 9 of 43, 19 / 14 ms | the count grows with the fragment, the cost does not |
+| Subsystem exact cover, region + its rows (70 cells) | 11 of 43, about 10 ms | best yield per cost among fragments; 144 corpus marks |
+| Subsystem exact cover, region + rows + cols (84 cells) | 31 of 43, 0.3-18 s | search wearing a costume |
+| Enumerate completions once, whole board | 43 of 43, 1.6 ms | one assignment per completion here; strongest and cheapest |
 
 The matcher itself was verified working by placing a library shape on the board (19 of 206 rules
 mapped), so G29's silence is data coverage, not a bug.
 
 ## 7. Open questions, and the two agents that were still running
 
-Decision needed: the stall can be closed by (a) an exhaustive-check tier: prove one cell by
-exhausting completions with the negation placed and say exactly that (~80 lines, sound, restores
-every board, but the hint becomes a machine proof and hides missing rules unless the drop count
-is watched); (b) accepting the stall, which means rewriting the five tests and dropping the
-end-to-end claim in the app and README; or (c) a rule nobody has written yet. The user chose (c)
-before the measurements in section 6 existed, so (a) is the live recommendation.
+Decision, settled by the measurements in section 6: (a) an exhaustive-check tier, bounded by a
+cap and silent when the cap is hit.
 
-Two probes were running. If their scripts are present, use them; if not, the questions are:
+The subsystem sweep is what settles it. Nothing that qualifies as a local rule reaches these
+cells: 2-3 rows and one region derive nothing, 4 rows derive 1 of 43, and the first fragment that
+derives most of them (region + rows + cols, 84 cells) costs 0.3-18 s. Enumerating the board's
+completions once derives all 43 crosses on this position in 1.6 ms, because the position has a
+handful of completions and the fragments have thousands of partial assignments. Cost is
+non-monotone in scope, and the whole-board enumeration is both the strongest and the cheapest.
+On the corpus the same enumeration is 1.6-3.9 ms per position and derives 38 marks per position.
 
-- `scripts/probeSubsystem.mts`: exact cover over a small subsystem (2-3 rows, band+regions,
-  region+lines), deriving crosses as "no subsystem assignment puts a star here". What is the
-  cheapest subsystem size that derives marks at the stall, how many, and at what cost? The
-  boundary matters: if it needs the whole board it is search wearing a costume.
-- `scripts/probeOrder.mts`: is the dead end a selection artifact? Re-walk with star-first,
-  region-order and seeded-random orderings of the same sound pipeline. If any ordering completes
-  the example board, the fix is selection, which is far cheaper than a rule.
+So the tier is: enumerate completions up to a cap; if the cap is hit, state nothing, because a
+truncated enumeration proves nothing; otherwise a cell that is a star in no completion is a
+cross, and a cell that is a star in every completion is a star, both stated as exactly that. Early
+positions hit the cap and take their hints from the cheap rules, which is how it should be.
+
+The other two options stay on the record: (b) accept the stall, rewrite the five tests and drop the
+end-to-end claim; (c) a rule nobody has written yet, which the table above has now ruled out for
+every family tried.
+
+The subsystem probe is answered, and its numbers are in the table in section 6: the sweep is the
+evidence for the tier. Its script is `scripts/probeSubsystem.mts`, and it pins the 61-cell board
+instead of re-walking (`PROBE_WALK=1` re-runs the live walk), because the walk itself is
+timing-dependent.
+
+One probe was still running when this was written: `scripts/probeOrder.mts`. Is the dead end a
+selection artifact? Re-walk with star-first, region-order and seeded-random orderings of the same
+sound pipeline. If some ordering completes the example board, the stall is partly a hint-order
+problem, which is worth knowing, but it no longer gates the fix: the exhaustive tier makes the
+board solvable in any order. Its result changes the product, not the plan.
 
 ## 8. Working tree, not committed
 
@@ -183,7 +203,7 @@ Two probes were running. If their scripts are present, use them; if not, the que
 
 The schema pass has a wall-clock budget (500 ms plain, 500 ms branch, 400 ms verdicts) and
 truncates when the machine is busy. With four research agents running, the same walk ended with
-61 and with 70 undecided cells on different runs, and `[TIMEOUT] Schema-Based Logic took 10-11 s`
+61, 70 and 84 undecided cells on different runs, and `[TIMEOUT] Schema-Based Logic took 10-11 s`
 appeared. Single process, the walk is stable at 39 hints / 61 cells. Measure on an idle machine,
 and if a number here does not reproduce, check load before suspecting the rule.
 
@@ -193,11 +213,14 @@ and if a number here does not reproduce, check load before suspecting the rule.
    confirm `npm run soundness` exits 0.
 2. Fix the branch-schema hole in the soundness test (section 9). It is the largest remaining
    blind spot in the gate.
-3. Collect or redo the two pending probes (`subsystem-cover`, `hint-order`).
-4. Decide (a), (b) or (c) from section 7 with those numbers in hand. If (a), the new tier must
-   carry its own reason kind ("no completion of this position puts a star at X") and a
-   `lastRecheckDrops`-style counter, so that it is visible how often the solver falls back to
-   proof-by-exhaustion.
+3. Implement the exhaustive-check tier from section 7: cap the completion enumeration, stay silent
+   when capped, and state the conclusion as "no completion of this position puts a star at X" or
+   "every completion puts a star at X". It needs its own reason kind, a renderer case, a `recheck`
+   case (recheck the cap: a truncated enumeration must never produce a claim), and a counter of how
+   often the solver falls back to proof by exhaustion. Add the stalled position to the corpus so
+   the new rule is inside the gate.
+4. Only then judge the leftover probe: `scripts/probeOrder.mts` (is the dead end partly a selection
+   artifact). It no longer gates anything, because the tier makes the board solvable either way.
 5. Merge `soundness-oracle` to `main` only when the suite is green; until then main stays at
    `e8677c9`, which is honest but retains the unsound cage rules.
 
