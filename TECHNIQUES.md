@@ -16,8 +16,9 @@ Star Battle rules (10×10, 2-star variant):
 | Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 0 | the field still exists; no row sets it |
 | Technique modules | 3 | `src/logic/techniques/` (`schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 53 | `src/logic/schemas/index.ts` |
+| Registered schemas | 54 | `src/logic/schemas/index.ts` |
 | Branch-capable schemas | 4 | `G16`, `G27`, `G28`, `G32` |
+| Exhaustive-only schemas | 1 | `H1_allCompletions`, tier 5; `exhaustiveOnly`, run after the branch pass |
 | Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
 
 Two cage rules were deleted rather than ported, both on soundness grounds measured by
@@ -30,6 +31,14 @@ Finned counting is **not implemented**. The `finned-counts` row was a 404-line b
 returned `null` on its first statement and was deleted; the counting ground it claimed is
 `G5_undercount` / `G6_overcount`. `set-differentials` was the other disabled body and is
 `G11_setDifferentials` now.
+
+`H1_allCompletions` is the one rule that is not a guide technique and not local: it enumerates
+the board's completions (cap 200, 250 ms ceiling) and marks only what every completion agrees on,
+and only when the enumeration finished. It runs as the last tier, after `G16`/`G27`/`G28`/`G32`
+have declined the position, and its explanation states the count it enumerated rather than a rule
+name ("The single completion of this board places a star at R1C3."). It exists because two
+bundled boards stall with provable cells that no local rule reaches; it answers 2 of 100 hints on
+one of them, 1 of 100 on the other, and nothing on the remaining five.
 
 ### Ported into the schema engine
 
