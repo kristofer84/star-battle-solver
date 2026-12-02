@@ -336,6 +336,22 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       return `All ${reason.cases} cases of the split that survive force ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
+    case 'allCompletions': {
+      // Not "a rule proves": the count is the whole argument, so the sentence
+      // states it and nothing else. The reader is told that the board was
+      // enumerated and how many boards there were, which is stronger than any
+      // named rule and is also exactly what the emitter checked.
+      const count = reason.completions;
+      if (claim.value === 'star') {
+        return count === 1
+          ? `The single completion of this board places a star at ${label}.`
+          : `All ${count} completions of this board place a star at ${label}.`;
+      }
+      return count === 1
+        ? `The single completion of this board leaves ${label} without a star, so it is a cross.`
+        : `All ${count} completions of this board leave ${label} without a star, so it is a cross.`;
+    }
+
     case 'otherUnitStars': {
       const other = unitLabel(reason.other);
       const otherCells = cellListLabel(reason.otherCells, size, 8);

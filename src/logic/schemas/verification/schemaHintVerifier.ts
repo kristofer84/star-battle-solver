@@ -375,6 +375,11 @@ function narrowReasonToCell(reason: CellClaim['reason'], cellId: number): CellCl
       return { ...reason, verdict: only(reason.verdict) };
     case 'pattern':
       return { ...reason, proved: only(reason.proved) };
+    case 'allCompletions':
+      // `cells` is every cell the enumeration decided, which the sentence does
+      // not list; narrowing it keeps the claim describing the one cell the hint
+      // marks. The completion count is the argument and is untouched.
+      return { ...reason, cells: only(reason.cells) };
     case 'wouldStarve':
     case 'exhaustedCase':
     case 'projection':

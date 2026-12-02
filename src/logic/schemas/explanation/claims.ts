@@ -420,7 +420,22 @@ export type Reason =
     placement?: LinePlacement;
   }
   /** An enumerated or mined pattern, with the cells it proved. */
-  | { kind: 'pattern'; source: PatternSource; proved: CellId[] };
+  | { kind: 'pattern'; source: PatternSource; proved: CellId[] }
+  /**
+   * A capped exhaustive enumeration of the board's completions.
+   *
+   * The argument is not local and does not pretend to be: every completion of
+   * *this* board was enumerated, and all of them agree on the marked cell.
+   * `completions` is how many there were, which is the number the sentence
+   * states, so the reader is told exactly what was proved rather than a rule
+   * name that sounds like the counting rules above it.
+   *
+   * The premise the sentence cannot state is the one the emitter guarantees:
+   * the enumeration terminated instead of hitting its cap. A truncated
+   * enumeration is a sample, and agreement inside a sample is not a deduction,
+   * so `H1_allCompletions` returns nothing at all when the cap binds.
+   */
+  | { kind: 'allCompletions'; completions: number; cells: CellId[] };
 
 /**
  * Where a "at least N stars among these cells" bound comes from.

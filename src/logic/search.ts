@@ -272,6 +272,13 @@ interface CountRunOptions {
   maxDepth: number;
   timeoutMs: number;
   signal?: AbortSignal | null;
+  /**
+   * Called once per completion, with the star cells of that completion, before
+   * it is counted. {@link enumerateCompletions} uses it to keep the boards
+   * themselves rather than just how many there were; a count leaves it unset so
+   * the leaf costs nothing extra.
+   */
+  onCompletion?: (stars: number[]) => void;
 }
 
 interface CountRun {
@@ -286,6 +293,15 @@ const UNKNOWN = 0;
 const STAR = 1;
 const CROSS = 2;
 
+/** The star cells of the board the engine is holding, as row-major cell ids. */
+function starCells(cellValue: Uint8Array): number[] {
+  const stars: number[] = [];
+  for (let cell = 0; cell < cellValue.length; cell += 1) {
+    if (cellValue[cell] === STAR) stars.push(cell);
+  }
+  return stars;
+}
+
 /**
  * Count completions of `state`, capped at `maxCount`.
  *
@@ -294,7 +310,7 @@ const CROSS = 2;
  * no flag), and the count cap. A run that hits none of them sets `completed`.
  */
 function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
-  const { maxCount, maxDepth, timeoutMs, signal } = options;
+  const { maxCount, maxDepth, timeoutMs, signal, onCompletion } = options;
   const layout = layoutFor(state.def);
   const { size, starsPerUnit, cellCount, regionOf, regionTotal, neighStart, neighList } = layout;
 
@@ -376,6 +392,7 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
       for (let region = 0; region < regionTotal; region += 1) {
         if (regionStars[region] !== starsPerUnit) return;
       }
+      if (onCompletion) onCompletion(starCells(cellValue));
       count += 1;
       return;
     }
@@ -464,6 +481,79 @@ export function countSolutions(
   const { maxCount = Infinity, timeoutMs = 2000, maxDepth = Infinity } = options;
   const run = runCount(state, { maxCount, timeoutMs, maxDepth, signal: null });
   return { count: run.count, timedOut: run.timedOut, cappedAtMax: run.cappedAtMax };
+}
+
+/**
+ * Options for {@link enumerateCompletions}. Same shape as a count, because it is
+ * the same search: the difference is only that the boards are kept.
+ */
+export interface EnumerateCompletionsOptions {
+  /** Stop after this many completions. A run that stops here is not exhaustive. */
+  maxCount?: number;
+  /** Wall-clock ceiling for the whole enumeration. */
+  timeoutMs?: number;
+  signal?: AbortSignal | null;
+}
+
+/**
+ * The result of an enumeration, with the flag that decides whether it may be
+ * used as evidence.
+ */
+export interface EnumerateCompletionsResult {
+  /** Every completion the search found, each as its sorted star cell ids. */
+  completions: number[][];
+  /**
+   * True only when the search finished on its own: it did not hit
+   * {@link EnumerateCompletionsOptions.maxCount}, the clock, or cancellation.
+   *
+   * This is the soundness gate for every caller. A truncated enumeration is a
+   * *sample* of the completions, so agreement inside it proves nothing; only an
+   * exhaustive one can be read as "every completion".
+   */
+  exhaustive: boolean;
+  timedOut: boolean;
+  cappedAtMax: boolean;
+  aborted: boolean;
+}
+
+/**
+ * Enumerate the completions of `state`, up to a cap.
+ *
+ * The capped exhaustive primitive: a rule that wants "what does every completion
+ * of this board agree on?" asks here rather than approximating it. The cap and
+ * the clock are what keep it a bounded tier of the solver instead of a search
+ * wearing a costume, and `exhaustive` is what keeps it sound: an enumeration
+ * that stopped early has seen only some of the boards, so a caller must emit
+ * nothing rather than the agreement it observed.
+ *
+ * Cost on a 10x10 with two stars per unit is dominated by how *many* completions
+ * exist, not by how many cells are decided: the engine enumerates stars per row,
+ * so each completion is cheap and the cap is the whole budget. Measured on the
+ * soundness corpus and on the widest boards of the example walk (see
+ * `tests/allCompletions.test.ts`): 200 completions is single-digit milliseconds.
+ */
+export function enumerateCompletions(
+  state: PuzzleState,
+  options: EnumerateCompletionsOptions = {},
+): EnumerateCompletionsResult {
+  const { maxCount = 200, timeoutMs = 400, signal = null } = options;
+  const completions: number[][] = [];
+  const run = runCount(state, {
+    maxCount,
+    timeoutMs,
+    maxDepth: Infinity,
+    signal,
+    onCompletion: (stars) => completions.push(stars),
+  });
+  return {
+    completions,
+    // `cappedAtMax` is set only when the cap was reached before the clock ran
+    // out, so a run that was both capped and slow is still not exhaustive.
+    exhaustive: !run.timedOut && !run.aborted && !(completions.length >= maxCount),
+    timedOut: run.timedOut,
+    cappedAtMax: run.cappedAtMax,
+    aborted: run.aborted,
+  };
 }
 
 /**

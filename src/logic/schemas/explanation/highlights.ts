@@ -141,6 +141,7 @@ function pushReason(highlights: HintHighlight, reason: Reason, state: BoardState
       for (const subset of reason.subsets) pushCells(highlights, subset.cells, state);
       break;
     case 'caseCommon':
+    case 'allCompletions':
       break;
     case 'otherUnitStars':
       pushUnit(highlights, reason.other);

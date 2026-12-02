@@ -49,6 +49,8 @@ function cellsOf(reason: Reason): number[] | null {
       return reason.outside;
     case 'pattern':
       return reason.proved;
+    case 'allCompletions':
+      return reason.cells;
     case 'wouldStarve':
       return reason.viable;
     case 'exhaustedCase':
@@ -128,6 +130,14 @@ export function validateClaims(
       }
       if (claim.reason.quota !== claim.reason.blocks.length) {
         problems.push({ cell: claim.cell, problem: 'cageQuota quota does not match its block count' });
+      }
+    }
+    if (claim.reason.kind === 'allCompletions') {
+      // "All N completions" needs an N. Zero is not a number of completions to
+      // agree over: a board with none has no completion to place anything, and
+      // the mark would be vacuously forced.
+      if (claim.reason.completions < 1) {
+        problems.push({ cell: claim.cell, problem: 'allCompletions states no completion' });
       }
     }
     if (claim.reason.kind === 'saturation' || claim.reason.kind === 'confinement') {
