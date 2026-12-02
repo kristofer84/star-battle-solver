@@ -345,13 +345,18 @@ const schemas = [...new Map(
     // The corpus reaches every registered schema; if this fails, the corpus lost
     // coverage or a rule that cannot fire got registered again.
     expect(untested).toEqual([]);
-    // The corpus' checking volume, as a floor rather than a target: 1736 claims
-    // over 8 positions when this was added, after coverage-first selection
-    // replaced a set that carried 4250 marks. The marks were concentrated in four
-    // rules, so the raw total says nothing about the tail; this only stops a
-    // corpus edit from silently halving what is checked at all (HANDOFF.md
-    // section 15).
-    expect(totalChecked).toBeGreaterThanOrEqual(1700);
+    // The corpus' checking volume, as a loose floor rather than a target. It is
+    // 27,000 marks over 11 positions on an idle machine and 13,700 under a full
+    // suite run, because the schemas carry wall-clock budgets and truncate when the
+    // machine is busy (HANDOFF.md section 10). A tight floor would therefore be a
+    // flaky assertion, so this one only catches a corpus edit that drops the volume
+    // by a factor of two; the exact number is printed in the summary.
+    //
+    // A per-schema floor would be the better guard — a rule checked by one claim is
+    // barely exercised — but measuring it needs budget-free schema application,
+    // which the engine does not offer. Recorded as the next gate improvement in
+    // HANDOFF.md section 17.
+    expect(totalChecked).toBeGreaterThanOrEqual(5000);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);

@@ -60,6 +60,13 @@ import type { Band } from '../explanation/claims';
 const MAX_SMALL_SET = 8;
 /** Sets larger than this are not assumed to be crosses (the run would be wasted). */
 const MAX_ASSUMED_SET = 4;
+/**
+ * Assumption runs one pass may spend. Each run repeats the whole band analysis, so
+ * this is the pass's real cost bound: with it, the work is a function of the
+ * position rather than of machine speed, which is what keeps the soundness corpus
+ * the same on a busy machine as on an idle one.
+ */
+const MAX_ASSUMPTION_RUNS = 12;
 /** Rounds of the capacity fixpoint. Two are enough for the bound/blocked cascade. */
 const MAX_ROUNDS = 3;
 
@@ -353,13 +360,13 @@ function cachedAssumption(state: BoardState, cells: CellId[], budgetMs: number):
  * Whether assuming every cell of `cells` is a cross makes the position
  * inconsistent. This is the premise rule 4 rests on, and `recheck` recomputes it.
  */
-export function assumptionIsInconsistent(state: BoardState, cells: CellId[], budgetMs = 250): boolean {
+export function assumptionIsInconsistent(state: BoardState, cells: CellId[], budgetMs = 2000): boolean {
   return cachedAssumption(state, cells, budgetMs).inconsistent;
 }
 
 /** The reason the assumption fails, for the sentence and for `recheck`. */
 export function assumptionWitness(state: BoardState, cells: CellId[]): CapacityWitness | null {
-  return cachedAssumption(state, cells, 250).witness;
+  return cachedAssumption(state, cells, 2000).witness;
 }
 
 /**
@@ -616,7 +623,7 @@ export function bandCapacityMarks(
   options: BandCapacityOptions = {},
 ): BandCapacityMark[] {
   const now = options.now ?? (() => performance.now());
-  const deadline = now() + (options.budgetMs ?? 250);
+  const deadline = now() + (options.budgetMs ?? 2000);
   const bands: Band[] = [
     ...enumerateRowBands(state).map((band) => ({ kind: 'rowBand' as const, indices: band.rows })),
     ...enumerateColumnBands(state).map((band) => ({ kind: 'colBand' as const, indices: band.cols })),
@@ -625,6 +632,9 @@ export function bandCapacityMarks(
   const allowAssumption = options.allowSetAssumption ?? true;
   const runAssumption = (cells: CellId[]): AssumptionVerdict => {
     if (!allowAssumption) return { inconsistent: false, witness: null };
+    if (lastBandCapacityRun.assumptionRuns >= MAX_ASSUMPTION_RUNS) {
+      return { inconsistent: false, witness: null };
+    }
     lastBandCapacityRun.assumptionRuns += 1;
     const started = now();
     const verdict = runAssumptionOnce(state, cells, Math.max(1, deadline - now()));

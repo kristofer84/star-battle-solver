@@ -22,7 +22,7 @@
  * It writes the file, prints the selection and the coverage, and does not need
  * the fixes to be in place: it records positions, not verdicts.
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { PuzzleState } from '../src/types/puzzle';
 import { solvePuzzle } from '../src/logic/search';
 import { findNextHint } from '../src/logic/techniques';
@@ -33,6 +33,7 @@ import { getAllSchemas, getBranchSchemas } from '../src/logic/schemas/registry';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { CellState } from '../src/logic/schemas/model/types';
 import { parsePuzzleString } from '../tests/helpers/parsePuzzleString';
+import { toPuzzleString, tryGenerate } from '../tests/helpers/boardGenerator';
 
 initSchemas();
 
@@ -87,6 +88,27 @@ const PRESSURED_T_SHAPES: Array<Array<[number, number]>> = [
 
 /** Positions kept in the fixture. Every one has to earn its place. */
 const MAX_POSITIONS = 16;
+
+/**
+ * Generated boards whose walks join the candidate pool.
+ *
+ * Seeds rather than stored boards: the generator is deterministic, so these are
+ * reproducible, and their uniqueness is established by the refinement search (see
+ * `tests/helpers/boardGenerator.ts`). They are here because the bundled boards are
+ * eight layouts chosen for the app, and a gate that only ever sees them cannot
+ * reach a rule whose shapes they do not contain — which is how four dead schemas
+ * survived a year. Adding a seed is the cheap way to widen the gate; regenerating
+ * is a slow run and a reviewable diff.
+ */
+const GENERATED_SEEDS = [128, 171, 230, 342];
+
+/**
+ * Boards reported from real use, one file per board, in the app's notation
+ * (`tests/fixtures/userBoards/*.txt`). Marks in the file are kept, so a report is
+ * the exact position the user was looking at, not a fresh board. Missing directory
+ * is fine: the gate works without reports, it just learns less.
+ */
+const USER_BOARD_DIR = 'tests/fixtures/userBoards';
 
 const schemas = [...getAllSchemas(), ...getBranchSchemas()];
 
@@ -298,6 +320,52 @@ async function main(): Promise<void> {
     }
   }
 
+  // Generated boards: legal, unique by construction, and not shaped by the eight
+  // layouts the app ships. Their walks are the positions the gate lacked.
+  if (GENERATED_SEEDS.length > 0) {
+    for (const seed of GENERATED_SEEDS) {
+      // Pinned seeds, not a batch scan: the refinement search is the expensive
+      // part, so the builder asks for the seeds whose boards are known and keeps
+      // the run reproducible instead of re-finding them every time.
+      const attempt = tryGenerate(seed, { strategy: 'refine', refineMoves: 400 });
+      if (!attempt.ok) {
+        console.warn(`generated seed ${seed} produced no board (${attempt.reason}); skipping`);
+        continue;
+      }
+      const puzzle = attempt.puzzle;
+      const walked = parsePuzzleString(toPuzzleString(puzzle));
+      for (let step = 0; ; step += 1) {
+        if (step % 3 === 0) {
+          candidates.push({
+            label: `generated board seed ${seed} step ${step}`,
+            state: { def: walked.def, cells: walked.cells.map((line) => [...line]) },
+            solution: puzzle.solution,
+          });
+        }
+        const hint = await findNextHint(walked);
+        if (!hint || step > 80) break;
+        for (const cell of hint.resultCells) {
+          walked.cells[cell.row][cell.col] = hint.kind === 'place-star' ? 'star' : 'cross';
+        }
+      }
+    }
+  }
+
+  // Reported boards, verbatim: the position a person was looking at when a hint
+  // read wrong. This is where every real defect on this branch came from.
+  if (existsSync(USER_BOARD_DIR)) {
+    for (const file of readdirSync(USER_BOARD_DIR).filter((name) => name.endsWith('.txt')).sort()) {
+      const text = readFileSync(`${USER_BOARD_DIR}/${file}`, 'utf8');
+      const state = parsePuzzleString(text);
+      const solution = solvePuzzle(state.def);
+      if (!solution) {
+        console.warn(`reported board ${file} has no completion; skipping`);
+        continue;
+      }
+      candidates.push({ label: `reported board ${file.replace(/\.txt$/, '')}`, state, solution });
+    }
+  }
+
   for (const puzzle of samplePuzzles) {
     const empty = parsePuzzleString(puzzle.data);
     const solution = solvePuzzle(empty.def);
@@ -336,15 +404,23 @@ async function main(): Promise<void> {
   // Score every candidate: which schemas it reaches, and how many marks the
   // oracle would have to check. Cost matters because the test pays it on every
   // run; a position that reaches nothing is not worth a single mark.
-  const scored: Array<Candidate & { reaches: Set<string>; marks: number }> = [];
+  const scored: Array<Candidate & { reaches: Set<string>; keys: Set<string>; marks: number }> = [];
   for (const candidate of candidates) {
     const board = puzzleStateToBoardState(candidate.state);
     const reaches = new Set<string>();
+    // Coverage is counted per (schema, reason kind), not per schema: a rule that
+    // is reached once carries one kind of argument, and the kind is the thing a
+    // false sentence gets wrong (G15's row-band count survived a schema-level
+    // corpus for exactly that reason).
+    const keys = new Set<string>();
     let marks = 0;
     for (const schema of schemas) {
       const apps = await schema.apply({ state: board, puzzleState: candidate.state });
       for (const app of apps) {
         reaches.add(schema.id);
+        const kinds = new Set((app.claims ?? []).map((claim) => claim.reason.kind));
+        if (kinds.size === 0) keys.add(`${schema.id}#narrative`);
+        for (const kind of kinds) keys.add(`${schema.id}#${kind}`);
         for (const deduction of app.deductions) {
           if ('kind' in deduction) continue;
           const row = Math.floor(deduction.cell / board.size);
@@ -353,10 +429,10 @@ async function main(): Promise<void> {
         }
       }
     }
-    scored.push({ ...candidate, reaches, marks });
+    scored.push({ ...candidate, reaches, keys, marks });
   }
 
-  // Greedy set cover, cheapest position per newly reached schema first.
+  // Greedy cover over claim kinds, cheapest position per newly reached kind first.
   const chosen: typeof scored = [];
   const covered = new Set<string>();
   const remaining = [...scored];
@@ -364,7 +440,7 @@ async function main(): Promise<void> {
     let best: (typeof scored)[number] | null = null;
     let bestScore = 0;
     for (const candidate of remaining) {
-      const gain = [...candidate.reaches].filter((id) => !covered.has(id)).length;
+      const gain = [...candidate.keys].filter((key) => !covered.has(key)).length;
       if (gain === 0) continue;
       const score = gain / (1 + candidate.marks / 200);
       if (score > bestScore) {
@@ -374,11 +450,15 @@ async function main(): Promise<void> {
     }
     if (!best) break;
     chosen.push(best);
-    for (const id of best.reaches) covered.add(id);
+    for (const key of best.keys) covered.add(key);
     remaining.splice(remaining.indexOf(best), 1);
   }
 
-  const missing = schemas.filter((schema) => !covered.has(schema.id));
+  // `covered` holds (schema, reason kind) keys; a schema counts as reached when
+  // any of its kinds is. Reporting schema ids against the key set listed every
+  // schema as missing the first time this ran.
+  const coveredSchemas = new Set([...covered].map((key) => key.split('#')[0]));
+  const missing = schemas.filter((schema) => !coveredSchemas.has(schema.id));
 
   // Serialise in the notation `parsePuzzleString` reads.
   const entries = chosen.map((candidate) => {
@@ -414,7 +494,9 @@ async function main(): Promise<void> {
     console.log(`  ${candidate.label}: ${candidate.marks} marks, +${fresh.length} schemas`);
   }
   console.log(
-    `coverage ${covered.size}/${schemas.length}` +
+    // `covered` counts (schema, reason kind) pairs; the interesting ratio is how
+    // many rules were reached, so report both.
+    `coverage ${[...covered].length} reason kinds, ${schemas.length - missing.length}/${schemas.length} schemas` +
       (missing.length > 0 ? `, never reached: ${missing.map((s) => s.id).join(', ')}` : ''),
   );
 }
