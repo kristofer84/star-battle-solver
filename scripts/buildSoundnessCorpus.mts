@@ -27,6 +27,7 @@ import type { PuzzleState } from '../src/types/puzzle';
 import { solvePuzzle } from '../src/logic/search';
 import { findNextHint } from '../src/logic/techniques';
 import { samplePuzzles } from '../src/specs/samplePuzzles';
+import { EXAMPLE_REGIONS } from '../tests/fixtures/exampleBoard';
 import { initSchemas } from '../src/logic/schemas';
 import { getAllSchemas, getBranchSchemas } from '../src/logic/schemas/registry';
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
@@ -115,6 +116,40 @@ async function main(): Promise<void> {
   const userSolution = solvePuzzle(userBoard.def);
   if (!userSolution) throw new Error('user board has no solution');
   candidates.push({ label: 'user board', state: userBoard, solution: userSolution });
+
+  // The published example board is not one of the sample puzzles: it is the board
+  // the headline tests walk, and the position where they stall is the reason this
+  // corpus exists. Include its walk so a rule that only fires there is still
+  // checked for soundness.
+  {
+    const empty = parsePuzzleString(
+      EXAMPLE_REGIONS.map((row) => row.join(' ')).join('\n'),
+      10,
+      2,
+    );
+    const solution = solvePuzzle(empty.def);
+    if (solution) {
+      const walked = parsePuzzleString(
+        EXAMPLE_REGIONS.map((row) => row.join(' ')).join('\n'),
+        10,
+        2,
+      );
+      for (let step = 0; ; step += 1) {
+        if (step % 3 === 0) {
+          candidates.push({
+            label: `example board hint walk step ${step}`,
+            state: { def: walked.def, cells: walked.cells.map((line) => [...line]) },
+            solution,
+          });
+        }
+        const hint = await findNextHint(walked);
+        if (!hint || step > 80) break;
+        for (const cell of hint.resultCells) {
+          walked.cells[cell.row][cell.col] = hint.kind === 'place-star' ? 'star' : 'cross';
+        }
+      }
+    }
+  }
 
   for (const puzzle of samplePuzzles) {
     const empty = parsePuzzleString(puzzle.data);
