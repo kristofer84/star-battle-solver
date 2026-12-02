@@ -3,6 +3,7 @@ import { G15Schema } from '../src/logic/schemas/schemas/G15_lockedOutsideFootpri
 import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
 import { buildSchemaNarrative } from '../src/logic/schemas/runtime';
 import { getSchema, initSchemas } from '../src/logic/schemas/index';
+import { recheckClaims } from '../src/logic/schemas/explanation/recheck';
 import { createEmptyPuzzleState } from '../src/types/puzzle';
 import type { CellState, PuzzleDef } from '../src/types/puzzle';
 import type { SchemaApplication } from '../src/logic/schemas/types';
@@ -153,8 +154,45 @@ describe('G15_lockedOutsideFootprint', () => {
       new Array(8).fill('wouldStarve'),
     );
     const text = buildSchemaNarrative(rowBand, state).baseExplanation;
-    expect(text).toMatch(/would leave region [A-J] with \d+ cells? for the \d+ stars? it still needs/);
+    expect(text).toMatch(
+      /would leave region [A-J] with \d+ cells? outside rows 1–3 for the \d+ stars? it still needs there/,
+    );
     expect(text).toContain('so R4C3 must be a cross');
     expect(text).toContain('so R4C8 must be a cross');
+  });
+
+  it('states the outside quota, and recheck recomputes it from the board', async () => {
+    const def = outsidePairsDef();
+    const state = createEmptyPuzzleState(def);
+    const board = puzzleStateToBoardState(state);
+    const apps = await G15Schema.apply({ state: board, puzzleState: state });
+    const rowBand = apps.find(
+      (app) => app.params.bandKind === 'row' && app.params.bandIndices.join(',') === '0,1,2',
+    );
+    expect(rowBand).toBeDefined();
+    if (!rowBand) return;
+
+    // The region still needs two stars in total; the sentence counts the one it
+    // must place outside the saturated band, so the reason has to carry the
+    // area as well as the number.
+    const claim = rowBand.claims![0];
+    expect(claim.reason.kind).toBe('wouldStarve');
+    if (claim.reason.kind !== 'wouldStarve') return;
+    expect(claim.reason.area).toEqual({ kind: 'outsideBand', band: { kind: 'rowBand', indices: [0, 1, 2] } });
+    expect(buildSchemaNarrative(rowBand, state).baseExplanation).toContain(
+      'for the 1 star it still needs there',
+    );
+    expect(recheckClaims(board, rowBand.claims!)).toEqual([]);
+
+    // The old sentence counted the region's whole remaining stars but said they
+    // were the ones it needs "there". With the area present that number no
+    // longer passes the independent recomputation.
+    const stale = rowBand.claims!.map((entry) =>
+      entry.reason.kind === 'wouldStarve'
+        ? { ...entry, reason: { ...entry.reason, needed: 2 } }
+        : entry,
+    );
+    const problems = recheckClaims(board, stale);
+    expect(problems.some((problem) => problem.field === 'wouldStarve.needed')).toBe(true);
   });
 });

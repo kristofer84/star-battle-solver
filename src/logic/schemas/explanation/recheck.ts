@@ -26,6 +26,11 @@ import type { BoardState, CellId, Region } from '../model/types';
 import { CellState } from '../model/types';
 import type { Area, Band, CellClaim, UnitRef } from './claims';
 import { toModelBand } from './claims';
+import {
+  buildPackingView,
+  isViableStarCandidate,
+  maxPackableStars,
+} from '../helpers/packingCapacity';
 
 export interface RecheckProblem {
   field: string;
@@ -145,12 +150,30 @@ export function recheckClaim(
     }
     case 'wouldStarve': {
       const need = remainingStars(state, reason.unit);
-      // `needed` is the unit's remaining stars, except in G15, where it is the
-      // stars the unit must place outside the band it is locked out of. Both are
-      // a count the unit still has to place, so the check is the range, not
-      // equality; the G15 wording ("the 1 star it still needs" for a unit that
-      // needs 2 in total) is a separate refinement.
-      if (reason.needed < 1 || reason.needed > need) {
+      if (reason.area) {
+        // `needed` is the share of the unit's stars the area must hold, and the
+        // area is what makes the number meaningful (G15: "the 1 star it still
+        // needs outside rows 1-3" for a region that needs 2 in total).
+        //
+        // Recompute it the way the schema does: the area absorbs as many stars
+        // as it can pack, up to the unit's remaining count, and the rest must go
+        // elsewhere. A number that does not match this arithmetic is a stale or
+        // mis-scoped count, which is exactly what the old sentence was.
+        const areaSet = new Set(areaCells(state, reason.area));
+        const view = buildPackingView(state);
+        const inArea = unitCells(state, reason.unit).filter(
+          (cell) => areaSet.has(cell) && isViableStarCandidate(state, view, cell),
+        );
+        const capacity = maxPackableStars(view, inArea, need);
+        const expected = Math.min(need, capacity);
+        if (reason.needed !== expected) {
+          fail(
+            'needed',
+            `sentence says it needs ${reason.needed} in the area, the board's arithmetic says ${expected}`,
+          );
+        }
+        expectSubset('viable', reason.viable, areaSet);
+      } else if (reason.needed < 1 || reason.needed > need) {
         fail('needed', `sentence says it needs ${reason.needed}, board says ${need}`);
       }
       // `viable` is what the unit would have left *under the hypothesis that the
