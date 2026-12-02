@@ -199,7 +199,16 @@ function starsClaims(
     },
   ];
 
-  const saturated = candidates.find((entry) => entry.need > 0 && entry.need === entry.cells.length);
+  // Only a unit that contains every marked cell may explain them: a saturated
+  // region A does not contain the difference at all, and a `unitQuota` claim
+  // about it would name cells the sentence then has to cross for a reason it
+  // never gave (`validateClaims` rejects the application).
+  const saturated = candidates.find(
+    (entry) =>
+      entry.need > 0 &&
+      entry.need === entry.cells.length &&
+      forced.every((cellId) => entry.cells.includes(cellId)),
+  );
   if (saturated) {
     return forced.map((cellId) => ({
       cell: cellId,

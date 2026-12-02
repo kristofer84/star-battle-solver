@@ -1,0 +1,243 @@
+/**
+ * Regenerate `tests/fixtures/soundnessCorpus.json`.
+ *
+ * The soundness test has to run on positions a real solve passes through, and
+ * building those positions is the expensive part: a hint walk of the six bundled
+ * boards takes minutes, because each step runs the whole technique pipeline with
+ * verification. So the positions are generated here, once, and the test only
+ * scans them.
+ *
+ * Two consequences, both intended:
+ *
+ *   - the corpus is reviewable. A position that changes the outcome of the test
+ *     shows up as a diff in a JSON file, not as a different random draw.
+ *   - the corpus has a coverage obligation. Positions are chosen greedily to
+ *     reach as many schemas as possible for as few marks as possible, and the
+ *     scan prints which schemas were never reached. A new schema that the corpus
+ *     does not reach fails `tests/schemaSoundness.test.ts`, which is the signal
+ *     to run this script again.
+ *
+ *   npm run corpus:soundness
+ *
+ * It writes the file, prints the selection and the coverage, and does not need
+ * the fixes to be in place: it records positions, not verdicts.
+ */
+import { writeFileSync } from 'node:fs';
+import type { PuzzleState } from '../src/types/puzzle';
+import { solvePuzzle } from '../src/logic/search';
+import { findNextHint } from '../src/logic/techniques';
+import { samplePuzzles } from '../src/specs/samplePuzzles';
+import { initSchemas } from '../src/logic/schemas';
+import { getAllSchemas, getBranchSchemas } from '../src/logic/schemas/registry';
+import { puzzleStateToBoardState } from '../src/logic/schemas/model/state';
+import { CellState } from '../src/logic/schemas/model/types';
+import { parsePuzzleString } from '../tests/helpers/parsePuzzleString';
+
+initSchemas();
+
+const OUT = 'tests/fixtures/soundnessCorpus.json';
+const USER_BOARD = `0x 0x 0x 0x 0s 1x 1 1x 1 1x
+2 2x 2s 0x 1x 1x 1x 1x 1 3x
+2 2x 0x 0x 1 3 3 3 3x 3x
+4x 4x 0s 4x 3x 3x 3x 3x 3x 8s
+4x 4x 0x 4x 3x 3s 3x 7s 7x 8x
+5x 4s 4x 4s 6x 6x 7x 7x 8x 8x
+5x 6x 4x 6x 6x 6 6 7 7x 8
+5s 6x 6x 6 7 7x 7x 7x 8x 8
+5x 5x 5x 6 6x 7x 9s 9x 9 9x
+5x 5s 6x 6 9x 9x 9x 9x 9 9x`;
+
+/** Positions kept in the fixture. Every one has to earn its place. */
+const MAX_POSITIONS = 14;
+
+const schemas = [...getAllSchemas(), ...getBranchSchemas()];
+
+interface Candidate {
+  label: string;
+  state: PuzzleState;
+  solution: PuzzleState;
+}
+
+function makeRandom(seed: number): () => number {
+  let value = seed >>> 0;
+  return () => {
+    value = (value + 0x6d2b79f5) >>> 0;
+    let t = value;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** A partial solution: a random share of the solution's stars, then crosses. */
+function sampleState(
+  solution: PuzzleState,
+  marks: number,
+  starShare: number,
+  random: () => number,
+): PuzzleState {
+  const size = solution.def.size;
+  const state: PuzzleState = {
+    def: solution.def,
+    cells: Array.from({ length: size }, () => new Array(size).fill('empty')),
+  };
+  const stars: Array<[number, number]> = [];
+  const others: Array<[number, number]> = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      (solution.cells[row][col] === 'star' ? stars : others).push([row, col]);
+    }
+  }
+  const starCount = Math.min(stars.length, Math.round(marks * starShare));
+  for (const [row, col] of shuffled(stars, random).slice(0, starCount)) {
+    state.cells[row][col] = 'star';
+  }
+  const crossCount = Math.min(others.length, marks - starCount);
+  for (const [row, col] of shuffled(others, random).slice(0, crossCount)) {
+    state.cells[row][col] = 'cross';
+  }
+  return state;
+}
+
+async function main(): Promise<void> {
+  const candidates: Candidate[] = [];
+
+  const userBoard = parsePuzzleString(USER_BOARD);
+  const userSolution = solvePuzzle(userBoard.def);
+  if (!userSolution) throw new Error('user board has no solution');
+  candidates.push({ label: 'user board', state: userBoard, solution: userSolution });
+
+  for (const puzzle of samplePuzzles) {
+    const empty = parsePuzzleString(puzzle.data);
+    const solution = solvePuzzle(empty.def);
+    if (!solution) continue;
+
+    // A hint walk of this board, keeping a position every third step.
+    const walked = parsePuzzleString(puzzle.data);
+    for (let step = 0; ; step += 1) {
+      if (step % 3 === 0) {
+        candidates.push({
+          label: `${puzzle.name} hint walk step ${step}`,
+          state: { def: walked.def, cells: walked.cells.map((line) => [...line]) },
+          solution,
+        });
+      }
+      const hint = await findNextHint(walked);
+      if (!hint || step > 80) break;
+      for (const cell of hint.resultCells) {
+        walked.cells[cell.row][cell.col] = hint.kind === 'place-star' ? 'star' : 'cross';
+      }
+    }
+
+    // Partial solutions at several densities, the shape of a hand-marked board.
+    for (const marks of [6, 14, 22, 32, 40]) {
+      for (const seed of [1, 2]) {
+        const random = makeRandom(marks * 1000 + seed + puzzle.name.length);
+        candidates.push({
+          label: `${puzzle.name} marks=${marks} seed=${seed}`,
+          state: sampleState(solution, marks, 0.35, random),
+          solution,
+        });
+      }
+    }
+  }
+
+  // Score every candidate: which schemas it reaches, and how many marks the
+  // oracle would have to check. Cost matters because the test pays it on every
+  // run; a position that reaches nothing is not worth a single mark.
+  const scored: Array<Candidate & { reaches: Set<string>; marks: number }> = [];
+  for (const candidate of candidates) {
+    const board = puzzleStateToBoardState(candidate.state);
+    const reaches = new Set<string>();
+    let marks = 0;
+    for (const schema of schemas) {
+      const apps = await schema.apply({ state: board, puzzleState: candidate.state });
+      for (const app of apps) {
+        reaches.add(schema.id);
+        for (const deduction of app.deductions) {
+          if ('kind' in deduction) continue;
+          const row = Math.floor(deduction.cell / board.size);
+          const col = deduction.cell % board.size;
+          if (candidate.state.cells[row][col] === 'empty') marks += 1;
+        }
+      }
+    }
+    scored.push({ ...candidate, reaches, marks });
+  }
+
+  // Greedy set cover, cheapest position per newly reached schema first.
+  const chosen: typeof scored = [];
+  const covered = new Set<string>();
+  const remaining = [...scored];
+  while (chosen.length < MAX_POSITIONS) {
+    let best: (typeof scored)[number] | null = null;
+    let bestScore = 0;
+    for (const candidate of remaining) {
+      const gain = [...candidate.reaches].filter((id) => !covered.has(id)).length;
+      if (gain === 0) continue;
+      const score = gain / (1 + candidate.marks / 200);
+      if (score > bestScore) {
+        best = candidate;
+        bestScore = score;
+      }
+    }
+    if (!best) break;
+    chosen.push(best);
+    for (const id of best.reaches) covered.add(id);
+    remaining.splice(remaining.indexOf(best), 1);
+  }
+
+  const missing = schemas.filter((schema) => !covered.has(schema.id));
+
+  // Serialise in the notation `parsePuzzleString` reads.
+  const entries = chosen.map((candidate) => {
+    const size = candidate.state.def.size;
+    const board = candidate.state.cells
+      .map((line, row) =>
+        line
+          .map((cell, col) => {
+            const region = candidate.state.def.regions[row][col];
+            if (cell === 'star') return `${region}s`;
+            if (cell === 'cross') return `${region}x`;
+            return `${region}`;
+          })
+          .join(' '),
+      )
+      .join('\n');
+    const stars: Array<[number, number]> = [];
+    for (let row = 0; row < size; row += 1) {
+      for (let col = 0; col < size; col += 1) {
+        if (candidate.solution.cells[row][col] === 'star') stars.push([row, col]);
+      }
+    }
+    return { label: candidate.label, board, solutionStars: stars };
+  });
+
+  writeFileSync(OUT, `${JSON.stringify({ entries }, null, 2)}\n`);
+
+  console.log(`wrote ${OUT}: ${entries.length} positions, ${scored.length} candidates`);
+  for (const candidate of chosen) {
+    const fresh = [...candidate.reaches].filter(
+      (id) => !chosen.slice(0, chosen.indexOf(candidate)).some((other) => other.reaches.has(id)),
+    );
+    console.log(`  ${candidate.label}: ${candidate.marks} marks, +${fresh.length} schemas`);
+  }
+  console.log(
+    `coverage ${covered.size}/${schemas.length}` +
+      (missing.length > 0 ? `, never reached: ${missing.map((s) => s.id).join(', ')}` : ''),
+  );
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

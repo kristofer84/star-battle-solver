@@ -216,12 +216,6 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       return `${unit} still needs ${quota} ${starWord(quota)} in ${band}, and ${band} ${bandNeed}; every empty cell there lies inside ${cover}. ${holds}, and that is every star ${unit} still needs: ${cellsVerdict(claim, reason.cells, size)}.`;
     }
 
-    case 'packing': {
-      const unit = unitLabel(reason.unit);
-      const never = cellListLabel(reason.cells, size, 8);
-      return `${unit} must place ${reason.quota} ${starWord(reason.quota)} in ${bandText(reason.band)} using 2×2 blocks, and none of the ${reason.packings} ways they can pack there uses ${never}, so ${cellsVerdict(claim, reason.cells, size)}.`;
-    }
-
     case 'lockedLine': {
       const stars = reason.need === 1
         ? 'its last star'

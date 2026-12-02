@@ -348,7 +348,6 @@ function narrowReasonToCell(reason: CellClaim['reason'], cellId: number): CellCl
     case 'lastSharedCandidate':
     case 'areaQuota':
     case 'cageQuota':
-    case 'packing':
     case 'intersectionCap':
     case 'bandFill':
     case 'windows':

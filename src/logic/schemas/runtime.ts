@@ -14,6 +14,7 @@ import { judgeCellSplit } from './verification/branchCompletion';
 import { renderClaims } from './explanation/render';
 import type { CellClaim } from './explanation/claims';
 import { validateClaims } from './explanation/validate';
+import { recheckClaims } from './explanation/recheck';
 import { claimHighlights } from './explanation/highlights';
 import { clearPackingCache } from './helpers/blockPacking';
 import type { SolverContext } from '../solverContext';
@@ -104,13 +105,42 @@ export function buildSchemaNarrative(
   if (!app.claims || app.claims.length === 0) {
     return { baseExplanation: '', baseHighlights: undefined };
   }
-  const problems = validateClaims(app.claims, app.deductions, ctx.state);
-  if (problems.length > 0) return { baseExplanation: '', baseHighlights: undefined };
+  if (claimProblems(app, ctx.state).length > 0) {
+    return { baseExplanation: '', baseHighlights: undefined };
+  }
 
   return {
     baseExplanation: renderClaims(app.claims, ctx.state),
     baseHighlights: claimHighlights(app.claims, ctx.state),
   };
+}
+
+/**
+ * Claims whose stated numbers disagree with the board, dropped by the last pass.
+ *
+ * `validateClaims` checks the shape of a claim; `recheckClaims` recomputes the
+ * numbers the sentence puts in a clause. An application that fails either is
+ * dropped, because a hint that misstates its own premise is the failure this
+ * layer exists to prevent (the 2026-11 reports: a band figure that ignored
+ * placed stars, a lower bound stated as an exact quota). The list is a signal,
+ * not a log: `tests/schemaSoundness.test.ts` asserts it stays empty on the
+ * corpus, so a schema that starts lying shows up as a named entry.
+ */
+export const lastRecheckDrops: Array<{ schemaId: string; problems: string[] }> = [];
+
+/** Why an application must not be narrated, from its claims and the board. */
+export function claimProblems(app: SchemaApplication, board: BoardState): string[] {
+  if (!app.claims || app.claims.length === 0) return [];
+  const problems = validateClaims(app.claims, app.deductions, board).map(
+    (problem) => `validate: ${problem.problem}`,
+  );
+  const markedStars = new Set(
+    app.claims.filter((claim) => claim.context !== true && claim.value === 'star').map((claim) => claim.cell),
+  );
+  for (const problem of recheckClaims(board, app.claims, markedStars)) {
+    problems.push(`recheck: ${problem.field} ${problem.problem}`);
+  }
+  return problems;
 }
 
 /**

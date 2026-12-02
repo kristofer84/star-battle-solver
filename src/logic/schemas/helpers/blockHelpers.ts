@@ -6,7 +6,6 @@ import type { BoardState, Block2x2, Group, CellId, Region, RowBand, ColumnBand }
 import { CellState } from '../model/types';
 import { isStarCandidate } from './cellHelpers';
 import { createPlacementValidator } from './placementHelpers';
-import { remainingStarsInUnit } from './units';
 
 /**
  * Enumerate all 2×2 blocks in the board
@@ -319,48 +318,4 @@ export function getGroupsIntersectingCells(
   }
 
   return groups;
-}
-
-/**
- * Get quota (number of stars) a group must place in a block
- */
-export function getQuotaInBlock(
-  group: Group,
-  block: Block2x2,
-  state: BoardState
-): number {
-  const blockCellSet = new Set(block.cells);
-  const groupCellsInBlock = group.cells.filter(cellId => blockCellSet.has(cellId));
-
-  if (groupCellsInBlock.length === 0) return 0;
-
-  const remainingStars = group.starsRequired !== undefined
-    ? Math.max(0, remainingStarsInUnit(state, group))
-    : 0;
-
-  if (remainingStars === 0) {
-    return 0;
-  }
-
-  const candidateCellsInGroup = group.cells.filter(cellId =>
-    isStarCandidate(state, cellId)
-  );
-
-  if (candidateCellsInGroup.length === 0) {
-    return 0;
-  }
-
-  const candidateCellsInBlock = candidateCellsInGroup.filter(cellId =>
-    blockCellSet.has(cellId)
-  );
-
-  if (candidateCellsInBlock.length === 0) {
-    return 0;
-  }
-
-  if (candidateCellsInBlock.length === candidateCellsInGroup.length) {
-    return 1;
-  }
-
-  return 0;
 }

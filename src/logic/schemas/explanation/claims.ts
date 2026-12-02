@@ -244,8 +244,6 @@ export type Reason =
     candidates: CellId[];
     cells: CellId[];
   }
-  /** Every packing of a region's 2x2 blocks avoids `cells`. */
-  | { kind: 'packing'; unit: UnitRef; band: Band; quota: number; packings: number; cells: CellId[] }
   /** A region's remaining stars all sit in one line, so the rest of the line is empty. */
   | { kind: 'lockedLine'; region: number; line: UnitRef; need: number; outside: CellId[] }
   /** A unit and a group of regions cannot spend their quotas apart. */

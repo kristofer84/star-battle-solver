@@ -16,8 +16,15 @@ Star Battle rules (10×10, 2-star variant):
 | Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 0 | the field still exists; no row sets it |
 | Technique modules | 3 | `src/logic/techniques/` (`schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 55 | `src/logic/schemas/index.ts` |
+| Registered schemas | 53 | `src/logic/schemas/index.ts` |
+| Branch-capable schemas | 4 | `G16`, `G27`, `G28`, `G32` |
 | Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
+
+Two cage rules were deleted rather than ported, both on soundness grounds measured by
+`tests/schemaSoundness.test.ts`: `C3_regionLocalCages` concluded "no packing uses this cell" from
+a packing enumeration that is not a partition (the region's stars need not form one), and
+`C4_cageExclusion` read `getQuotaInBlock`'s 0 as "cannot use this block" when three of its four
+causes mean something else. Together they produced 8390 marks that a completion contradicts.
 
 Finned counting is **not implemented**. The `finned-counts` row was a 404-line body that
 returned `null` on its first statement and was deleted; the counting ground it claimed is

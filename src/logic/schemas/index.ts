@@ -15,8 +15,6 @@ export * from './schemas/A4_regionColBandPartition';
 export * from './schemas/C1_bandExactCages';
 export * from './schemas/C2_cagesRegionQuota';
 export * from './schemas/C3_internalCagePlacement';
-export * from './schemas/C3_regionLocalCages';
-export * from './schemas/C4_cageExclusion';
 export * from './schemas/D1_rowColIntersection';
 export * from './schemas/D2_regionBandIntersection';
 export * from './schemas/D3_regionBandSqueeze';
@@ -77,8 +75,6 @@ import { B4Schema } from './schemas/B4_exclusiveColsInRegion';
 import { C1Schema } from './schemas/C1_bandExactCages';
 import { C2Schema } from './schemas/C2_cagesRegionQuota';
 import { C3Schema } from './schemas/C3_internalCagePlacement';
-import { C3RegionLocalCagesSchema } from './schemas/C3_regionLocalCages';
-import { C4Schema } from './schemas/C4_cageExclusion';
 import { D1Schema } from './schemas/D1_rowColIntersection';
 import { D2Schema } from './schemas/D2_regionBandIntersection';
 import { D3RegionBandSqueezeSchema } from './schemas/D3_regionBandSqueeze';
@@ -144,8 +140,6 @@ export function initSchemas() {
     D3RegionBandSqueezeSchema,
     C2Schema,
     C3Schema,
-    C3RegionLocalCagesSchema,
-    C4Schema,
     D1Schema,
     D2Schema,
     F1Schema,

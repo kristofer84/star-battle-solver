@@ -87,10 +87,6 @@ function pushReason(highlights: HintHighlight, reason: Reason, state: BoardState
       pushBand(highlights, reason.band);
       for (const block of reason.blocks) pushCells(highlights, block, state);
       break;
-    case 'packing':
-      pushUnit(highlights, reason.unit);
-      pushBand(highlights, reason.band);
-      break;
     case 'lockedLine':
       pushUnit(highlights, reason.line);
       highlights.regions?.push(reason.region);

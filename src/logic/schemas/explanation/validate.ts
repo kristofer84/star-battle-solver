@@ -23,7 +23,6 @@ function cellsOf(reason: Reason): number[] | null {
     case 'lastSharedCandidate':
     case 'areaQuota':
     case 'cageQuota':
-    case 'packing':
     case 'intersectionCap':
     case 'bandFill':
     case 'windows':

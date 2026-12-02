@@ -10,7 +10,7 @@ This file provides structured instructions for AI coding assistants (like Codex,
 
 - **Pure logic solver**: No guessing, only sound logical deductions
 - **Technique-based**: 31 registry rows, 29 live (two disabled), from "A Star Battle Guide" by Kris De Asis
-- **Schema-based engine**: 26 registered schemas for structured deductions; six former techniques (`G1`-`G6`) now live only there
+- **Schema-based engine**: 53 registered schemas (4 branch-capable) for structured deductions; the former techniques (`G1`-`G35`) now live only there
 - **Pattern matching**: Pre-generated pattern library for common configurations
 - **Entanglement patterns**: Star-based pattern recognition with D4 symmetry
 - **Vue 3 Composition API**: Modern reactive state management
@@ -155,7 +155,7 @@ star-battle-solver/
 │   │   │   │   ├── A1_rowBandRegionBudget.ts
 │   │   │   │   └── ...
 │   │   │   ├── helpers/          # Schema helper functions
-│   │   │   └── explanations/    # Explanation templates
+│   │   │   └── explanation/      # Typed reasons, labels and the claim renderer
 │   │   │
 │   │   ├── patterns/            # Pattern matching
 │   │   ├── entanglements/       # Entanglement pattern matching
@@ -221,7 +221,10 @@ star-battle-solver/
 
 1. Create file: `src/logic/schemas/schemas/YourSchema.ts`
 2. Implement schema with `registerSchema()` call
-3. Add explanation template: `src/logic/schemas/explanations/templates.ts`
+3. State every mark as a `CellClaim` (a typed `Reason` plus the cell), so the
+   hint text is rendered from the numbers the rule decided with:
+   `src/logic/schemas/explanation/{claims,render,labels}.ts`. A schema does not
+   build sentences.
 4. Write tests: `src/logic/schemas/__tests__/YourSchema.test.ts`
 
 ---

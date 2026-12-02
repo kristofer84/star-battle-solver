@@ -9,7 +9,14 @@ import type { PuzzleState } from '../../types/puzzle';
 import type { Hint } from '../../types/hints';
 import type { TechniqueResult, Deduction, CellDeduction } from '../../types/deductions';
 import type { SchemaApplication } from '../schemas/types';
-import { findBestSchemaApplication, getAllSchemaApplications, buildSchemaNarrative } from '../schemas/runtime';
+import {
+  findBestSchemaApplication,
+  getAllSchemaApplications,
+  buildSchemaNarrative,
+  claimProblems,
+  lastRecheckDrops,
+} from '../schemas/runtime';
+import { puzzleStateToBoardState } from '../schemas/model/state';
 import { verifyAndBuildSchemaHint, verifyForcedCell } from '../schemas/verification/schemaHintVerifier';
 import { toCanonicalDeductions } from '../schemas/deductionBridge';
 import { validateState } from '../validation';
@@ -138,6 +145,17 @@ async function verifySchemaDeductions(
     if (verifiedDeductions.length >= maxDeductions) break;
     if (signal?.aborted) break;
     if (now() > deadline) break;
+
+    // A claim whose numbers do not match the board is refused here, before any
+    // mark of the application is verified: the verifier proves the cell, not the
+    // sentence, so a false premise would otherwise reach the screen with a true
+    // mark under it (2026-11: "region B must place exactly 1 star" when it had to
+    // place 2, "row 1 must contain 2 stars" when one was already placed).
+    const problems = claimProblems(app, puzzleStateToBoardState(state));
+    if (problems.length > 0) {
+      lastRecheckDrops.push({ schemaId: app.schemaId, problems });
+      continue;
+    }
 
     // Build explanation once per app — all deductions share the same narrative.
     const { baseExplanation } = buildSchemaNarrative(app, state);

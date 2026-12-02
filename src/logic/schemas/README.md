@@ -31,15 +31,14 @@ This directory contains the schema-based logical solver implementation as specif
 7. ✅ **C1** – Exact-Match 2×2 Cages in a Band (Priority 4)
 8. ✅ **C2** – 2×2 Cages vs Region Quota (Priority 4)
 9. ✅ **C3** – Internal Cage Placement Inside a Region (Priority 4)
-10. ✅ **C4** – Cage Exclusion (Priority 4)
-11. ✅ **D1** – Row × Column Intersection (Priority 5)
-12. ✅ **D2** – Region × Row/Column Intersection (Priority 5)
-13. ✅ **B1** – Exclusive Regions Inside a Row Band (Priority 3)
-14. ✅ **B2** – Exclusive Regions Inside a Column Band (Priority 3)
-15. ✅ **B3** – Exclusive Rows Inside a Region (Priority 3)
-16. ✅ **B4** – Exclusive Columns Inside a Region (Priority 3)
-17. ✅ **F1** – Region-Pair Exclusion (Priority 6)
-18. ✅ **F2** – Chains of Exclusivity (Priority 6)
+10. ✅ **D1** – Row × Column Intersection (Priority 5)
+11. ✅ **D2** – Region × Row/Column Intersection (Priority 5)
+12. ✅ **B1** – Exclusive Regions Inside a Row Band (Priority 3)
+13. ✅ **B2** – Exclusive Regions Inside a Column Band (Priority 3)
+14. ✅ **B3** – Exclusive Rows Inside a Region (Priority 3)
+15. ✅ **B4** – Exclusive Columns Inside a Region (Priority 3)
+16. ✅ **F1** – Region-Pair Exclusion (Priority 6)
+17. ✅ **F2** – Chains of Exclusivity (Priority 6)
 
 ### 🚧 Partially Implemented
 
@@ -113,7 +112,7 @@ Schemas are applied in priority order (lower number = higher priority):
 1. **E1, E2** – Core primitives (candidate deficit, partitioned candidates) ✅
 2. **A1-A4** – Band-budget schemas ✅
 3. **B1-B4** – Exclusive-area schemas ✅
-4. **C1-C4** – 2×2 cage schemas ✅
+4. **C1-C3** – 2×2 cage schemas ✅ (C4 was deleted: `getQuotaInBlock`'s 0 does not mean "cannot use this block")
 5. **D1-D2** – Mixed intersection ✅
 6. **F1-F2** – Multi-region ✅
 
@@ -160,7 +159,6 @@ schemas/
 │   ├── C1_bandExactCages.ts
 │   ├── C2_cagesRegionQuota.ts
 │   ├── C3_internalCagePlacement.ts
-│   ├── C4_cageExclusion.ts
 │   ├── B1_exclusiveRegionsRowBand.ts
 │   ├── B2_exclusiveRegionsColBand.ts
 │   ├── B3_exclusiveRowsInRegion.ts
