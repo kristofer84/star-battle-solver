@@ -128,7 +128,11 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const viable = cellListLabel(reason.viable, size, 8);
       const assumed = reason.assumed === 'cross' ? 'cross' : 'star';
       const conclusion = claim.value === 'star' ? 'a star' : 'a cross';
-      return `A ${assumed} at ${label} would leave ${unit} with ${reason.viable.length} ${cellWord(reason.viable.length)} for the ${reason.needed} ${starWord(reason.needed)} it still needs${reason.viable.length > 0 ? ` (${viable})` : ''}, so ${label} must be ${conclusion}.`;
+      // With an area the count is a share of the unit's stars, not the whole
+      // remaining count, so the sentence names where those stars must go.
+      const where = reason.area ? ` ${areaText(reason.area, size)}` : '';
+      const there = reason.area ? ' there' : '';
+      return `A ${assumed} at ${label} would leave ${unit} with ${reason.viable.length} ${cellWord(reason.viable.length)}${where} for the ${reason.needed} ${starWord(reason.needed)} it still needs${there}${reason.viable.length > 0 ? ` (${viable})` : ''}, so ${label} must be ${conclusion}.`;
     }
 
     case 'lastSharedCandidate': {

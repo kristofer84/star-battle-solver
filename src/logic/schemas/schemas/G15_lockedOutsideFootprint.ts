@@ -222,6 +222,9 @@ function footprintClaims(candidate: BandCandidate, state: BoardState): CellClaim
           cell: cellId,
           unit: { kind: 'region', index: entry.regionId },
           needed: entry.outsideRequired,
+          // `needed` is the region's outside quota, not its whole remaining
+          // count, so the sentence has to say where those stars must go.
+          area: { kind: 'outsideBand', band },
           viable: survivors,
         },
       });

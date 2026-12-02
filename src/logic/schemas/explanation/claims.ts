@@ -207,6 +207,12 @@ export type Reason =
    * suppose a star and conclude a cross, G30's star side supposes a cross and
    * concludes a star. It is the assumption the sentence names, so it cannot be
    * hardcoded in the renderer.
+   *
+   * `needed` is the unit's whole remaining count unless `area` is present. With
+   * an area, it is the share of that count the area must hold (G15's outside
+   * quota), and the sentence states the area with the number. Without this
+   * field G15 said "the 1 star it still needs" about a region that still needs
+   * 2, because it counted the stars outside the band.
    */
   | {
     kind: 'wouldStarve';
@@ -215,6 +221,7 @@ export type Reason =
     needed: number;
     viable: CellId[];
     assumed?: 'star' | 'cross';
+    area?: Area;
   }
   /** A unit must place exactly `quota` of its stars in `area`; `cells` is what it has there. */
   | { kind: 'areaQuota'; unit: UnitRef; area: Area; quota: number; cells: CellId[] }

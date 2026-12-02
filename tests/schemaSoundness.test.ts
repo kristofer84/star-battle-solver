@@ -59,14 +59,10 @@ const RUP_CROSS_CHECK_EVERY = 4;
  * admitted gap, not a pass: the oracle does not check that rule today.
  */
 const NOT_REACHED: Record<string, string> = {
-  A1_rowBand_regionBudget: 'a row band whose regions contribute an exact budget with nothing left over for a partially covered region; the corpus lost the position that reached it',
-  A3_region_rowBandPartition: 'one region split across two row bands with the other bands quota exact; no sampled position has it',
-  A4_region_colBandPartition: 'the column-band twin of A3; no sampled position has it',
-  F1_regionPairExclusion: 'two regions competing for one saturated area; no sampled position has it',
-  F2_exclusivityChains: 'a chain A forces B forces C across areas; no sampled position has it',
-  C2_cages_regionQuota: 'a band whose empty cells are exactly its 2x2 block packing, rare in sampled positions',
-  G22_kissingLs: 'two L-shaped regions that touch; needs a board layout the sampled positions do not produce',
-  G24_pressuredTs: 'a T-shaped region under pressure; needs a board layout the sampled positions do not produce',
+  A3_region_rowBandPartition: 'unreachable as written: `otherBands` lists every overlapping contiguous band, so a band that strictly contains the target contributes the region\'s whole remaining quota and the subtraction can never leave a positive target',
+  A4_region_colBandPartition: 'the column twin of A3, with the same overlapping-band subtraction; no position can make the target quota positive',
+  F1_regionPairExclusion: 'unreachable as written: the two candidate sets are XA and XB from disjoint regions, so `candA.includes(candB cell)` is always empty and the rule can never emit a deduction',
+  F2_exclusivityChains: 'a deliberate no-op: `apply` always returns `[]` and the chain work is done by the deduction pool, so it cannot have an application to check',
 };
 
 describe('schema soundness', () => {
@@ -335,7 +331,9 @@ const schemas = [...new Map(
     expect(schemas.length).toBeGreaterThan(30);
     // The admitted gap is allowed to shrink, not to grow silently: if this fails,
     // the corpus lost coverage and the new entry has to be justified here.
-    expect(untested.length).toBeLessThanOrEqual(8);
+    // A3/A4 and F1/F2 are the four rules that cannot emit an application at all
+    // (see the table above); the corpus reaches every other schema.
+    expect(untested.length).toBeLessThanOrEqual(4);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);
