@@ -438,18 +438,18 @@ the presentation; what a UI can honestly do is show which rule will prove a star
 reorder the walk.
 
 **What the corpus' mark count measures (measured, and the total is the wrong number).** After
-coverage-first selection the corpus checks 1736 claims over 8 positions, down from 4250. The drop
-is not lost coverage: the total is dominated by four rules (G15 434, G20 430, G6 396, G13 236 —
-1496 of 2510 claims-by-schema in a direct measurement), and the corpus cannot get more from them
-without more of the same geometry. The real thinness is the tail, per schema, checked claims over
-the whole corpus:
+coverage-first selection the corpus checks 1736 marks over 8 positions, down from 4250. The drop
+is not lost coverage: the volume sits in a handful of rules (G15 217, G20 215, G6 198, G13 118 —
+748 of 1255 claims-by-schema, measured by applying each schema over the corpus and deduping each
+application's claim/deduction pair), and more of those positions only buys more of the same
+geometry. The real thinness is the tail, per schema, checked claims over the whole corpus:
 
     1 claim   C2_cages_regionQuota, G9_crossPressure, G23_theM, G24_pressuredTs,
               G25_fish, G26_nRooks
-    2 claims  B3, B4, G22_kissingLs, G32_byAThreadAtSea
-    3 claims  A1, B1, G21, G30, G33, G4
+    2 claims  B3, B4, G22_kissingLs
+    3 claims  A1, B1, G4, G21, G28, G30, G33
     4 claims  D3, E2
-    2-4       ... on one position each for A1, A2, B1, B2, G22
+    one position only  A1, A2, B1, B2, C2, G9, G22, G23, G24, G25, G26
 
 A rule checked by one claim is caught if its conclusion is wrong and not caught if its geometry
 is wrong in the cells that position happens not to use — which is exactly the `F1` failure mode
