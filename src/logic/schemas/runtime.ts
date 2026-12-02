@@ -17,6 +17,12 @@ import { validateClaims } from './explanation/validate';
 import { recheckClaims } from './explanation/recheck';
 import { claimHighlights } from './explanation/highlights';
 import { clearPackingCache } from './helpers/blockPacking';
+import {
+  EXHAUSTIVE_COMPLETION_CAP,
+  EXHAUSTIVE_TIMEOUT_MS,
+  applicationFromAgreement,
+  enumeratedAgreement,
+} from './schemas/H1_allCompletions';
 import type { SolverContext } from '../solverContext';
 import { contextNow, resolveSolverContext } from '../solverContext';
 
@@ -65,6 +71,24 @@ const VERDICT_BUDGET_MS = 400;
  * evidence, so this trades hints on hard positions for a bounded pass.
  */
 const VERDICT_CHECK_TIMEOUT_MS = 120;
+
+/**
+ * Wall-clock budget for the tier-4 exhaustive pass, measured from its own start.
+ *
+ * The plain pass holds back {@link BRANCH_RESERVE_MS} so the branch pass gets its
+ * 500 ms, and the branch pass measures its slice from its own start; this pass
+ * does the same. Adding it cannot starve the branch pass (that pass is untouched)
+ * and the branch pass cannot starve it (this budget starts when the branch pass
+ * is done), which is the accounting `tests/regressions/branchPassBudget.test.ts`
+ * pins for tier 3.
+ *
+ * The number is far above the measured cost, on purpose: an enumeration of the
+ * shipped boards is 0.02-16 ms at the completion cap (see
+ * `schemas/H1_allCompletions.ts` for the measurements). The budget exists for a
+ * board where 200 completions are expensive, and a pass that runs out of it emits
+ * nothing, so it trades hints for a bounded attempt instead of an unbounded one.
+ */
+const EXHAUSTIVE_BUDGET_MS = 400;
 
 /**
  * Wall-clock budget for one plain pass over the schema list. The pass checks it
@@ -196,6 +220,46 @@ export const lastBranchPass: {
    */
   budgetMs: number;
 } = { totalMs: 0, counted: 0, outcomes: [], stoppedByBudget: false, hit: null, budgetMs: 0 };
+
+/**
+ * How the last tier-4 exhaustive pass ended.
+ *
+ * The pass is silent in three very different situations (not exhaustive, no
+ * completion, nothing agreed) and they are indistinguishable from the outside,
+ * which is exactly the kind of silence that used to hide this layer's bugs. The
+ * record is what the tests read to tell them apart.
+ */
+export const lastExhaustivePass: {
+  totalMs: number;
+  /** Completions enumerated; `0` when the pass did not get an answer. */
+  completions: number;
+  /** True only when the enumeration terminated on its own. */
+  exhaustive: boolean;
+  /** Marks the enumeration proved. */
+  marks: number;
+  /** Why the pass emitted nothing, when it did not. */
+  silentBecause: 'not-exhaustive' | 'no-completion' | 'nothing-agreed' | 'budget' | null;
+  hit: string | null;
+  budgetMs: number;
+} = {
+  totalMs: 0,
+  completions: 0,
+  exhaustive: false,
+  marks: 0,
+  silentBecause: null,
+  hit: null,
+  budgetMs: 0,
+};
+
+function resetExhaustivePass(): void {
+  lastExhaustivePass.totalMs = 0;
+  lastExhaustivePass.completions = 0;
+  lastExhaustivePass.exhaustive = false;
+  lastExhaustivePass.marks = 0;
+  lastExhaustivePass.silentBecause = null;
+  lastExhaustivePass.hit = null;
+  lastExhaustivePass.budgetMs = 0;
+}
 
 function resetBranchPass(): void {
   lastBranchPass.totalMs = 0;
@@ -338,6 +402,11 @@ export async function findBestSchemaApplication(
   };
 
   for (const schema of allSchemas) {
+    // The exhaustive tier is not a plain rule: it answers almost every position
+    // (a unique puzzle has one completion, so every undecided cell is decided),
+    // and running it here would shadow the branch pass and every rule below it.
+    // See `findExhaustiveApplication` for where it does run.
+    if (schema.exhaustiveOnly) continue;
     if (signal?.aborted) {
       return finish(null);
     }
@@ -439,6 +508,27 @@ export async function findBestSchemaApplication(
       lastSchemaPass.hit = branchApp.schemaId;
       return finish({ app: branchApp, baseExplanation, baseHighlights });
     }
+  }
+
+  // Tier 4: the capped exhaustive tier. Last, because it is the strongest and the
+  // least explanatory: every rule that reasons locally has already declined the
+  // position, and what is left can only be decided by enumerating the board's
+  // completions. Its budget is measured from this pass's own start, so a branch
+  // pass that used its whole slice cannot zero it (the tier-3 bug, one tier down).
+  const exhaustiveStart = now();
+  const exhaustiveBudget = Math.max(
+    0,
+    Math.min(sharedDeadline - exhaustiveStart, EXHAUSTIVE_BUDGET_MS),
+  );
+  const exhaustiveApp = await findExhaustiveApplication(state, {
+    signal,
+    budgetMs: exhaustiveBudget,
+    context: host,
+  });
+  if (exhaustiveApp) {
+    const { baseExplanation, baseHighlights } = buildSchemaNarrative(exhaustiveApp, state);
+    lastSchemaPass.hit = exhaustiveApp.schemaId;
+    return finish({ app: exhaustiveApp, baseExplanation, baseHighlights });
   }
 
   // Restore original technique name
@@ -547,6 +637,103 @@ export async function findBranchSchemaApplication(
 
   lastBranchPass.totalMs = now() - startTime;
   return null;
+}
+
+/**
+ * The capped exhaustive tier: enumerate the board's completions and emit what all
+ * of them agree on.
+ *
+ * The last thing tried, and the only pass that searches rather than reasons.
+ * Everything local has already declined the position by the time this runs
+ * (`findBestSchemaApplication` calls it after the branch pass), and the sweep in
+ * `HANDOFF.md` §6 measured that on the two bundled boards that used to stall no
+ * local family reaches them while one enumeration decides every undecided cell.
+ *
+ * Silent in four situations, and the difference matters:
+ *
+ * - `not-exhaustive` — the completion cap, the clock or cancellation stopped the
+ *   enumeration. It saw a sample of the boards, so nothing it observed is a
+ *   deduction. This is the case the pass must never guess around.
+ * - `no-completion` — the position is already inconsistent, so there is no board
+ *   to agree over and a star claim would be vacuously forced.
+ * - `nothing-agreed` — the board has several completions that disagree on every
+ *   undecided cell (a genuinely ambiguous position).
+ * - `budget` — the pass had no time left to ask.
+ *
+ * The application is narrowed to one mark before it is handed back. That is not
+ * a loss of proof: the enumeration proved the whole set, and the hint layer marks
+ * one cell per hint (the verifier proves that one cell again). Leaving 98 claims
+ * in the narrative would describe cells the hint does not mark, which is the
+ * drift `narrowClaimsToCell` in the verifier exists to prevent. A star is
+ * preferred when one was proved, because a star is the more informative half of
+ * the same enumeration.
+ */
+export async function findExhaustiveApplication(
+  state: PuzzleState,
+  options: { signal?: AbortSignal | null; budgetMs?: number; context?: SolverContext } = {},
+): Promise<SchemaApplication | null> {
+  const host = resolveSolverContext(options.context);
+  const now = () => contextNow(host);
+  const startTime = now();
+  const budgetMs = options.budgetMs ?? EXHAUSTIVE_BUDGET_MS;
+  const signal = options.signal ?? host.signal ?? null;
+
+  resetExhaustivePass();
+  // After the reset, never before: `resetExhaustivePass` clears the field.
+  lastExhaustivePass.budgetMs = budgetMs;
+
+  if (!hasUndecidedCell(state)) {
+    lastExhaustivePass.silentBecause = 'nothing-agreed';
+    lastExhaustivePass.totalMs = now() - startTime;
+    return null;
+  }
+
+  const remaining = budgetMs - (now() - startTime);
+  if (signal?.aborted || remaining <= 0) {
+    lastExhaustivePass.silentBecause = 'budget';
+    lastExhaustivePass.totalMs = now() - startTime;
+    return null;
+  }
+
+  const agreement = enumeratedAgreement(state, {
+    maxCount: EXHAUSTIVE_COMPLETION_CAP,
+    // The per-call ceiling and the remaining pass budget are both bounds; the
+    // smaller one is the one that holds.
+    timeoutMs: Math.min(EXHAUSTIVE_TIMEOUT_MS, remaining),
+    signal,
+  });
+  lastExhaustivePass.completions = agreement.completions;
+  lastExhaustivePass.exhaustive = agreement.exhaustive;
+  lastExhaustivePass.marks = agreement.marks.length;
+
+  const app = applicationFromAgreement(agreement);
+  if (!app) {
+    lastExhaustivePass.silentBecause = !agreement.exhaustive
+      ? 'not-exhaustive'
+      : agreement.completions === 0
+        ? 'no-completion'
+        : 'nothing-agreed';
+    lastExhaustivePass.totalMs = now() - startTime;
+    return null;
+  }
+
+  const narrowed = narrowExhaustiveToMark(app);
+  lastExhaustivePass.hit = narrowed.schemaId;
+  lastExhaustivePass.totalMs = now() - startTime;
+  return narrowed;
+}
+
+/**
+ * Keep one mark, star first, and the claims that describe it.
+ *
+ * `filterClaims` drops every claim whose cell is no longer a deduction, so the
+ * application that stays behind describes exactly the cell the hint marks.
+ */
+function narrowExhaustiveToMark(app: SchemaApplication): SchemaApplication {
+  const marks = app.deductions.filter((deduction): deduction is Deduction => !('kind' in deduction));
+  if (marks.length <= 1) return app;
+  const chosen = marks.find((mark) => mark.type === 'forceStar') ?? marks[0];
+  return filterClaims({ ...app, deductions: [chosen] });
 }
 
 /**
@@ -717,6 +904,11 @@ export async function getAllSchemaApplications(
   const originalProgress = host.progress?.() ?? null;
 
   for (const schema of allSchemas) {
+    // The exhaustive tier is not part of the deduction pool: it marks one cell
+    // per hint through its own pass, and running it here would add an
+    // enumeration to every position whose first schema application had to be
+    // verified, for a list the pool reads as "what do the rules state".
+    if (schema.exhaustiveOnly) continue;
     if (signal?.aborted) {
       complete = false;
       break;

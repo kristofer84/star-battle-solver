@@ -59,6 +59,7 @@ export * from './schemas/G32_byAThreadAtSea';
 export * from './schemas/G33_crossEmptyPatterns';
 export * from './schemas/G34_trivialMarks';
 export * from './schemas/G35_forcedPlacement';
+export * from './schemas/H1_allCompletions';
 
 // Register schemas
 import { registerSchema } from './registry';
@@ -115,6 +116,7 @@ import { G32Schema } from './schemas/G32_byAThreadAtSea';
 import { G33Schema } from './schemas/G33_crossEmptyPatterns';
 import { G34Schema } from './schemas/G34_trivialMarks';
 import { G35Schema } from './schemas/G35_forcedPlacement';
+import { H1Schema } from './schemas/H1_allCompletions';
 import { prewarmShapeCatalog } from '../techniques/shapePatternCatalog';
 
 
@@ -179,6 +181,7 @@ export function initSchemas() {
     G33Schema,
     G34Schema,
     G35Schema,
+    H1Schema,
   ]) {
     registerSchema(schema);
   }

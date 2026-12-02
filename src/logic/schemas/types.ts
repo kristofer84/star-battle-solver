@@ -127,6 +127,18 @@ export interface Schema {
    * regardless of its numeric priority.
    */
   tier: number;
+  /**
+   * Registered and gate-checked, but not run by the plain or collection passes.
+   *
+   * One rule needs this: `H1_allCompletions`, the capped exhaustive tier. It
+   * would answer almost every position (a unique puzzle has one completion, so
+   * all of its undecided cells are decided), so running it in the plain pass
+   * would shadow the branch pass and every rule below it and turn a step-by-step
+   * solve into a dump of proved cells. It is in the registry so the soundness
+   * gate reaches it through `apply`; the runtime runs it from its own pass, after
+   * the branch pass has declined the position.
+   */
+  exhaustiveOnly?: boolean;
   apply(ctx: SchemaContext): Promise<SchemaApplication[]>;
 }
 

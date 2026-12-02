@@ -239,6 +239,17 @@ export function recheckClaim(
       expectUnknown('outside', reason.outside);
       break;
     }
+    case 'allCompletions': {
+      // The count itself needs the search this module deliberately does not run
+      // (see the header: whether an enumeration was exhaustive is the oracle's
+      // question). What is checkable here is the shape of the statement on this
+      // board: at least one completion, and cells that are still undecided.
+      if (reason.completions < 1) {
+        fail('completions', `sentence says ${reason.completions} completions, so there is nothing to agree`);
+      }
+      expectUnknown('cells', reason.cells);
+      break;
+    }
     case 'blockStar': {
       const placed = starsIn(state, reason.window);
       if (reason.placedStars !== placed) {
