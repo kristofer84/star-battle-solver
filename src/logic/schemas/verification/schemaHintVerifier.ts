@@ -263,6 +263,14 @@ export async function verifyAndBuildSchemaHint(
 
   if (filtered.length === 0) return { kind: 'no-verified-deductions' };
 
+  // A star is the more informative half of the same argument, so when an
+  // application proves both kinds, mark the star first. The pass stops at the
+  // first proved deduction, so this decides the teaching order: left to the
+  // schema's own row-major order, a rule that crosses a row and also places a
+  // star there would spend its hint on the cross. `Array.sort` is stable, so
+  // equal values keep that order.
+  filtered.sort((a, b) => (a.value === b.value ? 0 : a.value === 'star' ? -1 : 1));
+
   // IMPORTANT: verifying every deduction can be expensive if a schema yields many.
   // Strategy: verify in order and stop after the first proved deduction.
   // (You can extend to verify more later.)

@@ -411,3 +411,59 @@ If the guide's reciprocal `A3` is ever wanted, the shape is known: partition the
 disjoint bands, take exact quotas for all but one, and require the last to equal its candidate
 count — but that is `A1`/`A2` with the axes swapped, so it would have to displace them, not sit
 beside them.
+
+## 15. Hint order in the verifier, and what the corpus' mark count actually measures
+
+Two follow-ups from section 13/14.
+
+**Stars before crosses (shipped, `schemaHintVerifier.ts`).** The hint path verifies one
+deduction of the chosen application and stops at the first proved one, so the application's own
+order decided the teaching order. It is now stable-sorted star-first, and the deduction pool
+(`verifySchemaDeductions`, capped at ten) ranks cells the same way, so a star an application also
+proves is never pushed out by its crosses. Two tests in `tests/schemaBasedVerification.test.ts`
+pin it: a synthetic application that proves a star *and* a cross, listed cross-first, returns
+`place-star` (and returns the same whichever order the application lists them in). Verified red
+with the sort removed.
+
+Measured effect on the eight bundled walks: **none**. Hint sequences are identical step for step
+on all of them, and `crosses between the first and second star` is unchanged (example 32, Puzzle 1
+32, Puzzle 2 17, Maho 6, Puzzle 4 30, Puzzle 5 23, Puzzle 6 30, Kris De Asis 11). No schema in
+these positions emits both kinds with the cross first, so the run of crosses before the second
+star is **not** an ordering artifact — nothing proves a star there. `scripts/probeOrder.mts`
+agrees: star-first first diverges on the example board at step 37, where `G16_byAThread` is the
+only source of a star and it is a branch schema, so surfacing it earlier means running the branch
+(or exhaustive) pass before answering a cross, which costs a second full pass on ~80 hints per
+board to move one hint. Not shipped. The 32-cross opening is a property of the rule set, not of
+the presentation; what a UI can honestly do is show which rule will prove a star later, not
+reorder the walk.
+
+**What the corpus' mark count measures (measured, and the total is the wrong number).** After
+coverage-first selection the corpus checks 1736 claims over 8 positions, down from 4250. The drop
+is not lost coverage: the total is dominated by four rules (G15 434, G20 430, G6 396, G13 236 —
+1496 of 2510 claims-by-schema in a direct measurement), and the corpus cannot get more from them
+without more of the same geometry. The real thinness is the tail, per schema, checked claims over
+the whole corpus:
+
+    1 claim   C2_cages_regionQuota, G9_crossPressure, G23_theM, G24_pressuredTs,
+              G25_fish, G26_nRooks
+    2 claims  B3, B4, G22_kissingLs, G32_byAThreadAtSea
+    3 claims  A1, B1, G21, G30, G33, G4
+    4 claims  D3, E2
+    2-4       ... on one position each for A1, A2, B1, B2, G22
+
+A rule checked by one claim is caught if its conclusion is wrong and not caught if its geometry
+is wrong in the cells that position happens not to use — which is exactly the `F1` failure mode
+(fine on the corpus, false on a user board). So the answer to "should we restore the marks" is
+no: restoring the evicted positions buys back repetition in four rules. The work worth doing is
+positions for the six one-claim rules and the five two-claim ones, and then a per-schema minimum
+in the test (2 claims on 2 positions), which is what would have caught `F1` at `F1`'s own layer.
+What shipped now is only the floor: the test prints the thin list in its summary and fails if the
+total checked falls below 1700, so a corpus edit cannot halve the volume in silence. The
+per-schema minimum is deliberately not asserted yet — it fails today for six rules, and the honest
+way to make it pass is to build those positions, not to write an allowance table for them.
+
+One structural gap is bigger than the mark count and is not addressed by any of this: schemas that
+emit only area facts (`C1_band_exactCages` with 620 applications, `C3_internalCagePlacement` 12,
+`G35_forcedPlacement` 47) check **zero** cell claims, so the oracle checks their premises
+(`validateClaims`, `recheckClaims`) but never asks whether the bound they state is entailed. That is
+the next gate question, not more marks.

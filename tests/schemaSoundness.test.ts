@@ -307,11 +307,30 @@ const schemas = [...new Map(
     }
     const untested = schemas.filter((schema) => (applications.get(schema.id) ?? 0) === 0);
 
+    // Number of claims checked is not a coverage measure by itself: four rules
+    // supply most of it, and the rules that could actually be wrong (the ones a
+    // walk reaches once) sit at two claims on a single position. So the total is
+    // only a floor against a corpus edit that silently halves it, and each
+    // schema that marks at all must be checked more than once - a rule that fires
+    // exactly one mark anywhere is a rule whose geometry is barely exercised.
+    const totalChecked = [...claimsChecked.values()].reduce((a, b) => a + b, 0);
+    // Named, not asserted: this is the gate's tail, and it is the next piece of
+    // work (HANDOFF.md section 15). Six rules are checked by exactly one claim
+    // today - C2, G9, G23, G24, G25, G26 - which is enough to catch a broken
+    // conclusion and not enough to catch a rule whose geometry is wrong in the
+    // cells that position happens not to use. Failing here today would only mean
+    // an allowance table, so the number is printed until the positions exist.
+    const thin = [...claimsChecked.entries()]
+      .filter(([, checked]) => checked <= 4)
+      .map(([id, checked]) => `${id}:${checked}`)
+      .sort();
+
     const summary =
       `corpus ${corpus.length} positions, ${schemas.length} schemas, ` +
-      `${[...claimsChecked.values()].reduce((a, b) => a + b, 0)} marks checked ` +
+      `${totalChecked} marks checked ` +
       `(${verdicts.rup} by propagation, ${verdicts.exact} by counting, ` +
-      `${verdicts.alreadySet} already set), ${crossChecks} propagation cross-checks`;
+      `${verdicts.alreadySet} already set), ${crossChecks} propagation cross-checks` +
+      (thin.length > 0 ? `; thin (<=4 claims): ${thin.join(', ')}` : '');
 
     if (findings.length > 0) {
       throw new Error(
@@ -326,6 +345,13 @@ const schemas = [...new Map(
     // The corpus reaches every registered schema; if this fails, the corpus lost
     // coverage or a rule that cannot fire got registered again.
     expect(untested).toEqual([]);
+    // The corpus' checking volume, as a floor rather than a target: 1736 claims
+    // over 8 positions when this was added, after coverage-first selection
+    // replaced a set that carried 4250 marks. The marks were concentrated in four
+    // rules, so the raw total says nothing about the tail; this only stops a
+    // corpus edit from silently halving what is checked at all (HANDOFF.md
+    // section 15).
+    expect(totalChecked).toBeGreaterThanOrEqual(1700);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);

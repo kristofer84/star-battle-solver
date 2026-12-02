@@ -160,8 +160,16 @@ async function verifySchemaDeductions(
     // Build explanation once per app — all deductions share the same narrative.
     const { baseExplanation } = buildSchemaNarrative(app, state);
 
+    // Same preference as the hint path: the pool is capped at ten deductions, so
+    // a star that this application also proves should not be pushed out by its
+    // crosses. Stable, so within a kind the schema's order is untouched.
+    type AppDeduction = SchemaApplication['deductions'][number];
+    const rank = (deduction: AppDeduction): number =>
+      'kind' in deduction ? 2 : deduction.type === 'forceStar' ? 0 : 1;
+    const ordered = [...app.deductions].sort((a, b) => rank(a) - rank(b));
+
     // Try to verify each deduction in this application
-    for (const ded of app.deductions) {
+    for (const ded of ordered) {
       if (verifiedDeductions.length >= maxDeductions) break;
       if (signal?.aborted) break;
       if (now() > deadline) break;
