@@ -25,6 +25,7 @@ survive.
 
 ## 2. Commands
 
+    pnpm install                # not `npm install`: the tree is pnpm-lock'd (see below)
     npm test                    # full suite; see section 5 for the expected 5 failures
     npm run test:fast           # everything except the slow set
     npm run test:slow           # includes tests/schemaSoundness.test.ts
@@ -33,6 +34,12 @@ survive.
     npm run soundness C4        # filter by schema id
     npm run corpus:soundness    # regenerate tests/fixtures/soundnessCorpus.json (~6 min)
     npx tsx scripts/probeCheck.mts   # print the stall position and its forced cells
+
+Install with `pnpm install`, not `npm install`. The repo tracks `pnpm-lock.yaml` and no
+`package-lock.json`, and `npm install` against a pnpm-built `node_modules` dies inside arborist
+(`TypeError: Cannot read properties of null (reading 'edgesOut')`). `tsx` used to come from a
+global binary, so `npm run soundness` failed with `tsx: not found` on a clean host; it is a
+devDependency now and the script is self-contained.
 
 ## 3. What is fixed, and how it is gated
 
