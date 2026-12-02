@@ -48,8 +48,45 @@ const USER_BOARD = `0x 0x 0x 0x 0s 1x 1 1x 1 1x
 5x 5x 5x 6 6x 7x 9s 9x 9 9x
 5x 5s 6x 6 9x 9x 9x 9x 9 9x`;
 
+/**
+ * The deep position where `C2_cages_regionQuota` fires on the example board:
+ * rows 8-9 have two empty cells inside one of the band's two 2x2 blocks, and
+ * region J has one star left in the block it covers. Recorded by the C2 test;
+ * its marks are a subset of the published solution, which the soundness test
+ * checks per corpus entry. This position also reaches A1's row-band budget.
+ */
+const EXAMPLE_C2_RECORDED = [
+  'xxxsxxsxxx',
+  'xsxxxxxxsx',
+  'xxxsxsxxxx',
+  'sxxxxxxxxs',
+  'xxxxsxsxxx',
+  'xxsxxxxxsx',
+  'sxxxxsxxxx',
+  'xx.xxxxsx.',
+  'xx.xsxxxx.',
+  'x.xxxxxsx.',
+];
+
+/**
+ * Region shapes for the two synthetic boards below. They are not bundled
+ * puzzles: the bundled layouts never produce an L or T region, so no hint walk
+ * can reach `G22_kissingLs` or `G24_pressuredTs`.
+ *
+ * Each shape is a whole region, and each holds exactly two stars of the
+ * published example solution, so the published solution is still a completion
+ * of the board once the rest of the cells are split among the other regions.
+ */
+const KISSING_L_SHAPES: Array<Array<[number, number]>> = [
+  [[2, 3], [2, 4], [2, 5], [3, 3], [4, 3]],
+  [[5, 4], [5, 3], [5, 2], [4, 4], [3, 4]],
+];
+const PRESSURED_T_SHAPES: Array<Array<[number, number]>> = [
+  [[0, 2], [0, 3], [0, 4], [1, 3], [2, 3]],
+];
+
 /** Positions kept in the fixture. Every one has to earn its place. */
-const MAX_POSITIONS = 14;
+const MAX_POSITIONS = 16;
 
 const schemas = [...getAllSchemas(), ...getBranchSchemas()];
 
@@ -109,6 +146,99 @@ function sampleState(
   return state;
 }
 
+/**
+ * A board whose regions 0..k-1 are exactly `shapes` and whose remaining regions
+ * each own two stars of `solution`.
+ *
+ * This is how a shape rule gets a position the bundled layouts do not produce:
+ * the region shape is real, the board is a legal 10x10 two-star puzzle, and the
+ * solution is a completion by construction, not a claim. The non-star cells are
+ * handed to the nearest remaining region only to fill the board; no star moves
+ * between regions.
+ */
+function shapeBoard(
+  shapes: Array<Array<[number, number]>>,
+  solution: PuzzleState,
+): PuzzleState {
+  const size = solution.def.size;
+  const regions = Array.from({ length: size }, () => new Array<number>(size).fill(-1));
+  const shapeCells = new Set<number>();
+  shapes.forEach((cells, index) => {
+    let stars = 0;
+    for (const [row, col] of cells) {
+      regions[row][col] = index;
+      shapeCells.add(row * size + col);
+      if (solution.cells[row][col] === 'star') stars += 1;
+    }
+    if (stars !== solution.def.starsPerUnit) {
+      throw new Error(`shape ${index} holds ${stars} solution stars, not ${solution.def.starsPerUnit}`);
+    }
+  });
+
+  const leftover: Array<[number, number]> = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (solution.cells[row][col] === 'star' && !shapeCells.has(row * size + col)) {
+        leftover.push([row, col]);
+      }
+    }
+  }
+  const rest = size - shapes.length;
+  if (leftover.length !== rest * solution.def.starsPerUnit) {
+    throw new Error(`expected ${rest * solution.def.starsPerUnit} leftover stars, found ${leftover.length}`);
+  }
+
+  const anchors: Array<[number, number]> = [];
+  for (let index = 0; index < rest; index += 1) {
+    const pair = leftover.slice(
+      index * solution.def.starsPerUnit,
+      (index + 1) * solution.def.starsPerUnit,
+    );
+    for (const [row, col] of pair) regions[row][col] = shapes.length + index;
+    anchors.push([
+      pair.reduce((sum, [row]) => sum + row, 0) / pair.length,
+      pair.reduce((sum, [, col]) => sum + col, 0) / pair.length,
+    ]);
+  }
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (regions[row][col] !== -1) continue;
+      let best = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      anchors.forEach(([anchorRow, anchorCol], index) => {
+        const distance = (row - anchorRow) ** 2 + (col - anchorCol) ** 2;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      });
+      regions[row][col] = shapes.length + best;
+    }
+  }
+
+  return {
+    def: { size, starsPerUnit: solution.def.starsPerUnit, regions },
+    cells: Array.from({ length: size }, () => new Array(size).fill('empty')),
+  };
+}
+
+/** The recorded C2 position, as a state on the published layout. */
+function exampleC2State(): PuzzleState {
+  const def = { size: 10, starsPerUnit: 2, regions: EXAMPLE_REGIONS };
+  const state: PuzzleState = {
+    def,
+    cells: Array.from({ length: 10 }, () => new Array<'star' | 'cross' | 'empty'>(10).fill('empty')),
+  };
+  EXAMPLE_C2_RECORDED.forEach((line, row) => {
+    for (let col = 0; col < line.length; col += 1) {
+      if (line[col] === 's') state.cells[row][col] = 'star';
+      else if (line[col] === 'x') state.cells[row][col] = 'cross';
+    }
+  });
+  return state;
+}
+
 async function main(): Promise<void> {
   const candidates: Candidate[] = [];
 
@@ -129,6 +259,23 @@ async function main(): Promise<void> {
     );
     const solution = solvePuzzle(empty.def);
     if (solution) {
+      // A recorded solve the every-third-step walk skips. It reaches both the
+      // C2 cage rule and A1's row-band budget, which the walk does not hand to
+      // `apply`.
+      candidates.push({
+        label: 'example board recorded C2 cage',
+        state: exampleC2State(),
+        solution,
+      });
+      // Shape rules need region shapes the bundled layouts do not have. These
+      // boards are legal, and the published solution is their completion.
+      for (const [label, shapes] of [
+        ['shape board kissing Ls', KISSING_L_SHAPES],
+        ['shape board pressured T', PRESSURED_T_SHAPES],
+      ] as const) {
+        const state = shapeBoard(shapes as Array<Array<[number, number]>>, solution);
+        candidates.push({ label, state, solution: { ...solution, def: state.def } });
+      }
       const walked = parsePuzzleString(
         EXAMPLE_REGIONS.map((row) => row.join(' ')).join('\n'),
         10,
