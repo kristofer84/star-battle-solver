@@ -17,6 +17,15 @@ export function evaluateFeature(
   candidate: Coords | null,
   mappedStars?: Coords[]
 ): boolean {
+  // Parametrised feature: `ring_index=<n>` asks whether the candidate's ring is
+  // `n`, where ring 0 is the board edge and ring `n` is `n` cells in from every
+  // side. Handled before the switch because the name is not a fixed case.
+  const ringIndex = parseRingIndexFeature(featureName);
+  if (ringIndex !== null) {
+    if (candidate === null) return false;
+    return ringIndexOf(state.def.size, candidate) === ringIndex;
+  }
+
   switch (featureName) {
     // ── Candidate-level features (triple rules) ──────────────────────────────
     case 'candidate_on_outer_ring':
@@ -63,6 +72,25 @@ export function evaluateFeature(
       console.warn(`Unknown constraint feature: ${featureName}`);
       return false;
   }
+}
+
+/**
+ * The `n` of a `ring_index=<n>` feature name, or null for any other name.
+ * A malformed suffix (`ring_index=x`) is not a known feature either, so it is
+ * left to the default branch, which warns instead of silently answering.
+ */
+function parseRingIndexFeature(featureName: string): number | null {
+  const match = /^ring_index=(-?\d+)$/.exec(featureName);
+  if (!match) return null;
+  return Number(match[1]);
+}
+
+/**
+ * Distance from `cell` to the nearest board edge: 0 on the edge, 1 one cell in.
+ * At 10x10, ring 1 is exactly the `candidate_in_ring_1` band.
+ */
+function ringIndexOf(size: number, cell: Coords): number {
+  return Math.min(cell.row, cell.col, size - 1 - cell.row, size - 1 - cell.col);
 }
 
 /**
