@@ -218,6 +218,19 @@ probes from the four research agents were deleted.
 - The admitted list is now 8: `A1`, `A3`, `A4`, `C2`, `F1`, `F2`, `G22`, `G24`.
 - Corpus coverage is a floor of 10 admitted entries and fails in both directions, so it cannot
   rot silently, but shrinking it is real work: each entry needs a position the corpus can reach.
+- Eight double-star rules in `src/specs/entanglements/10x10-2star-entanglements-triple-entanglements.json`
+  (8 of its 50 constrained rules, 28 occurrences each at most) list `ring_index=1` among their
+  `constraint_features`. `evaluateFeature` has no case for a parametrised `ring_index=N` name, so
+  it warns `Unknown constraint feature: ring_index=1` and returns false; `evaluateAllFeatures`
+  conjoins, so those rules can never fire. This is conservative, not unsound — a dead rule marks
+  nothing — but it is silent lost coverage, and it only shows up as console noise on a hint walk
+  over the bundled boards (`npx tsx scripts/probeOrder.mts --samples` prints it 12 times). Note
+  the same rules also carry `candidate_on_outer_ring` and `candidate_in_ring_1`, whose conjunction
+  already pins the candidate to the ring one cell in from the edge, so `ring_index=1` is very
+  likely redundant metadata; the fix is either to implement `ring_index=N` as
+  `min(row, col, size-1-row, size-1-col) === N` (which agrees with `candidate_in_ring_1` on every
+  cell) or to drop the token from the data, and either way the eight rules start marking and must
+  go through the soundness gate rather than being enabled blind.
 
 ## 10. Caveat on every measurement above
 
@@ -235,9 +248,16 @@ number here does not reproduce, check load before suspecting the rule.
 2. Close the two remaining stalls (Maho Yokota, Puzzle 5) with the capped exhaustive tier from
    section 7, or leave them and record them in the app's own claim about what it can solve. They
    are the only capability gap left, and the sweep says no local rule reaches them.
-3. Exercise `scripts/probeOrder.mts` once on the fixed tree: the hint-order probe showed
-   star-first completes the example board, which is no longer needed to pass tests but says
-   something about hint quality (37 crosses before the second star is a poor teaching order).
+3. Hint order was probed on the fixed tree (`npx tsx scripts/probeOrder.mts`, idle machine).
+   Every ordering completes the example board in 100 hints: pipeline baseline, star-first,
+   region-order, random seeds 1/7/42/1729, and the same set again under a 500 ms budget. So hint
+   order is not a capability lever any more — the budget fix, not ordering, is what unblocked the
+   walk ("with enumeration" now shows no divergence from baseline at all). What ordering does
+   change is sequencing: star-first's first divergence is step 37 (star at R3C6 via
+   `G16_byAThread` where baseline takes a cross at R4C5 via `G8_pressuredExclusion`), and both
+   orders still leave 32 consecutive crosses between the first and second star. That makes it a
+   presentation question (surface an available star before a cross in the UI), not a pipeline
+   change; the earlier "star-first completes the board" note was about the pre-fix tree.
 4. Admitted gaps: 8 schemas in `NOT_REACHED`, listed with what each needs; and `G15`'s
    `wouldStarve.needed` still states the stars outside the band as "the N stars it still needs"
    (section 3). Both are honest, neither blocks the branch.
