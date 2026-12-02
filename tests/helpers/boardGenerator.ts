@@ -992,7 +992,7 @@ export function starsFirstLayout(
 ): { planted: number[][]; regions: number[][] } | null {
   const size = options.size ?? 10;
   const starsPerUnit = options.starsPerUnit ?? 2;
-  const minRegionSize = options.minRegionSize ?? 6;
+  const minRegionSize = options.minRegionSize ?? 3;
   const maxRegionSize = options.maxRegionSize ?? 16;
   for (let pairing = 0; pairing < 4; pairing += 1) {
     const rng = makePrng(seed * 131 + pairing * 7919 + 1);
@@ -1031,7 +1031,7 @@ export type Attempt =
 export function tryGenerate(seed: number, options: GenerateOptions = {}): Attempt {
   const size = options.size ?? 10;
   const starsPerUnit = options.starsPerUnit ?? 2;
-  const minRegionSize = options.minRegionSize ?? 6;
+  const minRegionSize = options.minRegionSize ?? 3;
   const maxRegionSize = options.maxRegionSize ?? 16;
   const countTimeoutMs = options.countTimeoutMs ?? 5000;
   const requireConnectedRegions = options.requireConnectedRegions ?? true;

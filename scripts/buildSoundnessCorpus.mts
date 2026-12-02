@@ -100,7 +100,7 @@ const MAX_POSITIONS = 16;
  * survived a year. Adding a seed is the cheap way to widen the gate; regenerating
  * is a slow run and a reviewable diff.
  */
-const GENERATED_SEEDS = [128, 171, 230, 342];
+const GENERATED_SEEDS = [13, 40, 76];
 
 /**
  * Boards reported from real use, one file per board, in the app's notation

@@ -600,9 +600,10 @@ replaces it, and states the contract the corpus depends on:
   counter bug cannot smuggle a broken board through;
 - **determinism**: a seed is one board, always, and boards are canonicalised so two
   seeds describing the same layout are one board;
-- **varied sizes**: region sizes are drawn in a band (6–16 cells) summing to the
+- **varied sizes**: region sizes are drawn in a band (3–16 cells) summing to the
   board. Ten equal 10-cell blocks are neither realistic nor hard — the same
-  argument reaches every region.
+  argument reaches every region — and three cells is a legal minimum: three
+  collinear cells hold two non-touching stars.
 
 ### The construction, and three negative results
 
@@ -615,7 +616,7 @@ build the regions around them. Measured on 1500–3000 seeds per strategy:
 | `stars-first` | grow every region at once around nearest-paired stars | 0 of 3000 |
 | `path-cut` | stars, then cut a random Hamiltonian path into runs holding two stars | 0 of 1500 |
 | `sequential` | grow each region fully before the next | almost always disconnected: the leftover is scattered pockets (713 of 713) |
-| `refine` | `path-cut` seed, then boundary moves until the count is one | **~2%**, 0.3–4 s per board |
+| `refine` | `path-cut` seed, then boundary moves until the count is one | **1.7–2%**, 0.3–4 s per board |
 
 So shape does not decide uniqueness. A planted solution is a *necessary* property of
 a candidate and tells you nothing about whether it is the only one: both
@@ -630,15 +631,17 @@ moves is kept.
 "What is hard" is measured the only way this repo can measure it: walk the board
 with the engine and count where the hints come from. A refined board finishes in 100
 hints like every other puzzle, and the local rules do not carry it — the capacity
-tier answers 11–24 of those hints and the exhaustive tier up to 1. That is the gate
+tier answers 11–38 of those hints (bundled boards: 15–26) and the exhaustive tier up
+to 1. That is the gate
 position a corpus wants; a board the local rules finish in ten hints is not.
 
-Cost: about 7 s of search per candidate seed, 1–3 s per accepted board, so four
-boards take a few minutes. `scripts/generateBoards.mts --walk` prints the yields and
+Cost: about 1.5 s of search per candidate seed at a 200-move budget (more at 400),
+and 0.1–4 s per accepted board, so a batch takes minutes. Sizes seen on accepted
+boards run from 4 to 16 cells; the sampler allows 3. `scripts/generateBoards.mts --walk` prints the yields and
 the per-board difficulty; `--allow-ambiguous` switches to the `stars-first`
 construction, which is the cheapest source of *legal but ambiguous* boards — exactly
 what `H1_allCompletions` has to stay silent on.
 
-The corpus builder now includes four pinned refined seeds (`1, 4, 13, 46`), and
+The corpus builder now includes three pinned refined seeds (`13, 40, 76`), and
 `tests/fixtures/userBoards/*.txt` is read when present, so a board a person reports
 becomes a corpus position without touching the builder.

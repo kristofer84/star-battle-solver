@@ -58,7 +58,7 @@ const withWalk = process.argv.includes('--walk');
 
 const started = performance.now();
 const result = generateUniquePuzzles(count, startSeed, {
-  minRegionSize: flag('min-region', 6),
+  minRegionSize: flag('min-region', 3),
   maxRegionSize: flag('max-region', 16),
   countTimeoutMs: flag('count-timeout', 5000),
   strategy,

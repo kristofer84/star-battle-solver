@@ -38,7 +38,7 @@ import { lastSchemaPass } from '../src/logic/schemas/runtime';
  * Pinned, and the budget is a *move* count rather than milliseconds, so the board
  * does not change with machine load.
  */
-const REFINED_SEED = 128;
+const REFINED_SEED = 40;
 const REFINE_MOVES = 60;
 
 describe('the primitives are deterministic', () => {
@@ -70,10 +70,10 @@ describe('the primitives are deterministic', () => {
   });
 
   it('draws varied region sizes that sum to the board', () => {
-    const sizes = randomRegionSizes(10, 100, 6, 16, makePrng(11));
+    const sizes = randomRegionSizes(10, 100, 3, 16, makePrng(11));
     expect(sizes).not.toBeNull();
     expect(sizes!.reduce((sum, n) => sum + n, 0)).toBe(100);
-    expect(sizes!.every((n) => n >= 6 && n <= 16)).toBe(true);
+    expect(sizes!.every((n) => n >= 3 && n <= 16)).toBe(true);
     // The point of the band: not ten equal blocks.
     expect(new Set(sizes).size).toBeGreaterThan(1);
   });
@@ -86,7 +86,7 @@ describe('the path cut keeps two stars per region', () => {
     const starCells: Array<[number, number]> = [];
     placement.forEach((cols, row) => cols.forEach((col) => starCells.push([row, col])));
     const path = randomHamiltonianPath(10, rng)!;
-    const grid = cutPathIntoRegions(path, starCells, 10, 10, 6, 16, rng);
+    const grid = cutPathIntoRegions(path, starCells, 10, 10, 3, 16, rng);
     expect(grid).not.toBeNull();
 
     const stars = new Map<number, number>();
@@ -103,7 +103,7 @@ describe('the path cut keeps two stars per region', () => {
     expect(cells.size).toBe(10);
     for (const count of stars.values()) expect(count).toBe(2);
     for (const count of cells.values()) {
-      expect(count).toBeGreaterThanOrEqual(6);
+      expect(count).toBeGreaterThanOrEqual(3);
       expect(count).toBeLessThanOrEqual(16);
     }
   });
