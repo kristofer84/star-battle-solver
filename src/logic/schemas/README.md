@@ -21,13 +21,11 @@ This directory contains the schema-based logical solver implementation as specif
 - ✅ Runtime integration (`runtime.ts`)
 - ✅ **Integrated with existing solver** (`techniques/schemaBased.ts`)
 
-**Schemas Implemented (18/18):**
+**Schemas Implemented (originally 18; four deleted, see below):**
 1. ✅ **E1** – Candidate Deficit (Priority 1)
 2. ✅ **E2** – Partitioned Candidates (Priority 1)
 3. ✅ **A1** – Row-Band vs Regions Star-Budget Squeeze (Priority 2)
 4. ✅ **A2** – Column-Band vs Regions Star-Budget Squeeze (Priority 2)
-5. ✅ **A3** – Region vs Row-Band Star Quota (Priority 2)
-6. ✅ **A4** – Region vs Column-Band Star Quota (Priority 2)
 7. ✅ **C1** – Exact-Match 2×2 Cages in a Band (Priority 4)
 8. ✅ **C2** – 2×2 Cages vs Region Quota (Priority 4)
 9. ✅ **C3** – Internal Cage Placement Inside a Region (Priority 4)
@@ -37,8 +35,8 @@ This directory contains the schema-based logical solver implementation as specif
 13. ✅ **B2** – Exclusive Regions Inside a Column Band (Priority 3)
 14. ✅ **B3** – Exclusive Rows Inside a Region (Priority 3)
 15. ✅ **B4** – Exclusive Columns Inside a Region (Priority 3)
-16. ✅ **F1** – Region-Pair Exclusion (Priority 6)
-17. ✅ **F2** – Chains of Exclusivity (Priority 6)
+16. ~~**F1** – Region-Pair Exclusion~~ (deleted: dup of A1's zero-quota branch)
+17. ~~**F2** – Chains of Exclusivity~~ (deleted: placeholder; chains are G27/G28/G16)
 
 ### 🚧 Partially Implemented
 
@@ -110,11 +108,14 @@ for (const app of applications) {
 Schemas are applied in priority order (lower number = higher priority):
 
 1. **E1, E2** – Core primitives (candidate deficit, partitioned candidates) ✅
-2. **A1-A4** – Band-budget schemas ✅
+2. **A1, A2** – Band-budget schemas ✅ (A3/A4 were deleted: their "partition" was an
+   enumeration of overlapping bands, so the target quota could never be positive)
 3. **B1-B4** – Exclusive-area schemas ✅
 4. **C1-C3** – 2×2 cage schemas ✅ (C4 was deleted: `getQuotaInBlock`'s 0 does not mean "cannot use this block")
 5. **D1-D2** – Mixed intersection ✅
-6. **F1-F2** – Multi-region ✅
+6. **F1-F2** – Multi-region: both deleted. F1 concluded "the other region is excluded from
+   the band" from a premise that does not entail it (the sound half is A1/B1's `quota: 0`
+   branch); F2 was always a placeholder, and the chain work is `G27`, `G28`, `G16`.
 
 ### Data Flow
 
@@ -154,8 +155,6 @@ schemas/
 │   ├── E2_partitionedCandidates.ts
 │   ├── A1_rowBandRegionBudget.ts
 │   ├── A2_colBandRegionBudget.ts
-│   ├── A3_regionRowBandPartition.ts
-│   ├── A4_regionColBandPartition.ts
 │   ├── C1_bandExactCages.ts
 │   ├── C2_cagesRegionQuota.ts
 │   ├── C3_internalCagePlacement.ts
@@ -165,8 +164,6 @@ schemas/
 │   ├── B4_exclusiveColsInRegion.ts
 │   ├── D1_rowColIntersection.ts
 │   ├── D2_regionBandIntersection.ts
-│   ├── F1_regionPairExclusion.ts
-│   └── F2_exclusivityChains.ts
 ├── miner/
 │   └── exactSolver.ts   # Pattern verification solver
 ├── types.ts              # Schema framework types

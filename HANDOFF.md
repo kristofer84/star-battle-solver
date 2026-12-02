@@ -215,17 +215,17 @@ probes from the four research agents were deleted.
 
 ## 9. Admitted gaps in the gate itself
 
-- 4 schemas are in `NOT_REACHED` (A3, A4, F1, F2), each with the reason it cannot emit. The
-  corpus reaches the other 50 of 54 by `apply`, and the branch pass resolves `G16`, `G27`, `G32`.
-  None of the four is a gate failure; all four are dead rules, which is its own finding — see
-  section 13.
+- There is no admitted gap left: `NOT_REACHED` is gone, and the test fails if any registered
+  schema is unreached. The corpus reaches every one of the 50 registered schemas by `apply`, and
+  the branch pass resolves `G16`, `G27`, `G32`. The four entries that used to be here (`A3`, `A4`,
+  `F1`, `F2`) were not gate failures but dead rules, and were deleted — see section 14.
 - Branch schemas used to escape the gate: they implement `apply()` as `return []` and do their
   work in `branch()`, so the test checked nothing for them. It now resolves each branch schema's
   own cases with `commonDeductions` and `deadHypothesisDeductions` and checks the marks. That is
   how `G16_byAThread` and `G32_byAThreadAtSea` came inside the gate, and `G16` is the schema the
   stall position now answers through, so this was not cosmetic.
-- The admitted list is now 4: `A3`, `A4`, `F1`, `F2`, and the entry for each is no longer "the
-  corpus has no position" but "this rule cannot produce an application at all" (section 13).
+- The admitted list is now empty. The four rules that could not produce an application at all
+  were deleted rather than listed (section 14).
 - Corpus coverage is a floor of 10 admitted entries and fails in both directions, so it cannot
   rot silently, but shrinking it is real work: each entry needs a position the corpus can reach.
 - Eight double-star rules in `src/specs/entanglements/10x10-2star-entanglements-triple-entanglements.json`
@@ -346,3 +346,68 @@ Suite at the tip of this pass: 103 files, 649 passed, 1 skipped; `npx vue-tsc --
 `npm run soundness` refuted marks 0. What this pass did not do: nothing was pushed to decide the
 four dead schemas, and the corpus' mark volume fell from 4250 to 1713 as a side effect of the
 coverage-first selection (section 3).
+
+## 14. The four dead rules: what they meant, and their deletion
+
+After section 13 the last open question was what to do with `A3`, `A4`, `F1`, `F2`, the four
+schemas the gate could not reach. The intent was recovered before deleting them, because the
+design document all four were written against (`star-battle-schema-spec.md`, cited by
+`src/logic/schemas/README.md`) was never committed — not on this branch, not on any branch, not
+in the handoff folder. What follows is from the original `dc68466` bodies, the commits that
+narrowed them, and the explanation kinds they fed.
+
+**`A3` / `A4` — "Region vs Row/Column-Band Star Quota (Internal Partition)".** Intent, from the
+original header and body comment: "Inside a region, its cells are partitioned by row bands. If
+quotas in some bands are known, deduce the quota for the remaining band," and then, if that
+quota equals the candidate count in the band, mark them all stars. The author's own note in the
+body: `// This is simplified - real implementation needs quota tracking`. This is the reciprocal
+of `A1`/`A2`: `specs/archive/star-battle-refactor-spec.md:212` says the shared helper "implements
+a combination of A1 and A3 reasoning" — given a band subtract regions' exact in-band quotas
+(A1), given a region subtract its exact quotas in other bands (A3). One accounting, two
+directions.
+
+Why it could not fire: a partition needs **disjoint** bands covering the region, but
+`enumerateRowBands` enumerates every contiguous window — 55 of them — so `otherBands` contains a
+superset of every band, and a superset contributes the region's whole remaining quota. The target
+is then `remaining - other <= 0` for every candidate band. The code comment `// Early exit: Need
+at least 2 bands to partition` is where the assumption was written down. Sound content: the same
+saturation test `A1`/`A2` apply, with the exact quota coming from `exactRegionBandQuota`'s search
+rather than from a partition.
+
+**`F1` — "Region-Pair Exclusion".** Intent: "When two regions compete for the same constrained
+area, one region saturating it forces the other away," rendered until `6c4a290` as "Region D
+cannot put a star in rows 1-3 because region C fills its quota there, so those cells are
+crosses". That sentence was false on the reporter's board (`894ff2a`: D's three free cells were
+all in row 3, so D had to use them) — C filling its own quota inside the band does not exhaust
+the band's budget. The fix for that narrowed the deduction to cells the two regions share, and
+two distinct regions share none, so the rule became empty by construction. Sound content: "the
+band's remaining stars are entirely claimed by the region's forced cells, so every other
+region's candidates in the band are crosses" — which is exactly `A1`'s `quota: 0` claim branch,
+with `B1` being the same accounting under a different heading ("essentially a more concrete
+instantiation of A1", in its own words).
+
+**`F2` — "Chains of Exclusivity".** Intent: "Model 'A forces B forces C' reasoning across
+areas. This is typically handled at the solver level rather than schema level." It was a
+placeholder from `dc68466` ("This is a placeholder … could analyze sequences of applications to
+detect chains"), was reduced as a stub in `1ebe2a5` ("remove F2 stub"), and its `apply` has
+always returned `[]`. The chains are real: `G27_forcingChains` and the branch schemas
+`G28_lineCaseSplit`/`G16_byAThread` walk hypotheses through `propagateFixedPoint`. `F2` was the
+name of a rule the engine performs elsewhere, like `finned-counts` before it.
+
+Two facts that mattered to the decision: `A3`/`A4` were the source of the `Quota call limit
+reached` warnings on every walk and test run (they ran the exact-quota search, then discarded
+the result because the target could not be positive), and the pattern-library fallback for all
+four was never populated — 13 of the 21 files in `src/specs/patterns/` share one placeholder
+payload, and `src/logic/patterns/*` is imported by no technique or schema.
+
+Deleted: the four schema files, their four pattern JSON files, their exports/registrations, and
+the `NOT_REACHED` table itself — the soundness test now fails on any unreached schema, so the
+admitted gap is zero and cannot grow back silently. Helpers that only they used
+(`MAX_QUOTA_CALLS`, `RowBandRange`, `ColBandRange`) went with them. Registry: 54 → 50. All gates
+unchanged: 103 files / 649 tests, 0 typecheck errors, corpus 1713 marks / 0 refuted, all seven
+bundled boards still complete in 100 hints, and the `Quota call limit reached` warnings are gone.
+
+If the guide's reciprocal `A3` is ever wanted, the shape is known: partition the region into
+disjoint bands, take exact quotas for all but one, and require the last to equal its candidate
+count — but that is `A1`/`A2` with the axes swapped, so it would have to displace them, not sit
+beside them.

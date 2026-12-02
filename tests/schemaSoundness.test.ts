@@ -55,15 +55,17 @@ interface Finding {
 const RUP_CROSS_CHECK_EVERY = 4;
 
 /**
- * Schemas the corpus cannot reach yet, with what each needs. An entry here is an
- * admitted gap, not a pass: the oracle does not check that rule today.
+ * The corpus reaches every registered schema, so there is no admitted gap left.
+ *
+ * It used to hold four: `A3`, `A4`, `F1` and `F2`. All four were deleted rather
+ * than admitted, because that is what the entries turned out to say — `A3`/`A4`
+ * subtracted a target quota from a set of overlapping bands (never a partition,
+ * so never a positive target), `F1` required two distinct regions to share a
+ * candidate cell (always empty), and `F2` was a placeholder whose chain work the
+ * branch schemas and the deduction pool already do. Nothing unsound was lost:
+ * none of them could emit a mark. See `HANDOFF.md` section 14.
  */
-const NOT_REACHED: Record<string, string> = {
-  A3_region_rowBandPartition: 'unreachable as written: `otherBands` lists every overlapping contiguous band, so a band that strictly contains the target contributes the region\'s whole remaining quota and the subtraction can never leave a positive target',
-  A4_region_colBandPartition: 'the column twin of A3, with the same overlapping-band subtraction; no position can make the target quota positive',
-  F1_regionPairExclusion: 'unreachable as written: the two candidate sets are XA and XB from disjoint regions, so `candA.includes(candB cell)` is always empty and the rule can never emit a deduction',
-  F2_exclusivityChains: 'a deliberate no-op: `apply` always returns `[]` and the chain work is done by the deduction pool, so it cannot have an application to check',
-};
+
 
 describe('schema soundness', () => {
   it('every mark a schema emits is entailed by the board', async () => {
@@ -288,30 +290,22 @@ const schemas = [...new Map(
       }
     }
 
-    // A schema the corpus never reaches is a schema the oracle never checks.
-    // The list below is the admitted gap: an entry is a rule this file does not
-    // test, and it has to be removed when a position that reaches the rule is
-    // added to the corpus (the generator prints the coverage it achieved).
-    // Listing an entry that is reached also fails, so the table cannot rot.
+    // A schema the corpus never reaches is a schema the oracle never checks, so
+    // there is no admitted gap: every registered rule has to be reached by the
+    // corpus (directly, or through branch resolution for the branch schemas).
+    // When a rule cannot be reached the honest move is to delete it, which is
+    // what happened to A3/A4/F1/F2, not to list it here.
     for (const schema of schemas) {
       const reached = (applications.get(schema.id) ?? 0) > 0;
-      const admitted = NOT_REACHED[schema.id];
-      if (!reached && admitted === undefined) {
+      if (!reached) {
         findings.push({
           where: 'corpus',
           schema: schema.id,
           detail: 'never applied on any corpus position, so no claim of this schema was checked',
         });
       }
-      if (reached && admitted !== undefined) {
-        findings.push({
-          where: 'corpus',
-          schema: schema.id,
-          detail: 'listed in NOT_REACHED but the corpus reaches it; remove the entry',
-        });
-      }
     }
-    const untested = schemas.filter((schema) => NOT_REACHED[schema.id] !== undefined);
+    const untested = schemas.filter((schema) => (applications.get(schema.id) ?? 0) === 0);
 
     const summary =
       `corpus ${corpus.length} positions, ${schemas.length} schemas, ` +
@@ -329,11 +323,9 @@ const schemas = [...new Map(
     }
 
     expect(schemas.length).toBeGreaterThan(30);
-    // The admitted gap is allowed to shrink, not to grow silently: if this fails,
-    // the corpus lost coverage and the new entry has to be justified here.
-    // A3/A4 and F1/F2 are the four rules that cannot emit an application at all
-    // (see the table above); the corpus reaches every other schema.
-    expect(untested.length).toBeLessThanOrEqual(4);
+    // The corpus reaches every registered schema; if this fails, the corpus lost
+    // coverage or a rule that cannot fire got registered again.
+    expect(untested).toEqual([]);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);

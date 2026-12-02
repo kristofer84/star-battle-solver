@@ -1,4 +1,4 @@
-import type { ColumnBand, Region, RowBand } from '../model/types';
+import type { Region } from '../model/types';
 
 /**
  * Keep in sync with `getRegionBandQuota()` cutoff in `bandHelpers.ts`.
@@ -19,24 +19,6 @@ export const MAX_CANDIDATES_FOR_QUOTA = 16;
  * deadline (`SCHEMA_ATTEMPT_BUDGET_MS` in `techniques/schemaBased.ts`).
  */
 export const MAX_TIME_MS = 400;
-
-/**
- * Maximum number of expensive quota calls allowed per schema application.
- * Used to prevent excessive computation that could lock the UI.
- */
-export const MAX_QUOTA_CALLS = 50;
-
-export type RowBandRange = {
-  band: RowBand;
-  startRow: number;
-  endRow: number;
-};
-
-export type ColBandRange = {
-  band: ColumnBand;
-  startCol: number;
-  endCol: number;
-};
 
 export type BaseRegionBandInfo = {
   region: Region;

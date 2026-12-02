@@ -10,16 +10,12 @@ export * from './schemas/E1_candidateDeficit';
 export * from './schemas/E2_partitionedCandidates';
 export * from './schemas/A1_rowBandRegionBudget';
 export * from './schemas/A2_colBandRegionBudget';
-export * from './schemas/A3_regionRowBandPartition';
-export * from './schemas/A4_regionColBandPartition';
 export * from './schemas/C1_bandExactCages';
 export * from './schemas/C2_cagesRegionQuota';
 export * from './schemas/C3_internalCagePlacement';
 export * from './schemas/D1_rowColIntersection';
 export * from './schemas/D2_regionBandIntersection';
 export * from './schemas/D3_regionBandSqueeze';
-export * from './schemas/F1_regionPairExclusion';
-export * from './schemas/F2_exclusivityChains';
 export * from './schemas/B1_exclusiveRegionsRowBand';
 export * from './schemas/B2_exclusiveRegionsColBand';
 export * from './schemas/B3_exclusiveRowsInRegion';
@@ -67,8 +63,6 @@ import { E1Schema } from './schemas/E1_candidateDeficit';
 import { E2Schema } from './schemas/E2_partitionedCandidates';
 import { A1Schema } from './schemas/A1_rowBandRegionBudget';
 import { A2Schema } from './schemas/A2_colBandRegionBudget';
-import { A3Schema } from './schemas/A3_regionRowBandPartition';
-import { A4Schema } from './schemas/A4_regionColBandPartition';
 import { B1Schema } from './schemas/B1_exclusiveRegionsRowBand';
 import { B2Schema } from './schemas/B2_exclusiveRegionsColBand';
 import { B3Schema } from './schemas/B3_exclusiveRowsInRegion';
@@ -79,8 +73,6 @@ import { C3Schema } from './schemas/C3_internalCagePlacement';
 import { D1Schema } from './schemas/D1_rowColIntersection';
 import { D2Schema } from './schemas/D2_regionBandIntersection';
 import { D3RegionBandSqueezeSchema } from './schemas/D3_regionBandSqueeze';
-import { F1Schema } from './schemas/F1_regionPairExclusion';
-import { F2Schema } from './schemas/F2_exclusivityChains';
 import { G1Schema } from './schemas/G1_blockSingleStar';
 import { G2Schema } from './schemas/G2_unitExactFill';
 import { G3Schema } from './schemas/G3_lockedLine';
@@ -132,8 +124,6 @@ export function initSchemas() {
     E2Schema,
     A1Schema,
     A2Schema,
-    A3Schema,
-    A4Schema,
     B1Schema,
     B2Schema,
     B3Schema,
@@ -144,8 +134,6 @@ export function initSchemas() {
     C3Schema,
     D1Schema,
     D2Schema,
-    F1Schema,
-    F2Schema,
     G1Schema,
     G2Schema,
     G3Schema,

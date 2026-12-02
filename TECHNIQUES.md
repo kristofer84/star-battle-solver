@@ -16,7 +16,7 @@ Star Battle rules (10×10, 2-star variant):
 | Live rows | 1 | `liveTechniques` = `cheapTier` + `expensiveTier` |
 | Disabled rows | 0 | the field still exists; no row sets it |
 | Technique modules | 3 | `src/logic/techniques/` (`schema-based`, plus `explanationText.ts` and `shapePatternCatalog.ts` helpers) |
-| Registered schemas | 54 | `src/logic/schemas/index.ts` |
+| Registered schemas | 50 | `src/logic/schemas/index.ts` |
 | Branch-capable schemas | 4 | `G16`, `G27`, `G28`, `G32` |
 | Exhaustive-only schemas | 1 | `H1_allCompletions`, tier 5; `exhaustiveOnly`, run after the branch pass |
 | Techniques ported into the schema engine | 35 rows, 36 rules | `G1`-`G35` below |
@@ -26,6 +26,17 @@ Two cage rules were deleted rather than ported, both on soundness grounds measur
 a packing enumeration that is not a partition (the region's stars need not form one), and
 `C4_cageExclusion` read `getQuotaInBlock`'s 0 as "cannot use this block" when three of its four
 causes mean something else. Together they produced 8390 marks that a completion contradicts.
+
+Four more schemas were deleted for the opposite reason: they could never mark anything.
+`A3`/`A4` (region vs row/column-band quota) treated `enumerateRowBands`' every contiguous window
+as a partition of the region, so a superset band always contributed the region's whole remaining
+quota and the target could never be positive; `F1` (region-pair exclusion) required two distinct
+regions to share a candidate cell, which cannot happen — its sound half is `A1`/`B1`'s
+`quota: 0` branch; `F2` (chains of exclusivity) was a placeholder from its first commit, and the
+chain reasoning it named is done by `G27`, `G28` and `G16`. `A3`/`A4` were also the source of the
+`Quota call limit reached` console noise, because they ran the exact-quota search and discarded
+the answer. Deleting them removed 4 registry entries and 4 placeholder pattern files; the
+registered count above is after the deletion.
 
 Finned counting is **not implemented**. The `finned-counts` row was a 404-line body that
 returned `null` on its first statement and was deleted; the counting ground it claimed is
