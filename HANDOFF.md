@@ -219,18 +219,20 @@ probes from the four research agents were deleted.
 - Corpus coverage is a floor of 10 admitted entries and fails in both directions, so it cannot
   rot silently, but shrinking it is real work: each entry needs a position the corpus can reach.
 - Eight double-star rules in `src/specs/entanglements/10x10-2star-entanglements-triple-entanglements.json`
-  (8 of its 50 constrained rules, 28 occurrences each at most) list `ring_index=1` among their
-  `constraint_features`. `evaluateFeature` has no case for a parametrised `ring_index=N` name, so
-  it warns `Unknown constraint feature: ring_index=1` and returns false; `evaluateAllFeatures`
-  conjoins, so those rules can never fire. This is conservative, not unsound — a dead rule marks
-  nothing — but it is silent lost coverage, and it only shows up as console noise on a hint walk
-  over the bundled boards (`npx tsx scripts/probeOrder.mts --samples` prints it 12 times). Note
-  the same rules also carry `candidate_on_outer_ring` and `candidate_in_ring_1`, whose conjunction
-  already pins the candidate to the ring one cell in from the edge, so `ring_index=1` is very
-  likely redundant metadata; the fix is either to implement `ring_index=N` as
-  `min(row, col, size-1-row, size-1-col) === N` (which agrees with `candidate_in_ring_1` on every
-  cell) or to drop the token from the data, and either way the eight rules start marking and must
-  go through the soundness gate rather than being enabled blind.
+  (8 of its 50 constrained rules, 28 occurrences each at most) listed `ring_index=1` among their
+  `constraint_features`. `evaluateFeature` had no case for a parametrised `ring_index=N` name, so
+  it warned `Unknown constraint feature: ring_index=1` and returned false; `evaluateAllFeatures`
+  conjoins, so those rules could never fire. Conservative but silently dead coverage — it only
+  showed up as console noise on a hint walk over the bundled boards (`probeOrder.mts --samples`
+  printed it 12 times). Fixed in `6430197`: `ring_index=<n>` is now evaluated as
+  `min(row, col, size-1-row, size-1-col) === n`, which `tests/entanglementFeatures.test.ts` proves
+  equal to `candidate_in_ring_1` on all 100 cells of a 10x10 board, so the token was redundant
+  metadata rather than a different meaning. Malformed names still warn. Four of the eight rules
+  fire in measured positions (4/8, 48 marks over 35 positions, 0 refuted); the other four's star
+  pairs (`[[0,0],[0,3]]`) never occur in sampled walks. Soundness of all eight was checked by
+  placement (8736 placements over the 8 bundled defs, minimal boards): a rule's claim follows
+  from the star pair alone, so any superset position keeps it. Warns: 12, now 0; hint walks
+  unchanged.
 
 ## 10. Caveat on every measurement above
 
