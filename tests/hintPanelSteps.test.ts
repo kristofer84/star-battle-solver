@@ -65,7 +65,7 @@ describe('the hint panel keeps an explanation that has its own lines', () => {
 
     // No sentence-splitting list: the explanation is rendered as written.
     expect(host.querySelector('.hint-steps')).toBeNull();
-    const body = [...host.querySelectorAll('p')].map((element) => element.textContent ?? '').join('\n');
+    const body = Array.from(host.querySelectorAll('p')).map((element) => element.textContent ?? '').join('\n');
     expect(body).toContain('a) Rows 9–10 need 4 stars');
     expect(body).toContain('\nb) Rows 1–7 need 12 stars');
     // The letters are the ones the engine wrote, not a list's numbering.
