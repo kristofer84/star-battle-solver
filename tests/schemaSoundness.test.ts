@@ -63,7 +63,7 @@ const RUP_CROSS_CHECK_EVERY = 4;
  * so never a positive target), `F1` required two distinct regions to share a
  * candidate cell (always empty), and `F2` was a placeholder whose chain work the
  * branch schemas and the deduction pool already do. Nothing unsound was lost:
- * none of them could emit a mark. See `HANDOFF.md` section 14.
+ * none of them could emit a mark. See `specs/soundness-gate.md` section 14.
  */
 
 
@@ -315,7 +315,7 @@ const schemas = [...new Map(
     // exactly one mark anywhere is a rule whose geometry is barely exercised.
     const totalChecked = [...claimsChecked.values()].reduce((a, b) => a + b, 0);
     // Named, not asserted: this is the gate's tail, and it is the next piece of
-    // work (HANDOFF.md section 15). Six rules are checked by exactly one claim
+    // work (`specs/soundness-gate.md` section 15). Six rules are checked by exactly one claim
     // today - C2, G9, G23, G24, G25, G26 - which is enough to catch a broken
     // conclusion and not enough to catch a rule whose geometry is wrong in the
     // cells that position happens not to use. Failing here today would only mean
@@ -348,14 +348,14 @@ const schemas = [...new Map(
     // The corpus' checking volume, as a loose floor rather than a target. It is
     // 27,000 marks over 11 positions on an idle machine and 13,700 under a full
     // suite run, because the schemas carry wall-clock budgets and truncate when the
-    // machine is busy (HANDOFF.md section 10). A tight floor would therefore be a
+    // machine is busy (`specs/soundness-gate.md` section 10). A tight floor would therefore be a
     // flaky assertion, so this one only catches a corpus edit that drops the volume
     // by a factor of two; the exact number is printed in the summary.
     //
     // A per-schema floor would be the better guard — a rule checked by one claim is
     // barely exercised — but measuring it needs budget-free schema application,
     // which the engine does not offer. Recorded as the next gate improvement in
-    // HANDOFF.md section 17.
+    // `specs/soundness-gate.md` section 17.
     expect(totalChecked).toBeGreaterThanOrEqual(5000);
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);

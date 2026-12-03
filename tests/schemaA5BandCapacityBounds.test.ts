@@ -4,7 +4,7 @@
  * The board these cases are built on is Maho Yokota at the position the hint walk
  * reaches after its first move (R9C2 a cross), which is where a person solves two
  * cells in a minute and the rule set could solve none: R7C2 and R7C9 are crosses
- * by capacity arguments about rows 9-10, not by search. `HANDOFF.md` section 16
+ * by capacity arguments about rows 9-10, not by search. `specs/soundness-gate.md` section 16
  * records the arguments; these cases pin the rule, its sentences and the premise
  * checks that keep the bounds honest.
  *

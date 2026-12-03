@@ -34,7 +34,7 @@ a region that can place nothing in the band, a cell that blocks every out-of-ban
 needs, a region forced to exactly its out-of-band capacity, and a group whose assumed-empty
 out-of-band cells make the position inconsistent — all from packing capacity rather than search.
 It exists because a person solves Maho Yokota's second hint in a minute with an argument the rule
-set could not make; see `HANDOFF.md` section 16.
+set could not make; see `specs/soundness-gate.md` section 16.
 
 Four more schemas were deleted for the opposite reason: they could never mark anything.
 `A3`/`A4` (region vs row/column-band quota) treated `enumerateRowBands`' every contiguous window

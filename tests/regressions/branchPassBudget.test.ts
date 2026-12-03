@@ -34,7 +34,7 @@ import { EXAMPLE_REGIONS } from '../fixtures/exampleBoard';
  * Walking it was fragile in the way that matters: the walk is `findNextHint`, so
  * adding a rule changes the position, and a test whose *board* depends on the
  * rule set cannot say anything stable about the rule set. This grid is
- * `HANDOFF.md` section 6; `S` is a star, `x` a cross.
+ * `specs/soundness-gate.md` section 6; `S` is a star, `x` a cross.
  */
 const STALL_GRID = [
   '.....xSx.x',

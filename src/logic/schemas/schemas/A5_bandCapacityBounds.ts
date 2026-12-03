@@ -24,7 +24,7 @@
  * at most one of their four stars outside rows 9-10 (three pairwise-adjacent
  * cells), so regions G and H keep at most one star there, which crosses R7C2 and
  * R7C9 — two steps a person makes in a minute and the rule set could not make at
- * all. `HANDOFF.md` section 16 records the position and the three arguments.
+ * all. `specs/soundness-gate.md` section 16 records the position and the three arguments.
  *
  * ## Why this is not a search
  *

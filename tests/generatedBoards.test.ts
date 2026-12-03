@@ -18,7 +18,7 @@
  *
  * The full walk (one hint at a time, every mark proved by the oracle) runs on the
  * hardest boards only: a walk costs 0.2–2.7 s each, so the whole set would dominate the
- * suite. `HANDOFF.md` section 17 has the measurements.
+ * suite. `specs/soundness-gate.md` section 17 has the measurements.
  */
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/generatedBoards.json';

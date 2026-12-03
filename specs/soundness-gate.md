@@ -1,31 +1,38 @@
-# Handoff: soundness gate, and the one position the solver cannot cross
+# The soundness gate
 
-State as of 2026-12-02. Branch `soundness-oracle`, tip `857854d`, pushed to `origin`.
-`main` is at `e8677c9` and green.
+How the schema layer is checked, what that checking found, and what each finding cost. Read
+this before adding a rule, changing one, or trusting a hint sentence.
 
-Everything below was measured on this host, single process unless stated. Two research
-agents were still running when this was written (`subsystem-cover`, `hint-order`); their
-questions and acceptance criteria are in section 7, so a fresh host can finish or discard
-them.
+The short version: the hint verifier proves every mark by search before a hint is shown, and
+that is exactly why six misspellings in a row turned out to be *false rules* — a mark can be
+proved cell by cell while the sentence explaining it is false everywhere else. Everything here
+is the gate that sits beneath the verifier (`tests/schemaSoundness.test.ts`,
+`tests/helpers/soundnessOracle.ts`, `tests/fixtures/soundnessCorpus.json`,
+`src/logic/schemas/explanation/recheck.ts`), plus the rules it deleted and the two rules it
+made possible.
+
+Measurements are single process unless stated; see section 10 for what machine load does to
+them. Section numbers are stable — code comments refer to them.
 
 ---
 
-## 1. What the branch is
+## 1. Where this started
 
-Two commits, both on the same thread: a hint sentence read as incoherent, the rule behind it
-turned out to be false, and the same question then exposed the structural reason such rules
-survive.
+Two commits on one thread: a hint sentence read as incoherent, the rule behind it turned out
+to be false, and the same question then exposed the structural reason such rules survive.
 
 - `e8677c9` (on `main`): the `cageQuota` rule was unsound, not badly worded. Coverage was
   assumed and a lower bound (`getRegionBandQuota`) was spent as an exact quota. Measured
   before the fix: 699 applications, 1453 `forceEmpty` deductions over walks of the bundled
   boards, 654 contradicted by a completion.
-- `857854d` (branch tip): test the layer beneath the verifier, and delete two unsound cage
+- `857854d`: test the layer beneath the verifier, and delete two unsound cage
   rules. This is the substantive one, described in 3 and 4.
 
 ## 2. Commands
 
-    pnpm install                # not `npm install`: the tree is pnpm-lock'd (see below)
+Run from the repository root. Install with `pnpm install`, not `npm install`.
+
+    pnpm install                # the tree is pnpm-lock'd (see below)
     npm test                    # full suite; see section 5 for the expected 5 failures
     npm run test:fast           # everything except the slow set
     npm run test:slow           # includes tests/schemaSoundness.test.ts
@@ -35,11 +42,9 @@ survive.
     npm run corpus:soundness    # regenerate tests/fixtures/soundnessCorpus.json (~6 min)
     npx tsx scripts/probeCheck.mts   # print the stall position and its forced cells
 
-Install with `pnpm install`, not `npm install`. The repo tracks `pnpm-lock.yaml` and no
-`package-lock.json`, and `npm install` against a pnpm-built `node_modules` dies inside arborist
-(`TypeError: Cannot read properties of null (reading 'edgesOut')`). `tsx` used to come from a
-global binary, so `npm run soundness` failed with `tsx: not found` on a clean host; it is a
-devDependency now and the script is self-contained.
+The repo tracks `pnpm-lock.yaml` and no `package-lock.json`; `npm install` against a
+pnpm-built `node_modules` dies inside arborist (`TypeError: Cannot read properties of null
+(reading 'edgesOut')`). `tsx` is a devDependency, so `npm run soundness` works from a clone.
 
 ## 3. What is fixed, and how it is gated
 
@@ -104,7 +109,7 @@ contradicted by a completion: 6960 from C4, 1430 from C3.
 `getQuotaInBlock` and the `packing` reason kind went with them. Registered schemas: 53, of which
 4 are branch-capable (`G16`, `G27`, `G28`, `G32`).
 
-## 5. The consequence: one position, five tests that were failing
+## 5. The consequence the two deletions had: one position, five failing tests
 
 Those two rules were producing most of the solver's marks on the bundled boards, which the tests
 had been attributing to the rule set. Deleting them costs capability:
@@ -201,7 +206,7 @@ remaining cells were provable only by counting, and no local family reaches them
 numbers stand: a rule-shaped fragment needs 84 cells and 0.3-18 s, while one completion
 enumeration is 1.6 ms). That is now closed, in the way the sweep pointed at — see section 13.
 
-## 8. Working tree, not committed
+## 8. What the corpus walks
 
 `scripts/buildSoundnessCorpus.mts` now also walks the *example* board, not only `samplePuzzles`,
 so the position the fix depends on is inside the gate. The fixture has since been regenerated
@@ -243,7 +248,7 @@ probes from the four research agents were deleted.
   from the star pair alone, so any superset position keeps it. Warns: 12, now 0; hint walks
   unchanged.
 
-## 10. Caveat on every measurement above
+## 10. Every measurement here is load-sensitive
 
 The schema pass has a wall-clock budget (500 ms plain, 500 ms branch, 400 ms verdicts) and
 truncates when the machine is busy. With four research agents running, the same walk ended with
@@ -253,11 +258,10 @@ itself: the branch pass was starved by exactly this budget accounting, so load d
 measurement, it removed a hint that existed (section 7). Measure on an idle machine, and if a
 number here does not reproduce, check load before suspecting the rule.
 
-## 11. Next steps, in order
+## 11. The order the work went in
 
-1. ~~`npm test` and `npm run soundness` on the new host~~ — done, 628 passed at the time (649 now),
-   and the two host defects it exposed are fixed in `ff3ba8b` (install with pnpm; `tsx` is a
-   devDependency).
+1. ~~Green gates on a clean clone~~ — done, 628 passed at the time (705 now), and the two install
+   defects that surfaced are fixed in `ff3ba8b` (install with pnpm; `tsx` is a devDependency).
 2. ~~Close the two remaining stalls with the capped exhaustive tier~~ — done in `a1ac01a`, section
    13. Both bundled boards now walk to completion, as do all seven.
 3. Hint order was probed on the fixed tree (`npx tsx scripts/probeOrder.mts`, idle machine).
@@ -281,19 +285,19 @@ number here does not reproduce, check load before suspecting the rule.
 Six spelling fixes in a row turned out to be rule defects, and the verifier hid each one by
 proving the cells. The lesson recorded in `specs/schema-engine.md` is that the layer beneath the
 verifier needs its own gate, because a hint that is proved cell by cell can still be explained by
-a rule that is false everywhere else. The branch is that gate plus the two deletions it forced.
-The cost, lost capability on five tests, is the true price of the rule set that was in the
-tree, not a regression introduced by the gate.
+a rule that is false everywhere else. This document is that gate plus the two deletions it
+forced. The cost, lost capability on five tests at the time, was the true price of the rule set
+that was in the tree, not a regression introduced by the gate.
 
-## 13. Second pass on the new host (2026-12-02, later)
+## 13. Follow-up pass: install, hint order, dead rules, gaps, and the exhaustive tier
 
-Picking the branch up on a fresh machine, in order:
+The work, in the order it happened:
 
-- `ff3ba8b` the documented first commands did not work here: the repo is pnpm-lock'd with no
+- `ff3ba8b` the install instructions were wrong for this repo: it is pnpm-lock'd with no
   `package-lock.json`, and `npm install` against a pnpm-built `node_modules` dies in arborist
   (`Cannot read properties of null (reading 'edgesOut')`); `npm run soundness` failed with
-  `tsx: not found` because `tsx` was never a dependency, only a global binary on the old host.
-  `tsx` is a devDependency now and section 2 says pnpm.
+  `tsx: not found` because `tsx` was never a dependency, only a global binary on the machine the
+  work started on. `tsx` is a devDependency now and section 2 says pnpm.
 - `10bc25f`, `0b38e33` docs: the hint-order question (section 11.3) and a rule that could not
   fire. Both are measurements, not changes to the pipeline.
 - `6430197` the eight `ring_index=1` rules now evaluate (section 9). Ring index is
@@ -346,14 +350,14 @@ Suite at the tip of this pass: 103 files, 649 passed, 1 skipped; `npx vue-tsc --
 four dead schemas, and the corpus' mark volume fell from 4250 to 1713 as a side effect of the
 coverage-first selection (section 3).
 
-## 14. The four dead rules: what they meant, and their deletion
+## 14. Four rules that could not mark anything: what they meant, and their deletion
 
 After section 13 the last open question was what to do with `A3`, `A4`, `F1`, `F2`, the four
 schemas the gate could not reach. The intent was recovered before deleting them, because the
 design document all four were written against (`star-battle-schema-spec.md`, cited by
 `src/logic/schemas/README.md`) was never committed — not on this branch, not on any branch, not
-in the handoff folder. What follows is from the original `dc68466` bodies, the commits that
-narrowed them, and the explanation kinds they fed.
+anywhere. What follows is from the original `dc68466` bodies, the commits that narrowed them,
+and the explanation kinds they fed.
 
 **`A3` / `A4` — "Region vs Row/Column-Band Star Quota (Internal Partition)".** Intent, from the
 original header and body comment: "Inside a region, its cells are partitioned by row bands. If
@@ -567,8 +571,8 @@ Maho Yokota's walk now reads:
                        assuming none of them is a star would leave region G with 1 cell for the
                        2 stars it still needs. R7C9 touches all of them
 
-Hints 2 and 3 are new capability in a place the handoff had written off; hints 6 and 7 are the two
-the reader found. Cost: the walk of Maho Yokota goes from 1.0 s to 3.3 s, because the rule runs
+Hints 2 and 3 are new capability where the rule set had none; hints 6 and 7 are the two a reader
+found by hand. Cost: the walk of Maho Yokota goes from 1.0 s to 3.3 s, because the rule runs
 whenever tiers 1–2 above it stay silent and costs 20–120 ms there; the other boards move from
 0.3–0.7 s to 1.5–2.4 s. That is the price of 15–26 teachable hints per board, and it is inside the
 plain pass's budget (the rule stops cleanly and reports `stoppedByBudget` if its own ceiling is

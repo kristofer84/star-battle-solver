@@ -14,7 +14,7 @@
  *   - that the two bundled boards which used to stall now finish.
  *
  * The stall used to stop the pipeline at 1 and 26 hints respectively, with 99 and
- * 74 undecided cells that only counting could decide (HANDOFF.md §6/§7). The
+ * 74 undecided cells that only counting could decide (`specs/soundness-gate.md` §6/§7). The
  * numbers in the last cases are those before/after values.
  */
 import { describe, expect, it } from 'vitest';

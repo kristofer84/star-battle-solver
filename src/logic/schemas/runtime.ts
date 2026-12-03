@@ -646,7 +646,7 @@ export async function findBranchSchemaApplication(
  * The last thing tried, and the only pass that searches rather than reasons.
  * Everything local has already declined the position by the time this runs
  * (`findBestSchemaApplication` calls it after the branch pass), and the sweep in
- * `HANDOFF.md` §6 measured that on the two bundled boards that used to stall no
+ * `specs/soundness-gate.md` §6 measured that on the two bundled boards that used to stall no
  * local family reaches them while one enumeration decides every undecided cell.
  *
  * Silent in four situations, and the difference matters:

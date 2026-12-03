@@ -5,7 +5,7 @@
  * above it argues from a unit, a band, a block or a pattern; this one enumerates
  * the board's completions and keeps what *all of them* agree on. It exists
  * because two bundled boards stall with provable cells left and the subsystem
- * sweep in the handoff (`HANDOFF.md` §6/§7) measured that no local family reaches
+ * sweep in the handoff (`specs/soundness-gate.md` §6/§7) measured that no local family reaches
  * them: a rule-shaped fragment needs 84 cells and 0.3-18 s, while one completion
  * enumeration is 1.6 ms.
  *

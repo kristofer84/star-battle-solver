@@ -491,6 +491,7 @@ console.log('[DEBUG] YourTechnique:', {
 - **Requirements**: `specs/requirements.md` - Detailed requirements
 - **Schema Documentation**: `src/logic/schemas/README.md` - Schema system docs
 - **Schema Migration**: `specs/schema-engine.md` - Target state and port order for moving the remaining techniques into the schema engine
+- **Soundness Gate**: `specs/soundness-gate.md` - How the schema layer is checked (oracle, corpus, premise recheck), what the gate found and deleted, the measurements, and why a proved cell can still carry a false sentence. Read this before adding a rule or trusting a hint sentence.
 - **Technique Reference**: `TECHNIQUES.md` - Current registry counts, the ported-schema list, and a description of each rule
 - **Entanglement Docs**: `ENTANGLEMENT.md` - Entanglement pattern format
 
