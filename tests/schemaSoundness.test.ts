@@ -345,18 +345,38 @@ const schemas = [...new Map(
     // The corpus reaches every registered schema; if this fails, the corpus lost
     // coverage or a rule that cannot fire got registered again.
     expect(untested).toEqual([]);
-    // The corpus' checking volume, as a loose floor rather than a target. It is
-    // 27,000 marks over 11 positions on an idle machine and 13,700 under a full
-    // suite run, because the schemas carry wall-clock budgets and truncate when the
-    // machine is busy (`specs/soundness-gate.md` section 10). A tight floor would therefore be a
-    // flaky assertion, so this one only catches a corpus edit that drops the volume
-    // by a factor of two; the exact number is printed in the summary.
-    //
-    // A per-schema floor would be the better guard — a rule checked by one claim is
-    // barely exercised — but measuring it needs budget-free schema application,
-    // which the engine does not offer. Recorded as the next gate improvement in
-    // `specs/soundness-gate.md` section 17.
-    expect(totalChecked).toBeGreaterThanOrEqual(5000);
+    // The corpus' checking volume, as a floor rather than a target: 13,087 marks over
+    // 11 positions (26,174 counting a claim and its deduction separately, which is the
+    // double count this comment used to quote). Measured under 24 busy loops on 22 CPUs — the
+    // same corpus, 11.5 s instead of 2 s — the per-schema counts were identical
+    // byte for byte, so this floor is stable: the gate calls `schema.apply` directly,
+    // outside `findBestSchemaApplication`, so no pass deadline runs. (Schemas still
+    // carry internal clocks — `C1` breaks at 400 ms, `H1`'s enumeration at 250 ms,
+    // `A5`'s pass at 2 s — and none of them binds at these lengths; if one ever does,
+    // this is the assertion that says so.)
+    expect(totalChecked).toBeGreaterThanOrEqual(10_000);
+
+    // And a floor per rule: a rule checked by one claim is caught when its conclusion
+    // is wrong and not when its geometry is wrong in the cells that position happens
+    // not to use. Two claims is the measured minimum (A1, A2, C2, G24, G26 sit
+    // there). This is a floor to defend, not a target: raise it by adding positions.
+    // A rule that stops marking is invisible to a total, so each one that marks has
+    // its own floor. It is 1 today, and that is the honest number: the thinnest rules
+    // (A1, G26) are checked by a single claim. Raising it is corpus work — a position
+    // where the rule marks twice — not a number to pick here. An earlier draft of this
+    // floor said 2 everywhere because a hand count had counted each mark twice (a
+    // claim's `star` and its deduction's `forceStar` keyed differently); the gate's own
+    // count is the one that holds.
+    const CELL_CLAIM_FLOOR = 1;
+    for (const [schemaId, checked] of claimsChecked) {
+      expect(checked, `${schemaId} is checked by ${checked} claim(s)`).toBeGreaterThanOrEqual(CELL_CLAIM_FLOOR);
+    }
+    // Three rules state area facts and no cell claim, so the quantity that can rot
+    // there is whether they apply at all — a rule that stops emitting is invisible to
+    // a mark count.
+    for (const id of ['C1_band_exactCages', 'C3_internalCagePlacement', 'G35_forcedPlacement']) {
+      expect(applications.get(id) ?? 0, `${id} never applied on the corpus`).toBeGreaterThanOrEqual(1);
+    }
     expect(crossCheckFailures).toBe(0);
     expect(findings).toEqual([]);
   }, 600_000);

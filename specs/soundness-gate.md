@@ -230,8 +230,13 @@ probes from the four research agents were deleted.
   stall position now answers through, so this was not cosmetic.
 - The admitted list is now empty. The four rules that could not produce an application at all
   were deleted rather than listed (section 14).
-- Corpus coverage is a floor of 10 admitted entries and fails in both directions, so it cannot
-  rot silently, but shrinking it is real work: each entry needs a position the corpus can reach.
+- Corpus coverage is a floor and fails in both directions, so it cannot rot silently. The per-rule
+  floor is 1 claim today (see section 15): the thinnest rules (A1, G26) mark once on the whole
+  corpus, which is enough to catch a wrong conclusion and not enough to catch a rule whose geometry
+  is wrong in the cells that position happens not to use.
+- The gate's one budget-sensitive place in principle is the branch pass: `branch()` for `G16`/`G32`
+  runs propagation per candidate cell, so a per-position cap would belong inside the test rather
+  than in the runtime. No cap is needed at these positions today, and none is added.
 - Eight double-star rules in `src/specs/entanglements/10x10-2star-entanglements-triple-entanglements.json`
   (8 of its 50 constrained rules, 28 occurrences each at most) listed `ring_index=1` among their
   `constraint_features`. `evaluateFeature` had no case for a parametrised `ring_index=N` name, so
