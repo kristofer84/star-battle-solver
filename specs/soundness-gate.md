@@ -278,7 +278,9 @@ number here does not reproduce, check load before suspecting the rule.
    schemas (`659e81b`). What is left of that item is not coverage but a decision: the four
    remaining schemas cannot emit a deduction at all, so the choice is to delete them like `C3`/`C4`
    or to fix the rules they were meant to be (section 13).
-5. Merge `soundness-oracle` to `main` once (1) is green — (1) is green.
+5. ~~Merge to `main` once (1) is green~~ — done, and the review branch is deleted: the work was
+   carried on `soundness-oracle` while it was being reviewed, and there is one branch now. `main`
+   is the gate.
 
 ## 12. Why this shape and not "fix the wording"
 
