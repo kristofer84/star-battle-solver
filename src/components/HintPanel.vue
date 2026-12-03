@@ -159,6 +159,17 @@ const proofText = computed(() => {
   return idx >= 0 ? props.hint.explanation.substring(idx + PROOF_SEPARATOR.length) : null;
 });
 
+/**
+ * Whether the explanation carries its own line structure.
+ *
+ * Some explanations are prose and read better split into sentences, one per list
+ * item (that is the `<ol>` below). Others state their argument as lettered
+ * sub-steps — A5's capacity chains do — and splitting those on ". " throws the
+ * structure away and renumbers the pieces, which is what made the sub-steps run
+ * together into one paragraph. A narrative with newlines is rendered as written.
+ */
+const hasExplicitLines = computed(() => mainExplanation.value.includes('\n'));
+
 // Split main explanation into sentences for step-by-step readability
 const explanationSentences = computed(() => {
   const text = mainExplanation.value;
@@ -279,8 +290,9 @@ const hiddenDeductionCount = computed(() =>
 
       <p v-if="actionLine" class="hint-action">{{ actionLine }}</p>
 
-      <!-- Main explanation as numbered steps when multiple sentences -->
-      <ol v-if="explanationSentences.length > 1" class="hint-steps">
+      <!-- Prose is split into sentences; a narrative that carries its own lines is
+           left alone, so lettered sub-steps keep their breaks and their letters. -->
+      <ol v-if="!hasExplicitLines && explanationSentences.length > 1" class="hint-steps">
         <li v-for="(sentence, idx) in explanationSentences" :key="`step-${idx}`">
           <template v-for="(part, pIdx) in parseTextWithPatternIds(sentence)" :key="pIdx">
             <span v-if="part.isPatternId"
