@@ -92,7 +92,17 @@ export interface CapacityWitness {
  */
 export type AssumptionChain =
   | { kind: 'bandTaken'; band: Band; regions: number[]; need: number }
-  | { kind: 'capZero'; band: Band; region: number; cells: CellId[]; rem: number }
+  | {
+      kind: 'capZero';
+      band: Band;
+      region: number;
+      cells: CellId[];
+      rem: number;
+      /** The band's remaining stars, and what the other regions must place there. */
+      need: number;
+      committed: number;
+      committedBy: number[];
+    }
   | {
       kind: 'forced';
       band: Band;
@@ -110,6 +120,11 @@ export type AssumptionChain =
       outside?: CellId[];
       /** `blocksOutside`: what the marked cell touches. */
       touched?: CellId[];
+      /** `blocksOutside`: the region's cap in the band, which is why it needs them outside. */
+      inBandCap?: number;
+      /** `blocksOutside`: the band's need and the regions that commit to it. */
+      need?: number;
+      committedBy?: number[];
       needed?: number;
     };
 
@@ -124,6 +139,8 @@ export type BandCapacityMark =
       need: number;
       /** What the other regions are committed to in the band. */
       committed: number;
+      /** The regions those commitments belong to, for the sentence. */
+      committedBy: number[];
       /** The region's remaining stars when the bound was computed (for narration). */
       rem: number;
     }
@@ -140,6 +157,8 @@ export type BandCapacityMark =
       outsideNeed: number;
       /** The region's remaining stars when the bound was computed (for narration). */
       rem: number;
+      /** The regions whose commitments produced the cap, for the sentence. */
+      committedBy: number[];
       /** The region's out-of-band candidates the marked cell touches. */
       outside: CellId[];
     }
@@ -447,7 +466,16 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
       if (existing && existing.kind === 'capZero') {
         existing.cells.push(mark.cell);
       } else {
-        chain.push({ kind: 'capZero', band: mark.band, region: mark.region, cells: [mark.cell], rem: mark.rem });
+        chain.push({
+          kind: 'capZero',
+          band: mark.band,
+          region: mark.region,
+          cells: [mark.cell],
+          rem: mark.rem,
+          need: mark.need,
+          committed: mark.committed,
+          committedBy: mark.committedBy,
+        });
       }
       continue;
     }
@@ -478,6 +506,22 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
       continue;
     }
     if (mark.kind === 'blocksOutside') {
+      // One argument covers every cell it marks: if `outside` is the region's whole
+      // set of out-of-band cells, every cell touching all of them is a cross for the
+      // same reason. Merge them, so the sentence says it once.
+      const existing = chain.find(
+        (link) =>
+          link.kind === 'forced' &&
+          link.value === 'cross' &&
+          link.region === mark.region &&
+          link.band.kind === mark.band.kind &&
+          link.band.indices.join(',') === mark.band.indices.join(',') &&
+          (link.touched ?? []).join(',') === mark.outside.join(','),
+      );
+      if (existing && existing.kind === 'forced') {
+        existing.cells.push(mark.cell);
+        continue;
+      }
       chain.push({
         kind: 'forced',
         band: mark.band,
@@ -487,6 +531,10 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
         touched: mark.outside,
         needed: mark.outsideNeed,
         rem: mark.rem,
+        // Why it has to place them outside: its cap in the band, and who produced it.
+        inBandCap: mark.inBandCap,
+        need: mark.need,
+        committedBy: mark.committedBy,
       });
     }
   }
@@ -649,6 +697,12 @@ function marksForBand(
           region: info.region,
           need,
           committed: committedFor(info.region),
+          // Only the regions that actually commit something: the sentence names them
+          // as the source of the band's stars, and a region with a zero lower bound
+          // contributes nothing to that claim.
+          committedBy: infos
+            .filter((other) => other.region !== info.region && other.lower > 0)
+            .map((other) => other.region),
           rem: info.rem,
         });
       }
@@ -680,6 +734,9 @@ function marksForBand(
           inBandCap: info.cap,
           outsideNeed,
           rem: info.rem,
+          committedBy: infos
+            .filter((other) => other.region !== info.region && other.lower > 0)
+            .map((other) => other.region),
           outside: info.out,
         });
       }

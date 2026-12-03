@@ -205,6 +205,17 @@ describe('the claims state what the bounds actually are', () => {
     expect(sentence).toContain(witnessLabel);
     // The witness's own cells are told apart from the stars they can pack.
     expect(sentence).toMatch(new RegExp(`${witness!.cells.length} cells? .* can hold only ${witness!.capacity}`));
+    // Every step states the premise it depends on, not just its conclusion: the
+    // band's need and which regions must supply it, the region's cap and remaining
+    // stars, and the cells its marks rule out. A reader asked for exactly this after
+    // the first version said "region G needs 1 star outside rows 1-7" with no way to
+    // check it.
+    // Steps are numbered, and each one cites the band, who supplies it, the region's
+    // remaining stars and where they can go.
+    expect(sentence).toMatch(/(^|\n)\d+\. /);
+    expect(sentence).toMatch(/must place (all of them|all but \d+) there/);
+    expect(sentence).toMatch(/it still needs \d+ star/);
+    expect(sentence).toMatch(/so (its only cell outside is|its cells outside are)/);
     // And the mark itself closes the sentence.
     expect(sentence).toMatch(/R2C7 touches both of R3C7 and R3C8, so R2C7 must be a cross/);
   });

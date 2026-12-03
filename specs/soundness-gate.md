@@ -634,6 +634,23 @@ witness's own region, and the forced stars whose stars touch the witness's remai
 pins that no chain decides a cell twice and that no star in the chain sits in the witness's remaining
 cells — the exact shape of the defect above.
 
+**Each step then had to cite its premise, because a conclusion is not a step.** A reader pushed on
+the second version: "region G still needs 1 star and its only cell outside rows 1–7 is R8C4" asserts
+a bound nobody can check. Every link now carries the numbers it was derived from — the band's need,
+the regions that must supply it (`committedBy`, only the ones with a non-zero lower bound), the
+region's cap, its remaining stars, the cells it has outside — and the sentence states them:
+
+> 1. Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at
+>    most 1 inside rows 9–10; it still needs 2 stars, so its cells outside are R7C10 and R8C10 — and
+>    R8C9 touches both of them, so it is a cross.
+> 2. Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there, so region G
+>    can place nothing inside rows 1–7; it still needs 1 star, so its only cell outside is R8C4 — and
+>    R9C3 and R9C5 each touch it, so they are crosses.
+
+Links that share one argument (the cells a single outside-bound rules out) are merged so the
+argument is stated once, and a test requires the premise phrases — "must place all of them there",
+"it still needs N stars", "its only cell outside is" — to be present in the rendered steps.
+
 ## 17. A generator that proves uniqueness, and what shape does not buy
 
 The corpus needs positions the bundled boards do not contain, and the way to get

@@ -432,10 +432,10 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
         `${reason.assumed.length === 1 ? 'is' : 'are'} ${assumed}, which can take at most ${reason.outsideCap}, ` +
         `so at least ${reason.groupLower} of the band's ${reason.need} must be inside it`;
       const witness = reason.witness;
-      const witnessRegion = witness ? regionListLabel([witness.region]) : 'a region';
+      const witnessName = witness ? regionListLabel([witness.region]) : 'a region';
       const witnessCells = witness ? cellListLabel(witness.cells, size, 6) : '';
       const cost = witness
-        ? `${witnessRegion} is left with ${witness.cells.length} ${cellWord(witness.cells.length)} ` +
+        ? `${witnessName} is left with ${witness.cells.length} ${cellWord(witness.cells.length)} ` +
           `(${witnessCells}) that can hold only ${witness.capacity} ${starWord(witness.capacity)}, ` +
           `for the ${witness.needed} ${starWord(witness.needed)} it needs`
         : 'the position becomes unplaceable';
@@ -458,6 +458,9 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       // witness's remaining set, and (d) the forced stars whose stars touch those
       // cells — those are the marks that take a cell away with no mark of its own.
       const witnessCellSet = new Set(witness?.cells ?? []);
+      const witnessRegionCells = new Set(
+        witness ? state.regions.find((entry) => entry.id === witness.region)?.cells ?? [] : [],
+      );
       const adjacency = (a: number, b: number): boolean => {
         const rowA = Math.floor(a / size);
         const colA = a % size;
@@ -506,41 +509,74 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
           return link.region === (witness?.region ?? -1);
         }
         if (link.kind !== 'forced') return false;
+        // A star matters when it takes a witness cell away; a cross matters when it
+        // is one of the witness's own cells, which is what empties the region.
         if (link.value === 'star') return link.cells.some(touchesWitness);
-        return link.cells.some((cell) => witnessCellSet.has(cell)) || link.cells.some(touchesWitness);
+        return link.cells.some((cell) => witnessRegionCells.has(cell)) || link.cells.some(touchesWitness);
       });
       // Keep the order the run produced, and cap it: five links is already a long
       // hint, and the remaining ones are the same bound applied elsewhere.
+      // Each step states its own premise. "region I can place no stars in row 9" is
+      // a conclusion; what makes it true is that row 9 needs k stars and the other
+      // regions must place k of them there. Same for a packing ("it has to fit
+      // exactly k in these cells") and for an outside bound ("its cap in the band is
+      // 0, so the star it needs cannot go there"). The reader asked for exactly
+      // this: after step 1, show that C must use R5C1, that R5C1's star crosses two
+      // of G's cells, and how many stars G still needs before calling R8C4 its only
+      // option.
       const steps: string[] = [];
-      for (const link of kept) {
-        if (steps.length >= 5) break;
-        if (link.kind === 'capZero') {
-          const cells = cellListLabel(link.cells, size, 5);
-          const many = link.cells.length > 1;
-          steps.push(
-            `${regionListLabel([link.region])} can place no stars in ${bandText(link.band)}, so ` +
-              `${many ? `its ${link.cells.length} cells there are crosses` : 'its cell there is a cross'} (${cells})`,
-          );
-          continue;
+      const neighbourCells = (cell: number, size2: number): number[] => {
+        const row = Math.floor(cell / size2);
+        const col = cell % size2;
+        const out: number[] = [];
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if (dr === 0 && dc === 0) continue;
+            const r = row + dr;
+            const c = col + dc;
+            if (r < 0 || r >= size2 || c < 0 || c >= size2) continue;
+            out.push(r * size2 + c);
+          }
         }
+        return out;
+      };
+      const witnessRegion = witness?.region ?? -1;
+      for (const link of kept) {
+        if (steps.length >= 6) break;
         if (link.kind !== 'forced') continue;
         const cells = cellListLabel(link.cells, size, 4);
         const many = link.cells.length > 1;
+        const verb = many ? 'are' : 'is';
         if (link.touched) {
-          // State what the reader needs: where the region's remaining stars can go,
-          // not a share of them. "Needs 1 star outside rows 1-7" is true of the
-          // snapshot the bound was computed on, but it reads as a puzzle of its own;
-          // "its only cell there is R8C4" is the fact the mark turns on.
+          // Three facts: what the band needs and who must supply it, what that
+          // leaves this region inside, and where its remaining stars therefore go.
+          // Then the cells the mark rules out, with the right number agreement.
           const touched = cellListLabel(link.touched, size, 4);
-          const where =
+          const marks = cellListLabel(link.cells, size, link.cells.length);
+          const source =
+            (link.committedBy?.length ?? 0) > 0
+              ? ` and ${regionListLabel(link.committedBy ?? [])} must place ${link.inBandCap === 0 ? 'all of them' : `all but ${link.inBandCap}`} there`
+              : '';
+          const bound =
+            link.need !== undefined
+              ? `${bandText(link.band).replace(/^./, (letter) => letter.toUpperCase())} need${link.need === 1 ? 's' : ''} ` +
+                `${link.need} ${starWord(link.need)}${source}`
+              : 'the band\'s stars are spoken for';
+          const cap =
+            link.inBandCap === 0
+              ? `nothing inside ${bandText(link.band)}`
+              : `at most ${link.inBandCap} inside ${bandText(link.band)}`;
+          const target =
             link.touched.length === 1
-              ? `its only cell outside ${bandText(link.band)} is ${touched}`
-              : `its cells outside ${bandText(link.band)} are ${touched}, and it has to place ` +
-                `${link.needed} ${starWord(link.needed ?? 1)} in ${link.touched.length === 2 ? 'them' : 'them all'}`;
+              ? 'it'
+              : link.touched.length === 2
+                ? 'both of them'
+                : `all ${link.touched.length} of them`;
           steps.push(
-            `${regionListLabel([link.region])} still needs ${link.rem} ${starWord(link.rem)} and ${where}, ` +
-              `so ${cells} ${many ? 'touch' : 'touches'} ${link.touched.length === 1 ? 'it' : 'all of them'} ` +
-              `and ${many ? 'cannot be stars' : 'cannot be a star'}`,
+            `${bound}, so ${regionListLabel([link.region])} can place ${cap}; it still needs ${link.rem} ${starWord(link.rem)}, ` +
+              `so ${link.touched.length === 1 ? `its only cell outside is ${touched}` : `its cells outside are ${touched}`} — ` +
+              `and ${many ? `${marks} each` : marks} touch${many ? '' : 'es'} ${target}, ` +
+              `so ${many ? 'they are crosses' : 'it is a cross'}`,
           );
           continue;
         }
@@ -550,8 +586,24 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
             `and ${link.value === 'star' ? `every way of doing it uses ${cells}` : `no way of doing it uses ${cells}`}, ` +
             `so ${cells} ${many ? (link.value === 'star' ? 'are stars' : 'are crosses') : link.value === 'star' ? 'is a star' : 'is a cross'}`,
         );
+        // A star also takes cells by adjacency; those marks are not in the chain
+        // because they are not deductions, just consequences. Say them out loud
+        // when they land in the witness's region, which is what the conclusion
+        // counts on.
+        if (link.value === 'star' && witnessRegion >= 0) {
+          const hit = link.cells
+            .flatMap((cell) => neighbourCells(cell, size))
+            .filter((cell) => state.regions.find((entry) => entry.id === witnessRegion)?.cells.includes(cell))
+            .filter((cell) => !link.cells.includes(cell));
+          const unique = [...new Set(hit)];
+          if (unique.length > 0) {
+            steps.push(
+              `the star at ${cells} touches ${cellListLabel(unique, size, 4)} of ` +
+                `${regionListLabel([witnessRegion])}, so ${unique.length === 1 ? 'that cell is a cross' : 'those cells are crosses'}`,
+            );
+          }
+        }
       }
-
       const hypothesis = `Assume ${reason.assumed.length === 1 ? assumed : 'none of ' + assumed} ${reason.assumed.length === 1 ? 'is a cross' : 'is a star'}.`;
       const numbered = steps.map((step, index) => `${index + 1}. ${step}.`).join('\n');
       const opening = `${band.charAt(0).toUpperCase()}${band.slice(1)} need${reason.need === 1 ? 's' : ''} ${reason.need} ${starWord(reason.need)}: ${bound}.`;
