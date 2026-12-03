@@ -210,15 +210,19 @@ describe('the claims state what the bounds actually are', () => {
     // stars, and the cells its marks rule out. A reader asked for exactly this after
     // the first version said "region G needs 1 star outside rows 1-7" with no way to
     // check it.
-    // Sub-steps are lettered (a, b, c …) rather than numbered, so they cannot be
-    // confused with the hint's own place in a walk. Each cites the band, who
-    // supplies it, the region's remaining stars and where they can go.
-    expect(sentence).toMatch(/(^|\n)[a-z]\) /);
+    // Main steps are numbered 1-3; the hypothesis's consequences are lettered
+    // sub-steps separated by a blank line, so they cannot be read as the walk's own
+    // numbering. Each cites the band, who supplies it, the region's remaining stars
+    // and where they can go.
+    expect(sentence).toMatch(/^1\. Rows 1.2 need 4 stars/m);
+    expect(sentence).toMatch(/^2\. Assume none of R3C7 and R3C8 is a star\.$/m);
+    expect(sentence).toMatch(/^3\. That leaves region/m);
+    expect(sentence).toMatch(/(^|\n\n)[a-z]\) /);
     expect(sentence).toMatch(/must place (all of them|all but \d+) there/);
     expect(sentence).toMatch(/it still needs \d+ star/);
     expect(sentence).toMatch(/so (its only cell outside is|its cells outside are)/);
     // And the mark itself closes the sentence.
-    expect(sentence).toMatch(/R2C7 touches both of R3C7 and R3C8, so R2C7 must be a cross/);
+    expect(sentence).toMatch(/So R2C7 touches both of R3C7 and R3C8 and must be a cross/);
   });
 
   it('never states a step that contradicts the witness', () => {

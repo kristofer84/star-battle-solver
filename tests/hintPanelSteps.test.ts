@@ -50,14 +50,15 @@ describe('the hint panel keeps an explanation that has its own lines', () => {
     // breaks and renumbered the steps — so the sub-steps ran together into one
     // paragraph.
     const explanation = [
-      'Rows 1–2 need 4 stars: regions A and B hold 4 stars between them, so at least 3 of the band\u2019s 4 must be inside it.',
+      '1. Rows 1\u20132 need 4 stars: regions A and B hold 4 stars between them, so at least 3 of the band\u2019s 4 must be inside it.',
       '',
-      'Assume none of R3C7 and R3C8 is a star.',
+      '2. Assume none of R3C7 and R3C8 is a star.',
       '',
-      'a) Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at most 1 inside rows 9–10.',
-      'b) Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there.',
+      'a) Rows 9\u201310 need 4 stars and regions H and I must place all but 1 there, so region J can place at most 1 inside rows 9\u201310.',
       '',
-      'So region I is left with 1 cell (R10C5) that can hold only 1 star.',
+      'b) Rows 1\u20137 need 12 stars and regions A, B, D, E and F must place all of them there.',
+      '',
+      '3. That leaves region I with 1 cell (R10C5) that can hold only 1 star, for the 2 stars it needs \u2014 impossible.',
     ].join('\n');
 
     const host = mountPanel(hintWith(explanation));
@@ -66,10 +67,12 @@ describe('the hint panel keeps an explanation that has its own lines', () => {
     // No sentence-splitting list: the explanation is rendered as written.
     expect(host.querySelector('.hint-steps')).toBeNull();
     const body = Array.from(host.querySelectorAll('p')).map((element) => element.textContent ?? '').join('\n');
+    // The engine's own numbering survives: steps 1-3, and the sub-steps a) b).
+    expect(body).toContain('1. Rows 1–2 need 4 stars');
+    expect(body).toContain('2. Assume none of R3C7 and R3C8 is a star.');
     expect(body).toContain('a) Rows 9–10 need 4 stars');
-    expect(body).toContain('\nb) Rows 1–7 need 12 stars');
-    // The letters are the ones the engine wrote, not a list's numbering.
-    expect(body).not.toMatch(/(^|\n)\s*1\.\s/);
+    expect(body).toContain('\n\nb) Rows 1–7 need 12 stars');
+    expect(body).toContain('3. That leaves region I');
   });
 
   it('still splits a single-paragraph prose explanation into steps', async () => {

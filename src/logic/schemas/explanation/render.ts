@@ -604,17 +604,35 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
           }
         }
       }
+      // The explanation is a short numbered argument, with the hypothesis's
+      // consequences as lettered sub-steps (separated by a blank line, because each
+      // is a consequence of the one before it, not a continuation of a sentence):
+      //
+      //   1. the bound the rule computed
+      //   2. the hypothesis, and what it forces
+      //      a) …   b) …   c) …
+      //   3. the contradiction and the mark
+      //
+      // The numbering is written here rather than left to the panel's sentence list:
+      // that list splits prose on ". " and renumbers, which is why the steps lost
+      // their letters and their line breaks in the first place.
       const hypothesis = `Assume ${reason.assumed.length === 1 ? assumed : 'none of ' + assumed} ${reason.assumed.length === 1 ? 'is a cross' : 'is a star'}.`;
-      // Lettered, not numbered: a hint's argument has sub-steps and the reader is
-      // meant to follow them in order, and letters keep them from reading as the
-      // hint's own sequence ("hint 2" of a walk). Six steps fit a-f.
-      const numbered = steps.map((step, index) => `${String.fromCharCode(97 + index)}) ${step}.`).join('\n');
       const opening = `${band.charAt(0).toUpperCase()}${band.slice(1)} need${reason.need === 1 ? 's' : ''} ${reason.need} ${starWord(reason.need)}: ${bound}.`;
-      const conclusion = witness
-        ? `So ${cost}.`
-        : 'So the position cannot be completed.';
-      const body = numbered.length > 0 ? `${opening}\n\n${hypothesis}\n\n${numbered}\n\n${conclusion}` : `${opening} But ${cost}.`;
-      return `${body}\n\n${label} touches ${touches} of ${assumed}, so ${label} must be a cross.`;
+      const subSteps = steps
+        .map((step, index) => `${String.fromCharCode(97 + index)}) ${step}.`)
+        .join('\n\n');
+      // Step 3 states the shortfall on its own: reusing the `cost` phrase here would
+      // read "That leaves region I is left with …".
+      const shortfall = witness
+        ? `${regionListLabel([witness.region])} with ${witness.cells.length} ` +
+          `${cellWord(witness.cells.length)} (${cellListLabel(witness.cells, size, 6)}) that can hold only ` +
+          `${witness.capacity} ${starWord(witness.capacity)}, for the ${witness.needed} ${starWord(witness.needed)} it needs`
+        : 'the position impossible to complete';
+      const closing = `That leaves ${shortfall} — impossible.`;
+      const body = subSteps.length > 0
+        ? `1. ${opening}\n\n2. ${hypothesis}\n\n${subSteps}\n\n3. ${closing}`
+        : `1. ${opening}\n\n2. ${closing}`;
+      return `${body}\n\nSo ${label} touches ${touches} of ${assumed} and must be a cross.`;
     }
 
     case 'caseCommon': {

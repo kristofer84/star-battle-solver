@@ -640,19 +640,41 @@ a bound nobody can check. Every link now carries the numbers it was derived from
 the regions that must supply it (`committedBy`, only the ones with a non-zero lower bound), the
 region's cap, its remaining stars, the cells it has outside — and the sentence states them:
 
+> 1. Rows 1–2 need 4 stars: regions A and B hold 4 stars between them, and their only cells outside
+>    rows 1–2 are R3C7 and R3C8, which can take at most 1, so at least 3 of the band's 4 must be
+>    inside it.
+>
+> 2. Assume none of R3C7 and R3C8 is a star.
+>
 > a) Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at
 >    most 1 inside rows 9–10; it still needs 2 stars, so its cells outside are R7C10 and R8C10 — and
 >    R8C9 touches both of them, so it is a cross.
+>
 > b) Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there, so region G
 >    can place nothing inside rows 1–7; it still needs 1 star, so its only cell outside is R8C4 — and
 >    R9C3 and R9C5 each touch it, so they are crosses.
+>
+> 3. That leaves region I with 1 cell (R10C5) that can hold only 1 star, for the 2 stars it needs —
+>    impossible.
+>
+> So R2C7 touches both of R3C7 and R3C8 and must be a cross.
 
 Links that share one argument (the cells a single outside-bound rules out) are merged so the
 argument is stated once, and a test requires the premise phrases — "must place all of them there",
 "it still needs N stars", "its only cell outside is" — to be present in the rendered steps.
 
-The sub-steps are lettered (`a)`, `b)`, `c)` …) rather than numbered: a hint already has a number in
-a walk ("hint 2"), and a numbered list inside it reads as if it were the walk continuing.
+The argument renders as numbered steps with lettered sub-steps, blank line between them:
+
+  1. the bound the rule computed
+  2. the hypothesis
+     a) what it forces, b) …, c) …
+  3. the region it strands
+
+The panel used to split every narrative on ". " into `<ol>` items, which dropped the letters and the
+line breaks; it now renders an explanation that carries its own lines as written (`white-space:
+pre-line`), and the engine writes the numbering. Steps are 1-3 and sub-steps are letters because a
+hint already has a number in a walk ("hint 2"), and a second numbered sequence inside it reads as if
+the walk were continuing.
 
 ## 17. A generator that proves uniqueness, and what shape does not buy
 
