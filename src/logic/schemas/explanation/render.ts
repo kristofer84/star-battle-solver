@@ -8,6 +8,7 @@
  */
 import type { BoardState } from '../model/types';
 import type { Area, Band, BandBudget, BoundSource, CellClaim, LinePattern, Reason } from './claims';
+import type { AssumptionChain } from '../helpers/bandCapacity';
 import { describeChain, renderContradiction } from './chain';
 import {
   bandLabel,
@@ -330,6 +331,193 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
         .map((subset) => `at least ${subset.minStars} in {${cellListLabel(subset.cells, size, 8)}} (${boundSourceText(subset.source)})`)
         .join('; ');
       return `${unit} still needs ${reason.need} ${starWord(reason.need)}, and disjoint subsets of it account for all of them: ${subsets}. So every other empty cell in ${unit} must be a cross: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'caseCommon': {
+      return `All ${reason.cases} cases of the split that survive force ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'allCompletions': {
+      // Not "a rule proves": the count is the whole argument, so the sentence
+      // states it and nothing else. The reader is told that the board was
+      // enumerated and how many boards there were, which is stronger than any
+      // named rule and is also exactly what the emitter checked.
+      const count = reason.completions;
+      if (claim.value === 'star') {
+        return count === 1
+          ? `The single completion of this board places a star at ${label}.`
+          : `All ${count} completions of this board place a star at ${label}.`;
+      }
+      return count === 1
+        ? `The single completion of this board leaves ${label} without a star, so it is a cross.`
+        : `All ${count} completions of this board leave ${label} without a star, so it is a cross.`;
+    }
+
+    case 'otherUnitStars': {
+      const other = unitLabel(reason.other);
+      const otherCells = cellListLabel(reason.otherCells, size, 8);
+      const verdict = reason.otherNeed === 1 ? 'it is a star' : 'they must all be stars';
+      return `${other} still needs ${reason.otherNeed} ${starWord(reason.otherNeed)} and has only ${otherCells} left, so ${verdict}. Those cells are already spoken for, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'twoOfThreeInUnit': {
+      // The quota alone does not force a cell here: two stars in three cells is
+      // three ways to place them. What forces the ends is that no two stars can
+      // touch, so the sentence has to name the run it read.
+      const unit = unitLabel(reason.unit);
+      const run = cellListLabel(reason.run, size, 8);
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${run} left, and no two of those ${cellWord(reason.run.length)} can both hold a star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'oneOfTwoInUnit': {
+      const unit = unitLabel(reason.unit);
+      const pair = cellListLabel(reason.pair, size, 8);
+      const direction = reason.unit.kind === 'row' ? 'above and below' : 'to the left and right of';
+      return `${unit} still needs ${reason.need} ${starWord(reason.need)} and has only ${pair} left, so one of the pair holds it. Whichever one does, every cell ${direction} the pair touches one of them, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'blockStar': {
+      const window = blockLabel(reason.window, size);
+      const held = reason.placedStars === 1 ? 'its star' : `${reason.placedStars} stars`;
+      return `The 2×2 window ${window} already holds ${held}, and a window holds at most one star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'fish': {
+      // A fish is named by its size, not by an id: `X-Wing`, `Swordfish`,
+      // `4-Fish`. The base and cover units are the list the rule enumerated.
+      const baseKind = reason.baseUnits[0]?.kind === 'column' ? 'column' : 'row';
+      const coverKind = baseKind === 'row' ? 'column' : 'row';
+      const base = bandLabel(reason.baseUnits.map((unit) => unit.index), baseKind);
+      const cover = bandLabel(reason.coverUnits.map((unit) => unit.index), coverKind);
+      return `${fishName(reason.size)} on ${base}: its ${reason.remaining} remaining ${starWord(reason.remaining)} fit only in ${cover}. No other cell of ${cover} can then hold a star, so ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'nRooks': {
+      const block = blockLabel(reason.block, size);
+      return `Block row ${reason.blockRow + 1} and block column ${reason.blockCol + 1} each hold exactly one empty 2×2 block, and the block at ${block} is the only candidate left for both, so it is empty: ${cellsVerdict(claim, reason.cells, size)}.`;
+    }
+
+    case 'bandOutside': {
+      // The bound is the argument, so it is stated with the band it was computed
+      // for; the cells are the region's out-of-band candidates, and the sentence
+      // says why the marked cell cannot be a star rather than naming a rule.
+      const unit = unitLabel(reason.unit);
+      const reach = cellListLabel(reason.outside, size, 8);
+      const needs = `${reason.needed} ${starWord(reason.needed)}`;
+      return `${unit} can place at most ${reason.inBandCap} ${starWord(reason.inBandCap)} in ${bandText(reason.band)}, so it needs ${needs} outside it, and ${reason.outside.length === 1 ? 'its only cell there is' : 'its cells there are'} ${reach}. A star at ${label} would touch ${reason.outside.length === 1 ? 'it' : 'all of them'}, so ${label} must be a cross.`;
+    }
+
+    case 'maxPacking': {
+      const unit = unitLabel(reason.unit);
+      const cells = cellListLabel(reason.cells, size, 8);
+      const needs = `${reason.needed} ${starWord(reason.needed)}`;
+      return claim.value === 'star'
+        ? `${unit} has to place ${needs} among ${cells}, and every way of fitting them uses ${label}, so ${label} must be a star.`
+        : `${unit} has to place ${needs} among ${cells}, and no way of fitting them uses ${label}, so ${label} must be a cross.`;
+    }
+
+    case 'setAssumption': {
+      // The argument is a cascade, so it is rendered as one: the bound, the
+      // hypothesis, the links the hypothesis forces (numbered), and the mark. A
+      // single sentence could only state the bound and the corpse — measured on
+      // Maho Yokota hint 2, where the contradiction is six links away.
+      const band = bandText(reason.band);
+      const plural = reason.regions.length > 1;
+      const regions = regionListLabel(reason.regions);
+      const assumed = cellListLabel(reason.assumed, size, 8);
+      const outsideCells = reason.assumed.length === 1 ? 'cell' : 'cells';
+      const bound =
+        `${regions} ${plural ? 'hold' : 'holds'} ${reason.groupRem} ${starWord(reason.groupRem)} ` +
+        `${plural ? 'between them' : ''}, and ${plural ? 'their' : 'its'} only ${outsideCells} outside ${band} ` +
+        `${reason.assumed.length === 1 ? 'is' : 'are'} ${assumed}, which can take at most ${reason.outsideCap}, ` +
+        `so at least ${reason.groupLower} of the band's ${reason.need} must be inside it`;
+      const witness = reason.witness;
+      const witnessRegion = witness ? regionListLabel([witness.region]) : 'a region';
+      const witnessCells = witness ? cellListLabel(witness.cells, size, 6) : '';
+      const cost = witness
+        ? `${witnessRegion} is left with ${witness.cells.length} ${cellWord(witness.cells.length)} ` +
+          `(${witnessCells}) that can hold only ${witness.capacity} ${starWord(witness.capacity)}, ` +
+          `for the ${witness.needed} ${starWord(witness.needed)} it needs`
+        : 'the position becomes unplaceable';
+      const touches =
+        reason.assumed.length === 2
+          ? 'both'
+          : reason.assumed.length === 3
+            ? 'all three'
+            : `all ${reason.assumed.length}`;
+
+      // The steps: what the hypothesis forces, in the order it forces it. The
+      // engine's chain runs to dozens of marks, so the links are chosen rather than
+      // truncated: keep the ones about the witness's own cells, the ones about the
+      // band the assumption started from, and every forced star (those are what
+      // take cells away). The rest is the same bound applied elsewhere, and printing
+      // it would bury the argument.
+      // Which links to show: the ones that emptied the witness's cells. That is
+      // (a) the first link, which is what the assumption immediately costs, (b) any
+      // link about the witness's own region, (c) any link about a cell of the
+      // witness's remaining set, and (d) the forced stars whose stars touch those
+      // cells — those are the marks that take a cell away with no mark of its own.
+      const witnessCellSet = new Set(witness?.cells ?? []);
+      const adjacency = (a: number, b: number): boolean => {
+        const rowA = Math.floor(a / size);
+        const colA = a % size;
+        const rowB = Math.floor(b / size);
+        const colB = b % size;
+        return Math.abs(rowA - rowB) <= 1 && Math.abs(colA - colB) <= 1;
+      };
+      const touchesWitness = (cell: number): boolean =>
+        [...witnessCellSet].some((target) => target !== cell && adjacency(cell, target));
+      const chain = reason.chain ?? [];
+      const kept = chain.filter((link, index) => {
+        if (index === 0) return true; // what the assumption costs first
+        if (link.kind === 'capZero') {
+          return link.region === (witness?.region ?? -1);
+        }
+        if (link.kind !== 'forced') return false;
+        if (link.value === 'star') return link.cells.some(touchesWitness);
+        return link.cells.some((cell) => witnessCellSet.has(cell)) || link.cells.some(touchesWitness);
+      });
+      // Keep the order the run produced, and cap it: five links is already a long
+      // hint, and the remaining ones are the same bound applied elsewhere.
+      const steps: string[] = [];
+      for (const link of kept) {
+        if (steps.length >= 5) break;
+        if (link.kind === 'capZero') {
+          const cells = cellListLabel(link.cells, size, 5);
+          const many = link.cells.length > 1;
+          steps.push(
+            `${regionListLabel([link.region])} can place no stars in ${bandText(link.band)}, so ` +
+              `${many ? `its ${link.cells.length} cells there are crosses` : 'its cell there is a cross'} (${cells})`,
+          );
+          continue;
+        }
+        if (link.kind !== 'forced') continue;
+        const cells = cellListLabel(link.cells, size, 4);
+        const many = link.cells.length > 1;
+        if (link.touched) {
+          steps.push(
+            `${regionListLabel([link.region])} needs ${link.needed} ${starWord(link.needed ?? 1)} outside ${bandText(link.band)}, ` +
+              `and ${cells} touches ${link.touched.length === 1 ? 'its only cell there' : `all ${link.touched.length} of them`}, ` +
+              `so ${cells} ${many ? 'are crosses' : 'is a cross'}`,
+          );
+          continue;
+        }
+        const outside = cellListLabel(link.outside ?? [], size, 5);
+        steps.push(
+          `${regionListLabel([link.region])} has to fit exactly ${link.needed} ${starWord(link.needed ?? 1)} in ${outside}, ` +
+            `and ${link.value === 'star' ? `every way of doing it uses ${cells}` : `no way of doing it uses ${cells}`}, ` +
+            `so ${cells} ${many ? (link.value === 'star' ? 'are stars' : 'are crosses') : link.value === 'star' ? 'is a star' : 'is a cross'}`,
+        );
+      }
+
+      const hypothesis = `Assume ${reason.assumed.length === 1 ? assumed : 'none of ' + assumed} ${reason.assumed.length === 1 ? 'is a cross' : 'is a star'}.`;
+      const numbered = steps.map((step, index) => `${index + 1}. ${step}.`).join('\n');
+      const opening = `${band.charAt(0).toUpperCase()}${band.slice(1)} need${reason.need === 1 ? 's' : ''} ${reason.need} ${starWord(reason.need)}: ${bound}.`;
+      const conclusion = witness
+        ? `So ${cost}.`
+        : 'So the position cannot be completed.';
+      const body = numbered.length > 0 ? `${opening}\n\n${hypothesis}\n\n${numbered}\n\n${conclusion}` : `${opening} But ${cost}.`;
+      return `${body}\n\n${label} touches ${touches} of ${assumed}, so ${label} must be a cross.`;
     }
 
     case 'caseCommon': {

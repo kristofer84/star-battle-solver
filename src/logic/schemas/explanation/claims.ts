@@ -20,6 +20,7 @@ import type { CellId } from '../model/types';
 import { exactRegionBandQuota } from '../helpers/bandHelpers';
 import type { BoardState, Region, RowBand, ColumnBand } from '../model/types';
 import type { ChainStep, Contradiction } from '../../propagation';
+import type { AssumptionChain } from '../helpers/bandCapacity';
 
 export interface Band {
   kind: 'rowBand' | 'colBand';
@@ -489,6 +490,13 @@ export type Reason =
        * but a witness present is checked by `recheck` like any other number.
        */
       witness?: { region: number; needed: number; capacity: number; cells: CellId[] };
+      /**
+       * The links the hypothesis forced, in order: a region excluded from a band,
+       * a packing it has to fill exactly, a cell that blocks its only cells. The
+       * explanation prints them as numbered steps. Empty when the run contradicted
+       * without applying a mark.
+       */
+      chain?: AssumptionChain[];
     };
 
 /**

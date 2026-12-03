@@ -598,6 +598,38 @@ four numbers and refuses a sentence whose arithmetic does not hold. The hint rea
 `tests/schemaA5BandCapacityBounds.test.ts` pins the four steps by name, and a case feeds the
 rechecker a bound one star stronger than the cells can take and requires it to refuse.
 
+**The cascade is now shown as steps, and that exposed a real defect in the run.** A reader asked
+why assuming R3C7 and R3C8 are crosses leaves region G with two cells that hold one star. Answering
+it meant printing the trace, and the trace was wrong: it claimed a star at R8C2 *and* a cross at
+R8C2, in the same assumption. Cause: the run applied a whole round of marks before testing for the
+contradiction, and applied them on top of cells it had already decided. Past the point where the
+hypothesis dies, every statement is vacuously true — a dead position admits both values — so the
+trace was a list of consequences of a contradiction rather than a proof. Three changes: marks are
+applied one at a time, a cell the run has already decided is never restated, and the run stops at
+the first contradiction. The witness is therefore the *first* region that cannot be filled (on this
+board region I with R10C5, not G), and the chain is a consistent prefix of it.
+
+The explanation now reads as the argument does:
+
+> Rows 1–2 need 4 stars: regions A and B hold 4 stars between them, and their only cells outside
+> rows 1–2 are R3C7 and R3C8, which can take at most 1, so at least 3 of the band's 4 must be
+> inside it.
+>
+> Assume none of R3C7 and R3C8 is a star.
+>
+> 1. region C can place no stars in rows 1–2, so its 5 cells there are crosses (R2C2 … R2C6).
+> 2. region G needs 1 star outside rows 1–7, and R9C5 touches its only cell there, so R9C5 is a cross.
+> 3. region I can place no stars in row 9, so its 2 cells there are crosses (R9C6 and R9C7).
+>
+> So region I is left with 1 cell (R10C5) that can hold only 1 star, for the 2 stars it needs.
+>
+> R2C7 touches both of R3C7 and R3C8, so R2C7 must be a cross.
+
+Steps are chosen rather than truncated: the first link (what the assumption costs), links about the
+witness's own region, and the forced stars whose stars touch the witness's remaining cells. A test
+pins that no chain decides a cell twice and that no star in the chain sits in the witness's remaining
+cells — the exact shape of the defect above.
+
 ## 17. A generator that proves uniqueness, and what shape does not buy
 
 The corpus needs positions the bundled boards do not contain, and the way to get

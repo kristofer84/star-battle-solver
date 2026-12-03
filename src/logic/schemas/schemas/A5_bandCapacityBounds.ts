@@ -143,6 +143,7 @@ function claimsFor(group: Group): CellClaim[] {
       groupRem: mark.groupRem,
       groupLower: mark.groupLower,
       outsideCap: mark.outsideCap,
+      chain: mark.chain,
       witness: mark.witness
         ? {
             region: mark.witness.region,

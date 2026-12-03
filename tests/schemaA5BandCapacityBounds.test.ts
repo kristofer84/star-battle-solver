@@ -176,6 +176,7 @@ describe('the claims state what the bounds actually are', () => {
             groupLower: mark.groupLower,
             outsideCap: mark.outsideCap,
             witness: mark.witness ?? undefined,
+            chain: mark.chain,
           },
         },
       ],
@@ -190,9 +191,73 @@ describe('the claims state what the bounds actually are', () => {
     expect(sentence).toMatch(/can take at most 1/);
     // The step that was missing: the share of the band the group must supply.
     expect(sentence).toMatch(/at least 3 of the band's 4 must be inside it/);
-    // The witness, with cells and packable stars told apart (G has two cells, not one).
-    expect(sentence).toMatch(/leaves region G with 2 cells \(R7C4 and R8C4\) that can hold only 1 star/);
-    expect(sentence).toMatch(/touches both, so R2C7 must be a cross/);
+
+    // And the cascade, as numbered steps: the hypothesis, then what it forces, then
+    // the region it strands. The step count is not pinned (which links are shown
+    // depends on where the cascade contradicts) but a hint with no steps, or with a
+    // step that repeats the hypothesis, would fail here.
+    expect(sentence).toMatch(/Assume none of R3C7 and R3C8 is a star/);
+    expect(sentence).toMatch(/\n1\. /);
+    expect(sentence).toMatch(/\n2\. /);
+    const witness = mark.witness;
+    expect(witness).not.toBeNull();
+    const witnessLabel = `region ${String.fromCharCode(65 + (witness?.region ?? 0))}`;
+    expect(sentence).toContain(witnessLabel);
+    // The witness's own cells are told apart from the stars they can pack.
+    expect(sentence).toMatch(new RegExp(`${witness!.cells.length} cells? .* can hold only ${witness!.capacity}`));
+    // And the mark itself closes the sentence.
+    expect(sentence).toMatch(/R2C7 touches both of R3C7 and R3C8, so R2C7 must be a cross/);
+  });
+
+  it('never states a step that contradicts the witness', () => {
+    // The reason this matters: the first version of the chain was collected after
+    // the hypothesis was already dead, where every deduction is vacuously true, and
+    // it contained a star at a cell it had itself crossed. The run now applies marks
+    // one at a time, skips decided cells, and stops at the first contradiction, so a
+    // chain cannot contradict its own witness. Pinned on the board that showed it.
+    const state = mahoAfterFirstMove();
+    const board = puzzleStateToBoardState(state);
+    const mark = findMark(state, 1, 6, 'setAssumption');
+    if (!mark || mark.kind !== 'setAssumption') throw new Error('expected a setAssumption mark');
+    expect(mark.chain.length).toBeGreaterThan(0);
+    const decided = new Map<number, 'star' | 'cross'>();
+    for (const link of mark.chain) {
+      if (link.kind !== 'forced') continue;
+      for (const cell of link.cells) {
+        const previous = decided.get(cell);
+        if (previous !== undefined) {
+          expect(previous, `chain decides ${cell} twice`).toBe(link.value);
+        }
+        decided.set(cell, link.value);
+      }
+    }
+    // No star in the chain may sit in the witness's remaining cells: those are the
+    // cells it still has to fill, not ones it has filled.
+    const witnessCells = new Set(mark.witness?.cells ?? []);
+    for (const [cell, value] of decided) {
+      if (value === 'star') expect(witnessCells.has(cell)).toBe(false);
+    }
+    renderClaims(
+      [
+        {
+          cell: mark.cell,
+          value: 'cross',
+          reason: {
+            kind: 'setAssumption',
+            band: mark.band,
+            assumed: mark.assumedCells,
+            regions: mark.regions,
+            need: mark.need,
+            groupRem: mark.groupRem,
+            groupLower: mark.groupLower,
+            outsideCap: mark.outsideCap,
+            witness: mark.witness ?? undefined,
+            chain: mark.chain,
+          },
+        },
+      ],
+      board,
+    );
   });
 
   it('recheck rejects a bound whose numbers do not add up', () => {
@@ -215,6 +280,7 @@ describe('the claims state what the bounds actually are', () => {
         groupLower: mark.groupLower + 1,
         outsideCap: mark.outsideCap - 1,
         witness: mark.witness ?? undefined,
+        chain: mark.chain,
       },
     };
     const problems: RecheckProblem[] = recheckClaims(board, [claim], new Set());

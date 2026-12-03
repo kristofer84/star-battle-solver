@@ -85,6 +85,27 @@ export interface CapacityWitness {
   cells: CellId[];
 }
 
+/**
+ * One link in an assumption's cascade, in the shape a sentence can read: the band
+ * bounds applied their marks to the assumed position, and these are the marks, in
+ * order, each with the argument that produced it.
+ */
+export type AssumptionChain =
+  | { kind: 'bandTaken'; band: Band; regions: number[]; need: number }
+  | { kind: 'capZero'; band: Band; region: number; cells: CellId[] }
+  | {
+      kind: 'forced';
+      band: Band;
+      region: number;
+      value: 'star' | 'cross';
+      cells: CellId[];
+      /** `maxPacking`: the outside cells the region has to fill exactly. */
+      outside?: CellId[];
+      /** `blocksOutside`: what the marked cell touches. */
+      touched?: CellId[];
+      needed?: number;
+    };
+
 /** One cell the analysis decided, with the argument that decided it. */
 export type BandCapacityMark =
   | {
@@ -144,6 +165,8 @@ export type BandCapacityMark =
       outsideCap: number;
       /** Why the assumption fails, when the run found the region that breaks. */
       witness: CapacityWitness | null;
+      /** The marks the hypothesis forced before it contradicted, for the steps. */
+      chain: AssumptionChain[];
     };
 
 export interface BandCapacityOptions {
@@ -352,6 +375,12 @@ const assumptionCache = new WeakMap<BoardState, Map<string, AssumptionVerdict>>(
 export interface AssumptionVerdict {
   inconsistent: boolean;
   witness: CapacityWitness | null;
+  /**
+   * The marks the hypothesis forced before it contradicted, grouped into readable
+   * links. This is what an explanation shows as its steps; `recheck` re-derives the
+   * verdict, and the chain has to be consistent with it.
+   */
+  chain: AssumptionChain[];
 }
 
 function cachedAssumption(state: BoardState, cells: CellId[], budgetMs: number): AssumptionVerdict {
@@ -381,47 +410,124 @@ export function assumptionWitness(state: BoardState, cells: CellId[]): CapacityW
   return cachedAssumption(state, cells, 2000).witness;
 }
 
+/** The chain the assumption forced, for the explanation's steps. */
+export function assumptionChain(state: BoardState, cells: CellId[]): AssumptionChain[] {
+  return cachedAssumption(state, cells, 2000).chain;
+}
+
 /**
  * One assumption run: set the cells to crosses, then let the capacity bounds talk
  * until they contradict or stop saying anything. Returns the culprit region, which
  * is what the sentence and `recheck` need.
  */
+/** Fold one band's marks into a readable chain of links. */
+function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void {
+  for (const mark of marks) {
+    if (mark.kind === 'inBandCapZero') {
+      const existing = chain.find(
+        (link) =>
+          link.kind === 'capZero' &&
+          link.region === mark.region &&
+          link.band.kind === mark.band.kind &&
+          link.band.indices.join(',') === mark.band.indices.join(','),
+      );
+      if (existing && existing.kind === 'capZero') {
+        existing.cells.push(mark.cell);
+      } else {
+        chain.push({ kind: 'capZero', band: mark.band, region: mark.region, cells: [mark.cell] });
+      }
+      continue;
+    }
+    if (mark.kind === 'maxPacking') {
+      // One link per outside set: the region has to fill exactly these, so the
+      // marks are "these are stars" / "these are crosses" for the same argument.
+      const existing = chain.find(
+        (link) =>
+          link.kind === 'forced' &&
+          link.region === mark.region &&
+          link.value === mark.value &&
+          (link.outside ?? []).join(',') === mark.outside.join(','),
+      );
+      if (existing && existing.kind === 'forced') {
+        existing.cells.push(mark.cell);
+      } else {
+        chain.push({
+          kind: 'forced',
+          band: mark.band,
+          region: mark.region,
+          value: mark.value,
+          cells: [mark.cell],
+          outside: mark.outside,
+          needed: mark.outsideNeed,
+        });
+      }
+      continue;
+    }
+    if (mark.kind === 'blocksOutside') {
+      chain.push({
+        kind: 'forced',
+        band: mark.band,
+        region: mark.region,
+        value: 'cross',
+        cells: [mark.cell],
+        touched: mark.outside,
+        needed: mark.outsideNeed,
+      });
+    }
+  }
+}
+
+/**
+ * One assumption run: set the cells to crosses, then let the capacity bounds talk
+ * until they contradict or stop saying anything. Returns the culprit region and the
+ * chain that got there, which is what the sentence and `recheck` need.
+ */
 function runAssumptionOnce(base: BoardState, cells: CellId[], budgetMs: number): AssumptionVerdict {
   const deadline = performance.now() + budgetMs;
-  const silent: AssumptionVerdict = { inconsistent: false, witness: null };
+  const chain: AssumptionChain[] = [];
+  const silent = (): AssumptionVerdict => ({ inconsistent: false, witness: null, chain });
   const next: BoardState = { ...base, cellStates: base.cellStates.map((value) => value) };
   for (const cell of cells) {
-    if (next.cellStates[cell] !== CellState.Unknown) return silent;
+    if (next.cellStates[cell] !== CellState.Unknown) return silent();
     next.cellStates[cell] = CellState.Empty;
   }
   const view = buildPackingView(next);
   const capacity = makeCapacity(view);
   const immediate = overCapacity(next, view, capacity);
-  if (immediate) return { inconsistent: true, witness: immediate };
+  if (immediate) return { inconsistent: true, witness: immediate, chain };
   const bands: Band[] = [
     ...enumerateRowBands(next).map((band) => ({ kind: 'rowBand' as const, indices: band.rows })),
     ...enumerateColumnBands(next).map((band) => ({ kind: 'colBand' as const, indices: band.cols })),
   ];
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    if (performance.now() > deadline) return silent;
+    if (performance.now() > deadline) return silent();
     const analyses = analyseBands(next, view, capacity, bands, round);
-    const applied: Array<{ cell: CellId; value: 'star' | 'cross' }> = [];
-    for (let index = 0; index < analyses.length; index += 1) {
-      for (const mark of marksForBand(next, view, capacity, analyses[index], analyses[index].band, {
+    // Marks are applied one at a time, and only to cells the run has not decided:
+    // two bounds can disagree once the hypothesis is dead — a dead position makes
+    // every statement vacuously true — and overwriting a decided cell both hid that
+    // and produced a chain claiming a star at a cell it had crossed. Stopping at the
+    // first contradiction, and refusing to restate a decided cell, keeps the trace a
+    // proof; it is what the explanation's steps are rendered from.
+    let appliedCount = 0;
+    for (const analysis of analyses) {
+      const marks = marksForBand(next, view, capacity, analysis, analysis.band, {
         allowAssumption: false,
-        assumption: () => silent,
-      })) {
+        assumption: () => silent(),
+      });
+      for (const mark of marks) {
         const value = valueOf(mark);
         if (value === undefined) continue;
-        applied.push({ cell: mark.cell, value });
+        if (next.cellStates[mark.cell] !== CellState.Unknown) continue;
+        appendChain(chain, [mark]);
+        next.cellStates[mark.cell] = value === 'star' ? CellState.Star : CellState.Empty;
+        appliedCount += 1;
+        const witness = overCapacity(next, view, capacity);
+        if (witness) return { inconsistent: true, witness, chain };
       }
     }
-    for (const step of applied) next.cellStates[step.cell] = step.value === 'star' ? CellState.Star : CellState.Empty;
-    const witness = overCapacity(next, view, capacity);
-    if (witness) return { inconsistent: true, witness };
-    if (applied.length === 0) break;
+    if (appliedCount === 0) break;
   }
-  return silent;
+  return silent();
 }
 
 /** One pass of the bounds over every band, with no marks applied. */
@@ -615,6 +721,7 @@ function marksForBand(
               groupLower,
               outsideCap: sumRem - groupLower,
               witness: verdict.witness,
+              chain: verdict.chain,
             });
           }
         }
@@ -647,9 +754,9 @@ export function bandCapacityMarks(
 
   const allowAssumption = options.allowSetAssumption ?? true;
   const runAssumption = (cells: CellId[]): AssumptionVerdict => {
-    if (!allowAssumption) return { inconsistent: false, witness: null };
+    if (!allowAssumption) return { inconsistent: false, witness: null, chain: [] };
     if (lastBandCapacityRun.assumptionRuns >= MAX_ASSUMPTION_RUNS) {
-      return { inconsistent: false, witness: null };
+      return { inconsistent: false, witness: null, chain: [] };
     }
     lastBandCapacityRun.assumptionRuns += 1;
     const started = now();
