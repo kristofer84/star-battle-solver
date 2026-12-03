@@ -281,12 +281,13 @@ number here does not reproduce, check load before suspecting the rule.
    are in section 15. An earlier version of this paragraph said 32/step 34 — that was measured
    before the capacity tier landed, and A5 answers two positions in that opening, which is exactly
    the "teaching order" the selection question is about; the number moved when the rule set did,
-   which is why the counting rule is written down here. Star-first's first divergence is step 37
-   (`R3C6` via `G16_byAThread` where baseline takes `R4C5` via `G8_pressuredExclusion`) — i.e.
-   *after* the second star, so the ordering changes which cross comes 37th, not when the second star
-   arrives. That makes it a presentation question (surface an available star before a cross in the
-   UI), not a pipeline change; the earlier "star-first completes the board" note was about the
-   pre-fix tree.
+   which is why the counting rule is written down here. Star-first's first divergence is **step 12**
+   — it takes `R1C7` via `A5_bandCapacityBounds` where baseline takes a cross at `R7C10` — so the
+   earliest star any rule proves is a property of the rule set, not of the ordering; the older
+   `R3C6`-vs-`R4C5` divergence at step 37 still exists but is no longer first, and it is after the
+   second star either way. That makes it a presentation question (surface an available star before a
+   cross in the UI), not a pipeline change; the earlier "star-first completes the board" note was
+   about the pre-fix tree.
 4. ~~Admitted gaps~~ — `G15`'s wording is fixed (`07d37f2`) and the admitted list is down to four
    schemas (`659e81b`). What is left of that item is not coverage but a decision: the four
    remaining schemas cannot emit a deduction at all, so the choice is to delete them like `C3`/`C4`
@@ -472,13 +473,15 @@ The second star is placed by `schema-based` on every board, which is the claim t
 no rule proves a star in those first 34 marks on the example board. (An earlier version of this
 section listed 32/32/17/6/30/23/30/11; those were measured before the capacity tier landed and are
 superseded by the table above — the same rule that changed the example board's opening is the one
-that makes the selection question worth asking.) `scripts/probeOrder.mts` agrees on causality:
-star-first first diverges on the example board at step 37, *after* the second star, where
-`G16_byAThread` is the only source of a star and it is a branch schema — so surfacing it earlier
-means running the branch (or exhaustive) pass before answering a cross, which costs a second full
-pass on ~80 hints per board to change one hint's sequence. Not shipped. The 34-cross opening is a
-property of the rule set, not of the presentation; what a UI can honestly do is show which rule
-will prove a star later, not reorder the walk.
+that makes the selection question worth asking.) `scripts/probeOrder.mts` agrees on causality, and
+its answer has changed with the rule set: star-first now diverges at **step 12**, taking `R1C7` via
+`A5_bandCapacityBounds` where baseline crosses `R7C10`; the `G16_byAThread` divergence at step 37
+is still there but later. So the earliest star is what the rules can prove, and any preference
+between applications would only change which cross precedes it. Doing that means running the branch
+(or exhaustive) pass before answering a cross — a second full pass on ~80 hints per board, to change
+one hint's sequence — which is why it is not shipped. The 34-cross opening is a property of the rule
+set, not of the presentation; what a UI can honestly do is show which rule will prove a star later,
+not reorder the walk.
 
 **What the corpus' mark count measures (measured, and the total is the wrong number).** After
 coverage-first selection the corpus checks 1736 marks over 8 positions, down from 4250. The drop
