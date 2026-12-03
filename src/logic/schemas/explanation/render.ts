@@ -418,7 +418,7 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
 
     case 'setAssumption': {
       // The argument is a cascade, so it is rendered as one: the bound, the
-      // hypothesis, the links the hypothesis forces (numbered), and the mark. A
+      // hypothesis, the links the hypothesis forces (lettered), and the mark. A
       // single sentence could only state the bound and the corpse — measured on
       // Maho Yokota hint 2, where the contradiction is six links away.
       const band = bandText(reason.band);
@@ -605,7 +605,10 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
         }
       }
       const hypothesis = `Assume ${reason.assumed.length === 1 ? assumed : 'none of ' + assumed} ${reason.assumed.length === 1 ? 'is a cross' : 'is a star'}.`;
-      const numbered = steps.map((step, index) => `${index + 1}. ${step}.`).join('\n');
+      // Lettered, not numbered: a hint's argument has sub-steps and the reader is
+      // meant to follow them in order, and letters keep them from reading as the
+      // hint's own sequence ("hint 2" of a walk). Six steps fit a-f.
+      const numbered = steps.map((step, index) => `${String.fromCharCode(97 + index)}) ${step}.`).join('\n');
       const opening = `${band.charAt(0).toUpperCase()}${band.slice(1)} need${reason.need === 1 ? 's' : ''} ${reason.need} ${starWord(reason.need)}: ${bound}.`;
       const conclusion = witness
         ? `So ${cost}.`

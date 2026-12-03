@@ -621,9 +621,9 @@ The explanation now reads as the argument does:
 >
 > Assume none of R3C7 and R3C8 is a star.
 >
-> 1. region C can place no stars in rows 1–2, so its 5 cells there are crosses (R2C2 … R2C6).
-> 2. region G needs 1 star outside rows 1–7, and R9C5 touches its only cell there, so R9C5 is a cross.
-> 3. region I can place no stars in row 9, so its 2 cells there are crosses (R9C6 and R9C7).
+> a) region C can place no stars in rows 1–2, so its 5 cells there are crosses (R2C2 … R2C6).
+> b) region G needs 1 star outside rows 1–7, and R9C5 touches its only cell there, so R9C5 is a cross.
+> c) region I can place no stars in row 9, so its 2 cells there are crosses (R9C6 and R9C7).
 >
 > So region I is left with 1 cell (R10C5) that can hold only 1 star, for the 2 stars it needs.
 >
@@ -640,16 +640,19 @@ a bound nobody can check. Every link now carries the numbers it was derived from
 the regions that must supply it (`committedBy`, only the ones with a non-zero lower bound), the
 region's cap, its remaining stars, the cells it has outside — and the sentence states them:
 
-> 1. Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at
+> a) Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at
 >    most 1 inside rows 9–10; it still needs 2 stars, so its cells outside are R7C10 and R8C10 — and
 >    R8C9 touches both of them, so it is a cross.
-> 2. Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there, so region G
+> b) Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there, so region G
 >    can place nothing inside rows 1–7; it still needs 1 star, so its only cell outside is R8C4 — and
 >    R9C3 and R9C5 each touch it, so they are crosses.
 
 Links that share one argument (the cells a single outside-bound rules out) are merged so the
 argument is stated once, and a test requires the premise phrases — "must place all of them there",
 "it still needs N stars", "its only cell outside is" — to be present in the rendered steps.
+
+The sub-steps are lettered (`a)`, `b)`, `c)` …) rather than numbered: a hint already has a number in
+a walk ("hint 2"), and a numbered list inside it reads as if it were the walk continuing.
 
 ## 17. A generator that proves uniqueness, and what shape does not buy
 

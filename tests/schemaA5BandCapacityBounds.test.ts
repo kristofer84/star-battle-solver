@@ -197,8 +197,8 @@ describe('the claims state what the bounds actually are', () => {
     // depends on where the cascade contradicts) but a hint with no steps, or with a
     // step that repeats the hypothesis, would fail here.
     expect(sentence).toMatch(/Assume none of R3C7 and R3C8 is a star/);
-    expect(sentence).toMatch(/\n1\. /);
-    expect(sentence).toMatch(/\n2\. /);
+    expect(sentence).toMatch(/\na\) /);
+    expect(sentence).toMatch(/\nb\) /);
     const witness = mark.witness;
     expect(witness).not.toBeNull();
     const witnessLabel = `region ${String.fromCharCode(65 + (witness?.region ?? 0))}`;
@@ -210,9 +210,10 @@ describe('the claims state what the bounds actually are', () => {
     // stars, and the cells its marks rule out. A reader asked for exactly this after
     // the first version said "region G needs 1 star outside rows 1-7" with no way to
     // check it.
-    // Steps are numbered, and each one cites the band, who supplies it, the region's
-    // remaining stars and where they can go.
-    expect(sentence).toMatch(/(^|\n)\d+\. /);
+    // Sub-steps are lettered (a, b, c …) rather than numbered, so they cannot be
+    // confused with the hint's own place in a walk. Each cites the band, who
+    // supplies it, the region's remaining stars and where they can go.
+    expect(sentence).toMatch(/(^|\n)[a-z]\) /);
     expect(sentence).toMatch(/must place (all of them|all but \d+) there/);
     expect(sentence).toMatch(/it still needs \d+ star/);
     expect(sentence).toMatch(/so (its only cell outside is|its cells outside are)/);

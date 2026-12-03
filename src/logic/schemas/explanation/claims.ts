@@ -493,7 +493,7 @@ export type Reason =
       /**
        * The links the hypothesis forced, in order: a region excluded from a band,
        * a packing it has to fill exactly, a cell that blocks its only cells. The
-       * explanation prints them as numbered steps. Empty when the run contradicted
+       * explanation prints them as lettered sub-steps. Empty when the run contradicted
        * without applying a mark.
        */
       chain?: AssumptionChain[];
