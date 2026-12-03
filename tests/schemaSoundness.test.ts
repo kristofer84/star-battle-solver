@@ -356,17 +356,17 @@ const schemas = [...new Map(
     // this is the assertion that says so.)
     expect(totalChecked).toBeGreaterThanOrEqual(10_000);
 
-    // And a floor per rule: a rule checked by one claim is caught when its conclusion
-    // is wrong and not when its geometry is wrong in the cells that position happens
-    // not to use. Two claims is the measured minimum (A1, A2, C2, G24, G26 sit
-    // there). This is a floor to defend, not a target: raise it by adding positions.
-    // A rule that stops marking is invisible to a total, so each one that marks has
-    // its own floor. It is 1 today, and that is the honest number: the thinnest rules
-    // (A1, G26) are checked by a single claim. Raising it is corpus work — a position
-    // where the rule marks twice — not a number to pick here. An earlier draft of this
-    // floor said 2 everywhere because a hand count had counted each mark twice (a
-    // claim's `star` and its deduction's `forceStar` keyed differently); the gate's own
-    // count is the one that holds.
+    // And a floor per rule. A rule that stops marking is invisible to a total, so each
+    // one that marks has its own: 1 claim today, which is the honest number — the
+    // thinnest rules (A1, G26) are checked once on the whole corpus. That catches a
+    // rule that stops marking, and not a rule whose geometry is wrong in the cells the
+    // position happens not to use, so 2 is the target and getting there is corpus work
+    // (a position where each of those rules marks twice), not a number to pick here.
+    //
+    // Two counts are worth knowing while reading this: the gate counts a mark once even
+    // though it arrives as a claim and as a matching deduction (`marks.some` skips the
+    // duplicate by (cell, value)), and an earlier hand count of mine counted both, so
+    // the numbers it produced were exactly double these.
     const CELL_CLAIM_FLOOR = 1;
     for (const [schemaId, checked] of claimsChecked) {
       expect(checked, `${schemaId} is checked by ${checked} claim(s)`).toBeGreaterThanOrEqual(CELL_CLAIM_FLOOR);
