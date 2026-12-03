@@ -284,8 +284,8 @@ number here does not reproduce, check load before suspecting the rule.
    remaining schemas cannot emit a deduction at all, so the choice is to delete them like `C3`/`C4`
    or to fix the rules they were meant to be (section 13).
 5. ~~Merge to `main` once (1) is green~~ — done, and the review branch is deleted: the work was
-   carried on `soundness-oracle` while it was being reviewed, and there is one branch now. `main`
-   is the gate.
+   carried on `soundness-oracle` while it was being reviewed. `main` is the only branch, locally
+   and on `origin`, and it is the gate.
 
 ## 12. Why this shape and not "fix the wording"
 
