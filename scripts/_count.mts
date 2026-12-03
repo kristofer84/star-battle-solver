@@ -23,7 +23,8 @@ import { getAllSchemaApplications, findBranchSchemaApplication } from '../src/lo
 import { checkEntailment } from '../tests/helpers/soundnessOracle';
 import type { PuzzleState } from '../src/types/puzzle';
 
-const starFirst = process.argv.includes('--star-first');
+// Both spellings, because the flag is quoted in more than one place in the docs.
+const starFirst = process.argv.includes('--star-first') || process.argv.includes('--strategy=star-first');
 const onlyExample = process.argv.includes('--only-example');
 
 interface Mark {
@@ -66,6 +67,7 @@ const boards: Array<[string, PuzzleState]> = [
 ];
 
 console.log(`strategy: ${starFirst ? 'star-first (enumerated marks)' : 'pipeline (findNextHint)'}`);
+const startedAt = performance.now();
 console.log('board          hints marks  star1@  star2@  crosses-before-star2  star2 by');
 for (const [name, state] of boards) {
   if (onlyExample && name !== 'example') continue;
@@ -100,7 +102,8 @@ for (const [name, state] of boards) {
   }
   const stars = state.cells.flat().filter((cell) => cell === 'star').length;
   const crosses = starAt.length >= 2 ? starAt[1] - starAt[0] - 1 : -1;
+  const elapsed = performance.now() - startedAt;
   console.log(
-    `${name.padEnd(14)} ${String(hints).padStart(5)} ${String(hints).padStart(5)} ${String(starAt[0]).padStart(7)} ${String(starAt[1] ?? '-').padStart(7)} ${String(crosses).padStart(21)}  ${secondStarBy}  (stars ${stars})`,
+    `${name.padEnd(14)} ${String(hints).padStart(5)} ${String(hints).padStart(5)} ${String(starAt[0]).padStart(7)} ${String(starAt[1] ?? '-').padStart(7)} ${String(crosses).padStart(21)}  ${secondStarBy}  (stars ${stars}, cumulative ${elapsed.toFixed(0)} ms)`,
   );
 }

@@ -489,11 +489,16 @@ against the pipeline's hint 36 and 34:
 
 Both complete in 100 hints, so this is not a capability difference; it is a 24-mark difference in
 what a person is shown, and it comes from preferring the cheapest rule's cross over a star the
-capacity tier can prove at the same position (`A5_bandCapacityBounds` at step 12). The reason it is
-not shipped is cost, not doubt: choosing a mark by preference means enumerating the available marks
-per hint — the collection pass plus the branch pass, which `probeOrder.mts` measures at ~80 extra
-evaluations per board. A UI could do better cheaply only if the pipeline could ask "is a star still
-available?" without the enumeration, and it cannot today.
+capacity tier can prove at the same position (`A5_bandCapacityBounds` at step 12).
+
+The cost of that preference is measured too, by the same script: the example walk takes **1.9 s**
+through the pipeline and **11.6 s** when every hint enumerates the marks the pipeline could take
+(collection pass + branch pass), i.e. about 97 ms per hint and ten times the walk. So the trade is a
+24-mark earlier second star against ~10× the hint cost on boards with an opening run — a product
+decision, not a doubt about the benefit. The Verification panel does not make it moot: it proves the
+hint that was chosen, and cannot say that a star was available instead. A UI could do better cheaply
+only if the pipeline could ask "is a star still available?" without the enumeration, and it cannot
+today.
 
 **What the corpus' mark count measures (measured, and the total is the wrong number).** After
 coverage-first selection the corpus checks 1736 marks over 8 positions, down from 4250. The drop
