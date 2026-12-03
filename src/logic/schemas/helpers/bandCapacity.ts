@@ -76,8 +76,18 @@ const MAX_ROUNDS = 3;
  * the position unplaceable" is a verdict while this is an argument.
  */
 export interface CapacityWitness {
+  /**
+   * What the witness is about. A region is the common case; a row, a column or a
+   * band is the same argument ("it needs k, its cells can hold m < k") applied to a
+   * different unit, and the derivation hits all of them.
+   */
+  kind?: 'region' | 'row' | 'column' | 'band';
+  /** Region id when the witness is a region, -1 otherwise. */
   region: number;
-  /** Stars the region still needs. */
+  /** Row/column index, or the band, when the witness is not a region. */
+  index?: number;
+  band?: Band;
+  /** Stars the unit still needs. */
   needed: number;
   /** How many its remaining cells can hold. */
   capacity: number;
@@ -459,6 +469,26 @@ export function assumptionWitness(state: BoardState, cells: CellId[]): CapacityW
   return cachedAssumption(state, cells, 2000).witness;
 }
 
+const derivationCache = new WeakMap<BoardState, Map<string, AssumptionDerivation>>();
+
+/**
+ * The derivation for an assumption, cached per position: a group's claims all share
+ * one assumption, and the derivation costs ~300 ms, so it must not run per claim.
+ */
+export function derivationFor(state: BoardState, cells: CellId[]): AssumptionDerivation {
+  let perState = derivationCache.get(state);
+  if (!perState) {
+    perState = new Map();
+    derivationCache.set(state, perState);
+  }
+  const key = [...cells].sort((a, b) => a - b).join(',');
+  const hit = perState.get(key);
+  if (hit) return hit;
+  const value = deriveAssumption(state, cells);
+  perState.set(key, value);
+  return value;
+}
+
 /** The chain the assumption forced, for the explanation's steps. */
 export function assumptionChain(state: BoardState, cells: CellId[]): AssumptionChain[] {
   return cachedAssumption(state, cells, 2000).chain;
@@ -615,6 +645,204 @@ function runAssumptionOnce(base: BoardState, cells: CellId[], budgetMs: number):
     if (appliedCount === 0) break;
   }
   return silent();
+}
+
+/**
+ * One band's budget, region by region, on whatever state the caller holds.
+ *
+ * The explanation re-derives every number it prints from the state its own steps
+ * imply, rather than quoting the numbers a schema happened to compute from a
+ * different snapshot. That is the difference between a derivation and a list of
+ * assertions, and it is why this is exported: the renderer needs the same
+ * arithmetic the rule used, on the position the preceding steps describe.
+ */
+export interface NarrationFact {
+  region: number;
+  /** Stars the region still needs. */
+  rem: number;
+  /** Its viable cells outside the band, and what they can hold. */
+  outCells: CellId[];
+  outCap: number;
+  /** `rem - outCap`: stars it must place in the band. */
+  lower: number;
+  /** Upper bound on its stars in the band, after the other regions' claims. */
+  cap: number;
+  /** Stars it already has in the band. */
+  starsInBand: number;
+}
+
+export interface BandNarration {
+  /** Stars the band still needs. */
+  need: number;
+  facts: NarrationFact[];
+}
+
+export function narrateBand(state: BoardState, band: Band): BandNarration {
+  const view = buildPackingView(state);
+  const capacity = makeCapacity(view);
+  const analyses = analyseBands(state, view, capacity, [band], 0);
+  const analysis = analyses[0];
+  if (!analysis) return { need: 0, facts: [] };
+  const indices = band.indices;
+  const inBand = (cell: CellId): boolean => {
+    const row = Math.floor(cell / state.size);
+    const col = cell % state.size;
+    return band.kind === 'rowBand' ? indices.includes(row) : indices.includes(col);
+  };
+  const facts = analysis.infos.map((info) => ({
+    region: info.region,
+    rem: info.rem,
+    outCells: info.out,
+    outCap: info.rem - info.lower,
+    lower: info.lower,
+    cap: info.cap,
+    starsInBand: state.regions
+      .find((region) => region.id === info.region)!
+      .cells.filter((cell) => inBand(cell) && state.cellStates[cell] === CellState.Star).length,
+  }));
+  return { need: analysis.need, facts };
+}
+
+/**
+ * A derivation of why a hypothesis fails, one mark at a time.
+ *
+ * The chain the run builds is a union of per-round snapshots: within a round every
+ * link is derived from the same position, so replaying them one after another is not
+ * a proof — a step's numbers can describe a position an earlier step has changed.
+ * This function derives the *next* mark from the position as it stands, applies it,
+ * and repeats, so every mark is a consequence of the ones above it. It is what the
+ * explanation renders, and it is deliberately separate from the run: the run's job
+ * is to decide whether the hypothesis is inconsistent, and it may not spend this
+ * much time.
+ */
+export interface AssumptionDerivation {
+  inconsistent: boolean;
+  witness: CapacityWitness | null;
+  /** The marks, in the order the position produced them. */
+  steps: AssumptionChain[];
+  /** The band each step's bound was computed for. */
+  ms: number;
+}
+
+export function deriveAssumption(
+  state: BoardState,
+  cells: CellId[],
+  options: { maxSteps?: number; budgetMs?: number } = {},
+): AssumptionDerivation {
+  const started = performance.now();
+  // Measured on Maho Yokota hint 2: 29 marks in ~280 ms to the first contradiction.
+  const deadline = started + (options.budgetMs ?? 800);
+  const maxSteps = options.maxSteps ?? 40;
+  const silent: AssumptionDerivation = { inconsistent: false, witness: null, steps: [], ms: 0 };
+  let current: BoardState = { ...state, cellStates: state.cellStates.map((value) => value) };
+  for (const cell of cells) {
+    if (current.cellStates[cell] !== CellState.Unknown) return silent;
+    current.cellStates[cell] = CellState.Empty;
+  }
+  const bands: Band[] = [
+    ...enumerateRowBands(current).map((band) => ({ kind: 'rowBand' as const, indices: band.rows })),
+    ...enumerateColumnBands(current).map((band) => ({ kind: 'colBand' as const, indices: band.cols })),
+  ];
+  const steps: AssumptionChain[] = [];
+
+  /**
+   * The first unit that cannot be filled, in a fixed order: regions, then rows and
+   * columns, then bands. A hypothesis can die in any of them, and a check that only
+   * looks at regions stops one mark short of the contradiction.
+   */
+  const dead = (board: BoardState): CapacityWitness | null => {
+    const view = buildPackingView(board);
+    const capacity = makeCapacity(view);
+    const region = overCapacity(board, view, capacity);
+    if (region) return region;
+
+    const lineUnit = (kind: 'row' | 'column', index: number): CapacityWitness | null => {
+      const cells: CellId[] = [];
+      for (let other = 0; other < board.size; other += 1) {
+        cells.push(kind === 'row' ? index * board.size + other : other * board.size + index);
+      }
+      const placed = cells.filter((cell) => board.cellStates[cell] === CellState.Star).length;
+      const needed = board.starsPerLine - placed;
+      if (needed <= 0) return null;
+      const viable = cells.filter((cell) => isViableStarCandidate(board, view, cell));
+      const packable = maxPackableStars(view, viable, needed);
+      if (packable < needed) {
+        return { kind, index, region: -1, needed, capacity: packable, cells: viable };
+      }
+      return null;
+    };
+    for (let index = 0; index < board.size; index += 1) {
+      const row = lineUnit('row', index);
+      if (row) return row;
+    }
+    for (let index = 0; index < board.size; index += 1) {
+      const column = lineUnit('column', index);
+      if (column) return column;
+    }
+
+    // A band whose own budget exceeds what the regions reaching it can place there.
+    for (const band of [enumerateRowBands(board), enumerateColumnBands(board)].flat()) {
+      const indices = band.type === 'rowBand' ? band.rows : band.cols;
+      const bandCellList = band.cells ?? [];
+      const inBand = new Set(bandCellList);
+      const placed = bandCellList.filter((cell) => board.cellStates[cell] === CellState.Star).length;
+      const need = board.starsPerLine * indices.length - placed;
+      if (need <= 0) continue;
+      const regions = board.regions.filter((entry) => entry.cells.some((cell) => inBand.has(cell)));
+      let capacity2 = 0;
+      for (const region of regions) {
+        const inside = region.cells.filter((cell) => inBand.has(cell) && isViableStarCandidate(board, view, cell));
+        capacity2 += maxPackableStars(view, inside, need);
+      }
+      if (capacity2 < need) {
+        const cells = regions.flatMap((region) =>
+          region.cells.filter((cell) => inBand.has(cell) && isViableStarCandidate(board, view, cell)),
+        );
+        return {
+          kind: 'band',
+          band: { kind: band.type === 'rowBand' ? 'rowBand' : 'colBand', indices },
+          region: -1,
+          needed: need,
+          capacity: capacity2,
+          cells,
+        };
+      }
+    }
+    return null;
+  };
+
+  let witness = dead(current);
+  if (witness) return { inconsistent: true, witness, steps, ms: performance.now() - started };
+
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (performance.now() > deadline) break;
+    const view = buildPackingView(current);
+    const capacity = makeCapacity(view);
+    const analyses = analyseBands(current, view, capacity, bands, 0);
+    let applied = false;
+    for (const analysis of analyses) {
+      const marks = marksForBand(current, view, capacity, analysis, analysis.band, {
+        allowAssumption: false,
+        assumption: () => ({ inconsistent: false, witness: null, chain: [] }),
+      });
+      const mark = marks.find((entry) => current.cellStates[entry.cell] === CellState.Unknown);
+      if (!mark) continue;
+      appendChain(steps, [mark]);
+      const value = valueOf(mark)!;
+      current = {
+        ...current,
+        cellStates: current.cellStates.map((entry, cell) =>
+          cell === mark.cell ? (value === 'star' ? CellState.Star : CellState.Empty) : entry,
+        ),
+      };
+      applied = true;
+      break;
+    }
+    if (!applied) break;
+    witness = dead(current);
+    if (witness) return { inconsistent: true, witness, steps, ms: performance.now() - started };
+  }
+  return { inconsistent: false, witness: null, steps, ms: performance.now() - started };
 }
 
 /** One pass of the bounds over every band, with no marks applied. */

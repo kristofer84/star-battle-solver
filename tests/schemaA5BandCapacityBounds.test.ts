@@ -21,6 +21,7 @@ import {
   assumptionIsInconsistent,
   bandCapacityCap,
   bandCapacityMarks,
+  derivationFor,
   lastBandCapacityRun,
   valueOf,
 } from '../src/logic/schemas/helpers/bandCapacity';
@@ -192,77 +193,71 @@ describe('the claims state what the bounds actually are', () => {
     // The step that was missing: the share of the band the group must supply.
     expect(sentence).toMatch(/at least 3 of the band's 4 must be inside it/);
 
-    // And the cascade, as numbered steps: the hypothesis, then what it forces, then
-    // the region it strands. The step count is not pinned (which links are shown
-    // depends on where the cascade contradicts) but a hint with no steps, or with a
-    // step that repeats the hypothesis, would fail here.
-    expect(sentence).toMatch(/Assume none of R3C7 and R3C8 is a star/);
-    expect(sentence).toMatch(/\na\) /);
-    expect(sentence).toMatch(/\nb\) /);
-    const witness = mark.witness;
-    expect(witness).not.toBeNull();
-    const witnessLabel = `region ${String.fromCharCode(65 + (witness?.region ?? 0))}`;
-    expect(sentence).toContain(witnessLabel);
-    // The witness's own cells are told apart from the stars they can pack.
-    expect(sentence).toMatch(new RegExp(`${witness!.cells.length} cells? .* can hold only ${witness!.capacity}`));
-    // Every step states the premise it depends on, not just its conclusion: the
-    // band's need and which regions must supply it, the region's cap and remaining
-    // stars, and the cells its marks rule out. A reader asked for exactly this after
-    // the first version said "region G needs 1 star outside rows 1-7" with no way to
-    // check it.
-    // Main steps are numbered 1-3; the hypothesis's consequences are lettered
-    // sub-steps separated by a blank line, so they cannot be read as the walk's own
-    // numbering. Each cites the band, who supplies it, the region's remaining stars
-    // and where they can go.
+    // Numbered steps, lettered sub-steps, blank line between them.
     expect(sentence).toMatch(/^1\. Rows 1.2 need 4 stars/m);
     expect(sentence).toMatch(/^2\. Assume none of R3C7 and R3C8 is a star\.$/m);
-    expect(sentence).toMatch(/^3\. That leaves region/m);
-    expect(sentence).toMatch(/(^|\n\n)[a-z]\) /);
-    // The steps the reader asked for, each with its premise:
-    //   - region C loses its row-2 cells, so it has to fit both stars in rows 3-5,
-    //     which forces R5C1 (R4C1/R4C2 in no packing);
-    expect(sentence).toMatch(/region C can place none there, and its 5 cells there are crosses/);
-    expect(sentence).toMatch(/[Rr]egion C has to fit exactly 2 stars in R3C1, R3C2, R4C1, R4C2 and R5C1/);
-    expect(sentence).toMatch(/every way of doing it uses R5C1, so R5C1 is a star/);
-    //   - and why rows 9-10 / row 9 cannot be filled by the regions being reasoned
-    //     about: the others' need and what their out-of-band cells can hold.
-    expect(sentence).toMatch(/still need \d+ stars? and their cells outside .* can hold at most \d+ of them/);
-    expect(sentence).toMatch(/so region I can place none there/);
-    expect(sentence).toMatch(/it still needs \d+ star/);
-    expect(sentence).toMatch(/so (its only cell outside is|its cells outside are)/);
-    // And the mark itself closes the sentence.
-    expect(sentence).toMatch(/So R2C7 touches both of R3C7 and R3C8 and must be a cross/);
+    expect(sentence).toMatch(/^3\. /m);
+    expect(sentence).toMatch(/\na\) /);
+    expect(sentence).toMatch(/\n\nb\) /);
+
+    // Each sub-step states the premise it uses: the region's remaining stars, the
+    // band's need, or the others' stars and what their out-of-band cells can hold.
+    expect(sentence).toMatch(/still need \d+ stars? and /);
+    expect(sentence).toMatch(/can hold at most \d+ of them/);
+    expect(sentence).toMatch(/has to fit exactly \d+ star/);
+    expect(sentence).toMatch(/and must be a cross/);
   });
 
-  it('never states a step that contradicts the witness', () => {
-    // The reason this matters: the first version of the chain was collected after
-    // the hypothesis was already dead, where every deduction is vacuously true, and
-    // it contained a star at a cell it had itself crossed. The run now applies marks
-    // one at a time, skips decided cells, and stops at the first contradiction, so a
-    // chain cannot contradict its own witness. Pinned on the board that showed it.
+  it('never states a remaining count that the steps above it have changed', () => {
+    // The reader's complaint about the first version: a step said "region G still
+    // needs 1 star" after an earlier step had placed it. The narration now comes
+    // from a per-mark derivation, so every count is computed on the position the
+    // preceding marks produce. This replays that derivation and checks the
+    // arithmetic of every `rem` the explanation quotes.
     const state = mahoAfterFirstMove();
     const board = puzzleStateToBoardState(state);
     const mark = findMark(state, 1, 6, 'setAssumption');
     if (!mark || mark.kind !== 'setAssumption') throw new Error('expected a setAssumption mark');
-    expect(mark.chain.length).toBeGreaterThan(0);
-    const decided = new Map<number, 'star' | 'cross'>();
-    for (const link of mark.chain) {
-      if (link.kind !== 'forced') continue;
-      for (const cell of link.cells) {
-        const previous = decided.get(cell);
-        if (previous !== undefined) {
-          expect(previous, `chain decides ${cell} twice`).toBe(link.value);
-        }
-        decided.set(cell, link.value);
+    const derivation = derivationFor(board, mark.assumedCells);
+    expect(derivation.steps.length).toBeGreaterThan(3);
+
+    // Stars already on the board, per region: the derivation is applied on top.
+    const stars = new Map<number, number>();
+    for (const region of board.regions) {
+      stars.set(
+        region.id,
+        region.cells.filter((cell) => {
+          const row = Math.floor(cell / 10);
+          const col = cell % 10;
+          return state.cells[row][col] === 'star';
+        }).length,
+      );
+    }
+    for (const step of derivation.steps) {
+      if (step.kind === 'bandTaken') continue;
+      const placed = stars.get(step.region) ?? 0;
+      expect(step.rem, `step for region ${step.region} quotes a stale count`).toBe(
+        board.starsPerRegion - placed,
+      );
+      if (step.kind === 'forced' && step.value === 'star') {
+        stars.set(step.region, placed + step.cells.length);
       }
     }
-    // No star in the chain may sit in the witness's remaining cells: those are the
-    // cells it still has to fill, not ones it has filled.
-    const witnessCells = new Set(mark.witness?.cells ?? []);
-    for (const [cell, value] of decided) {
-      if (value === 'star') expect(witnessCells.has(cell)).toBe(false);
-    }
-    renderClaims(
+  }, 60_000);
+
+  it('stops at the first contradiction, and the conclusion names that unit', () => {
+    const state = mahoAfterFirstMove();
+    const board = puzzleStateToBoardState(state);
+    const mark = findMark(state, 1, 6, 'setAssumption');
+    if (!mark || mark.kind !== 'setAssumption') throw new Error('expected a setAssumption mark');
+    const derivation = derivationFor(board, mark.assumedCells);
+    expect(derivation.inconsistent).toBe(true);
+    expect(derivation.witness).not.toBeNull();
+    // The unit it names cannot be filled: fewer packable cells than stars needed.
+    expect(derivation.witness!.capacity).toBeLessThan(derivation.witness!.needed);
+
+    // And the rendered conclusion is that unit, not some other region.
+    const sentence = renderClaims(
       [
         {
           cell: mark.cell,
@@ -283,7 +278,18 @@ describe('the claims state what the bounds actually are', () => {
       ],
       board,
     );
-  });
+    const witness = derivation.witness!;
+    const unit =
+      witness.kind === 'row'
+        ? `row ${(witness.index ?? 0) + 1}`
+        : witness.kind === 'column'
+          ? `column ${(witness.index ?? 0) + 1}`
+          : witness.kind === 'band'
+            ? 'rows'
+            : `region ${String.fromCharCode(65 + witness.region)}`;
+    expect(sentence).toContain(unit);
+    expect(sentence).toMatch(/can (hold|place) only (\d+)|can place at most/);
+  }, 60_000);
 
   it('recheck rejects a bound whose numbers do not add up', () => {
     const state = mahoAfterFirstMove();

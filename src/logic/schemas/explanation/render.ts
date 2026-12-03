@@ -9,6 +9,8 @@
 import type { BoardState } from '../model/types';
 import type { Area, Band, BandBudget, BoundSource, CellClaim, LinePattern, Reason } from './claims';
 import type { AssumptionChain } from '../helpers/bandCapacity';
+import { derivationFor, narrateBand } from '../helpers/bandCapacity';
+import { buildPackingView, isViableStarCandidate, maxPackableStars } from '../helpers/packingCapacity';
 import { describeChain, renderContradiction } from './chain';
 import {
   bandLabel,
@@ -42,6 +44,11 @@ function areaText(area: Area, size: number): string {
 }
 
 /** `it is a star` / `R1C1 and R1C2 must be stars`, reading the claim's own value. */
+/** `needs` / `need`: the verb follows the subject's number. */
+function needsWord(count: number): string {
+  return count === 1 ? 'needs' : 'need';
+}
+
 function cellsVerdict(claim: CellClaim, cells: number[], size: number): string {
   // A verdict list names the cells it is about, so it is never summarised: the
   // hint panel marks one of them and the reader has to be able to find it.
@@ -477,156 +484,115 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       // Replay the chain against the board and keep only the links whose stated
       // remaining count still matches: the steps then read monotonically, and every
       // number in them is true of the state the steps above it describe.
-      const starsPerRegion = state.starsPerRegion;
-      const regionOfCell = (cell: number): number | undefined =>
-        state.regions.find((entry) => entry.cells.includes(cell))?.id;
-      // Stars already on the board, per region: the replay starts from those.
-      const starsByRegion = new Map<number, number>();
-      for (let cell = 0; cell < size * size; cell += 1) {
-        if (state.cellStates[cell] !== 1) continue; // CellState.Star
-        const region = regionOfCell(cell);
-        if (region === undefined) continue;
-        starsByRegion.set(region, (starsByRegion.get(region) ?? 0) + 1);
-      }
-      const consistent: typeof chain = [];
-      for (const link of chain) {
-        if (link.kind === 'forced' || link.kind === 'capZero') {
-          const placed = starsByRegion.get(link.region) ?? 0;
-          if (starsPerRegion - placed !== link.rem) {
-            // The link was derived from an earlier snapshot than the links above
-            // it: its count no longer holds, so it cannot be a step in the story.
-            continue;
-          }
-        }
-        if (link.kind === 'forced' && link.value === 'star') {
-          starsByRegion.set(link.region, (starsByRegion.get(link.region) ?? 0) + 1);
-        }
-        consistent.push(link);
-      }
-      // Every link is shown, in order. The run stops at the first contradiction, so
-      // the chain is a derivation rather than a list of consequences; a step that
-      // looks redundant is a cheaper price than a conclusion whose premise is
-      // missing. Links that share one argument were merged when the chain was built;
-      // beyond a dozen the list says how many were folded away instead of dropping
-      // them silently.
-      const kept = consistent;
-      const MAX_STEPS = 12;
-
-      // Keep the order the run produced, and cap it: five links is already a long
-      // hint, and the remaining ones are the same bound applied elsewhere.
-      // Each step states its own premise. "region I can place no stars in row 9" is
-      // a conclusion; what makes it true is that row 9 needs k stars and the other
-      // regions must place k of them there. Same for a packing ("it has to fit
-      // exactly k in these cells") and for an outside bound ("its cap in the band is
-      // 0, so the star it needs cannot go there"). The reader asked for exactly
-      // this: after step 1, show that C must use R5C1, that R5C1's star crosses two
-      // of G's cells, and how many stars G still needs before calling R8C4 its only
-      // option.
+      // The steps are a *derivation*: `derivationFor` re-analyses the position after
+      // every mark, so each mark is a consequence of the ones above it and its
+      // numbers describe the position those marks produce. (The chain the schema
+      // carries cannot do this — a round's links are all derived from the same
+      // snapshot, so replaying them in order prints numbers an earlier step has
+      // already changed.) The derivation also stops at the first contradiction, which
+      // is what makes the conclusion true of the steps above it.
+      const derivation = derivationFor(state, reason.assumed);
       const steps: string[] = [];
-      const neighbourCells = (cell: number, size2: number): number[] => {
-        const row = Math.floor(cell / size2);
-        const col = cell % size2;
+      // The cells the derivation has decided so far, so a step can say what its own
+      // placement crosses: those cells are consequences rather than marks, so they
+      // never appear as a link of their own.
+      const decided = new Map<number, 'star' | 'cross'>();
+      const undecided = (cell: number): boolean => {
+        if (decided.has(cell)) return false;
+        const row = Math.floor(cell / size);
+        const col = cell % size;
+        return state.cellStates[row * size + col] === 0;
+      };
+      const adjacentTo = (cell: number): number[] => {
+        const row = Math.floor(cell / size);
+        const col = cell % size;
         const out: number[] = [];
         for (let dr = -1; dr <= 1; dr += 1) {
           for (let dc = -1; dc <= 1; dc += 1) {
             if (dr === 0 && dc === 0) continue;
             const r = row + dr;
             const c = col + dc;
-            if (r < 0 || r >= size2 || c < 0 || c >= size2) continue;
-            out.push(r * size2 + c);
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            out.push(r * size + c);
           }
         }
         return out;
       };
-      const witnessRegion = witness?.region ?? -1;
-      // "Row 9 needs" vs "rows 9-10 need": the verb follows the band, not the count.
-      const bandNeedText = (band2: Band, need: number): string =>
-        `${bandText(band2).replace(/^\./, (letter) => letter.toUpperCase())} ` +
-        `${band2.indices.length === 1 ? 'needs' : 'need'} ${need} ${starWord(need)}`;
-      /** Why the band's stars are spoken for: the others' need and their capacity. */
-      const premiseFor = (need: number, others: number[], othersRem: number, othersCap: number, committed: number, band2: Band): string => {
-        if (othersRem <= 0) return `${bandNeedText(band2, need)}`;
-        return (
-          `${bandNeedText(band2, need)}: ${regionListLabel(others)} still need${othersRem === 1 ? 's' : ''} ` +
-          `${othersRem} ${starWord(othersRem)} and their cells outside ${bandText(band2)} can hold at most ` +
-          `${othersCap} of them, so at least ${committed} of the band's ${need} must be theirs`
-        );
-      };
-
-      for (const link of kept) {
-        // The loop builds every step; the head/tail selection below decides what is
-        // shown. Breaking here would silently drop the tail — the part that empties
-        // the witness's region — which is exactly the omission this list exists to
-        // avoid.
-        if (steps.length >= MAX_STEPS * 4) break;
+      for (const link of derivation.steps) {
         if (link.kind === 'capZero') {
-          // A region that can place nothing in the band: state why, then the marks.
-          const cells = cellListLabel(link.cells, size, 5);
+          const others = link.others;
+          const othersNames = regionListLabel(others);
+          const verb = link.band.indices.length === 1 ? 'needs' : 'need';
+          const othersVerb = others.length === 1 ? 'needs' : 'need';
+          const their = others.length === 1 ? 'its' : 'their';
           steps.push(
-            `${premiseFor(link.need, link.others, link.othersRem, link.othersOutsideCap, link.committed, link.band)} ` +
-              `— so ${regionListLabel([link.region])} can place none there, and ` +
-              `${link.cells.length === 1 ? 'its cell there is a cross' : `its ${link.cells.length} cells there are crosses`} (${cells})`,
+            `${bandText(link.band).replace(/^./, (letter) => letter.toUpperCase())} ${verb} ${link.need} ` +
+              `${starWord(link.need)}: ${othersNames} still ${othersVerb} ${link.othersRem} ${starWord(link.othersRem)} and ` +
+              `${their} cells outside can hold at most ${link.othersOutsideCap} of them, so at least ${link.committed} ` +
+              `of the band's ${link.need} must be theirs — so ${regionListLabel([link.region])} can place none there, and ` +
+              `${link.cells.length === 1 ? 'its cell there is a cross' : `its ${link.cells.length} cells there are crosses`} ` +
+              `(${cellListLabel(link.cells, size, 5)})`,
           );
           continue;
         }
         if (link.kind !== 'forced') continue;
-        const cells = cellListLabel(link.cells, size, 4);
-        const many = link.cells.length > 1;
-        if (link.touched) {
-          // Why this region's stars have to go outside the band, where they can go,
-          // and which cells the mark therefore rules out.
-          const touched = cellListLabel(link.touched, size, 4);
-          const marks = cellListLabel(link.cells, size, link.cells.length);
-          const premise = premiseFor(
-            link.need ?? 0,
-            link.others ?? [],
-            link.othersRem ?? 0,
-            link.othersOutsideCap ?? 0,
-            link.committed ?? 0,
-            link.band,
+        if (link.value === 'star') {
+          // The star, and the cells it crosses by adjacency, in one step: they are one
+          // consequence of one placement.
+          const crossed = [...new Set(link.cells.flatMap(adjacentTo))].filter(
+            (cell) => undecided(cell) && !link.cells.includes(cell),
           );
-          const cap =
-            link.inBandCap === 0
-              ? `nothing inside ${bandText(link.band)}`
-              : `at most ${link.inBandCap} inside ${bandText(link.band)}`;
-          const target =
-            link.touched.length === 1
-              ? 'it'
-              : link.touched.length === 2
-                ? 'both of them'
-                : `all ${link.touched.length} of them`;
           steps.push(
-            `${premise} — so ${regionListLabel([link.region])} can place ${cap}; it still needs ${link.rem} ` +
-              `${starWord(link.rem)}, so ${link.touched.length === 1 ? `its only cell outside is ${touched}` : `its cells outside are ${touched}`} ` +
-              `— and ${many ? `${marks} each` : marks} touch${many ? '' : 'es'} ${target}, so ${many ? 'they are crosses' : 'it is a cross'}`,
+            `${regionListLabel([link.region])} has to fit exactly ${link.rem} ${starWord(link.rem)} in ` +
+              `${cellListLabel(link.outside ?? [], size, 5)}, and every way of doing it uses ` +
+              `${cellListLabel(link.cells, size, 4)}, so ${link.cells.length === 1 ? 'it is a star' : 'they are stars'}` +
+              (crossed.length > 0 ? `, which crosses ${cellListLabel(crossed, size, 5)}` : ''),
+          );
+          for (const cell of link.cells) decided.set(cell, 'star');
+          for (const cell of crossed) decided.set(cell, 'cross');
+          continue;
+        }
+        if (link.touched) {
+          const marks = cellListLabel(link.cells, size, link.cells.length);
+          steps.push(
+            `${regionListLabel([link.region])} needs ${link.rem} ${starWord(link.rem)} and can place at most ` +
+              `${link.inBandCap ?? 0} inside ${bandText(link.band)}, so ` +
+              `${link.touched.length === 1 ? `its only cell outside is ${cellListLabel(link.touched, size, 4)}` : `its cells outside are ${cellListLabel(link.touched, size, 4)}`} ` +
+              `— and ${link.cells.length === 1 ? marks : `${marks} each`} touch${link.cells.length === 1 ? 'es' : ''} ` +
+              `${link.touched.length === 1 ? 'it' : `all ${link.touched.length} of them`}, so ` +
+              `${link.cells.length === 1 ? 'it is a cross' : 'they are crosses'}`,
           );
           continue;
         }
-        // An exact packing: the region has to fit `needed` stars in `outside`, so a
-        // cell that appears in no packing is a cross and one in every packing a star.
-        const outside = cellListLabel(link.outside ?? [], size, 5);
         steps.push(
-          `${regionListLabel([link.region])} has to fit exactly ${link.needed} ${starWord(link.needed ?? 1)} in ${outside}, ` +
-            `and ${link.value === 'star' ? `every way of doing it uses ${cells}` : `no way of doing it uses ${cells}`}, ` +
-            `so ${cells} ${many ? (link.value === 'star' ? 'are stars' : 'are crosses') : link.value === 'star' ? 'is a star' : 'is a cross'}`,
+          `${regionListLabel([link.region])} has to fit exactly ${link.rem} ${starWord(link.rem)} in ` +
+            `${cellListLabel(link.outside ?? [], size, 5)}, and no way of doing it uses ` +
+            `${cellListLabel(link.cells, size, 4)}, so ${link.cells.length === 1 ? 'it is a cross' : 'they are crosses'}`,
         );
-        // A star also takes cells by adjacency; those are consequences rather than
-        // deductions, so they are not links. Say them when they land in the
-        // witness's region, which is what the conclusion counts on.
-        if (link.value === 'star' && witnessRegion >= 0) {
-          const hit = link.cells
-            .flatMap((cell) => neighbourCells(cell, size))
-            .filter((cell) => state.regions.find((entry) => entry.id === witnessRegion)?.cells.includes(cell))
-            .filter((cell) => !link.cells.includes(cell));
-          const unique = [...new Set(hit)];
-          if (unique.length > 0) {
-            steps.push(
-              `the star at ${cells} touches ${cellListLabel(unique, size, 4)} of ` +
-                `${regionListLabel([witnessRegion])}, so ${unique.length === 1 ? 'that cell is a cross' : 'those cells are crosses'}`,
-            );
-          }
-        }
       }
+      const MAX_STEPS = 12;
+      // The conclusion names whatever unit the derivation found dead — a region, a row,
+      // a column or a band — and states its numbers. A derivation that reached no
+      // contradiction says so instead of inventing one.
+      const deadWitness = derivation.inconsistent ? derivation.witness : null;
+      const unitName = (witness2: typeof deadWitness): string => {
+        if (!witness2) return 'the position';
+        if (witness2.kind === 'row') return `row ${(witness2.index ?? 0) + 1}`;
+        if (witness2.kind === 'column') return `column ${(witness2.index ?? 0) + 1}`;
+        if (witness2.kind === 'band' && witness2.band) return bandText(witness2.band);
+        return regionListLabel([witness2.region]);
+      };
+      const closingReason = deadWitness
+        ? deadWitness.kind === 'band'
+          ? `${unitName(deadWitness)} need ` +
+            `${deadWitness.needed} ${starWord(deadWitness.needed)}, and the regions reaching them can place at most ` +
+            `${deadWitness.capacity} there`
+          : `${unitName(deadWitness)} is left with ` +
+          `${deadWitness.cells.length} ${cellWord(deadWitness.cells.length)} ` +
+          `(${cellListLabel(deadWitness.cells, size, 6)}) that can hold only ` +
+          `${deadWitness.capacity} ${starWord(deadWitness.capacity)}, for the ` +
+          `${deadWitness.needed} ${starWord(deadWitness.needed)} it needs`
+        : null;
       // The explanation is a short numbered argument, with the hypothesis's
       // consequences as lettered sub-steps (separated by a blank line, because each
       // is a consequence of the one before it, not a continuation of a sentence):
@@ -655,14 +621,16 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       });
       if (folded > 0) lettered.splice(HEAD, 0, `(${folded} steps omitted: the same bounds applied to other bands.)`);
       const subSteps = lettered.join('\n\n');
-      // Step 3 states the shortfall on its own: reusing the `cost` phrase here would
-      // read "That leaves region I is left with …".
-      const shortfall = witness
-        ? `${regionListLabel([witness.region])} with ${witness.cells.length} ` +
-          `${cellWord(witness.cells.length)} (${cellListLabel(witness.cells, size, 6)}) that can hold only ` +
-          `${witness.capacity} ${starWord(witness.capacity)}, for the ${witness.needed} ${starWord(witness.needed)} it needs`
-        : 'the position impossible to complete';
-      const closing = `That leaves ${shortfall} — impossible.`;
+      // Step 3 states the contradiction the replay actually reached. It is derived
+      // from the replayed position, so it cannot describe cells that are already
+      // decided or counts that the steps above have changed.
+      // A band witness reads "rows 7-8 need 2 stars and can place at most 1"; a region,
+      // row or column reads "is left with k cells that hold fewer than it needs".
+      const closing = closingReason
+        ? deadWitness?.kind === 'band'
+          ? `That makes the position impossible: ${closingReason}.`
+          : `That leaves ${closingReason}.`
+        : 'That leaves the position impossible to complete.';
       const body = subSteps.length > 0
         ? `1. ${opening}\n\n2. ${hypothesis}\n\n${subSteps}\n\n3. ${closing}`
         : `1. ${opening}\n\n2. ${closing}`;
