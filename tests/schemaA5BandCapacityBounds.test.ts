@@ -218,7 +218,16 @@ describe('the claims state what the bounds actually are', () => {
     expect(sentence).toMatch(/^2\. Assume none of R3C7 and R3C8 is a star\.$/m);
     expect(sentence).toMatch(/^3\. That leaves region/m);
     expect(sentence).toMatch(/(^|\n\n)[a-z]\) /);
-    expect(sentence).toMatch(/must place (all of them|all but \d+) there/);
+    // The steps the reader asked for, each with its premise:
+    //   - region C loses its row-2 cells, so it has to fit both stars in rows 3-5,
+    //     which forces R5C1 (R4C1/R4C2 in no packing);
+    expect(sentence).toMatch(/region C can place none there, and its 5 cells there are crosses/);
+    expect(sentence).toMatch(/[Rr]egion C has to fit exactly 2 stars in R3C1, R3C2, R4C1, R4C2 and R5C1/);
+    expect(sentence).toMatch(/every way of doing it uses R5C1, so R5C1 is a star/);
+    //   - and why rows 9-10 / row 9 cannot be filled by the regions being reasoned
+    //     about: the others' need and what their out-of-band cells can hold.
+    expect(sentence).toMatch(/still need \d+ stars? and their cells outside .* can hold at most \d+ of them/);
+    expect(sentence).toMatch(/so region I can place none there/);
     expect(sentence).toMatch(/it still needs \d+ star/);
     expect(sentence).toMatch(/so (its only cell outside is|its cells outside are)/);
     // And the mark itself closes the sentence.

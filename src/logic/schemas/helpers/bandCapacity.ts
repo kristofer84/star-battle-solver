@@ -102,6 +102,9 @@ export type AssumptionChain =
       need: number;
       committed: number;
       committedBy: number[];
+      others: number[];
+      othersRem: number;
+      othersOutsideCap: number;
     }
   | {
       kind: 'forced';
@@ -122,9 +125,13 @@ export type AssumptionChain =
       touched?: CellId[];
       /** `blocksOutside`: the region's cap in the band, which is why it needs them outside. */
       inBandCap?: number;
-      /** `blocksOutside`: the band's need and the regions that commit to it. */
+      /** `blocksOutside`: the band's need, and the others' stars and capacity. */
       need?: number;
       committedBy?: number[];
+      others?: number[];
+      othersRem?: number;
+      othersOutsideCap?: number;
+      committed?: number;
       needed?: number;
     };
 
@@ -141,6 +148,11 @@ export type BandCapacityMark =
       committed: number;
       /** The regions those commitments belong to, for the sentence. */
       committedBy: number[];
+      /** All other regions reaching the band, and the stars they still need. */
+      others: number[];
+      othersRem: number;
+      /** What those regions' cells outside the band can hold between them. */
+      othersOutsideCap: number;
       /** The region's remaining stars when the bound was computed (for narration). */
       rem: number;
     }
@@ -159,6 +171,11 @@ export type BandCapacityMark =
       rem: number;
       /** The regions whose commitments produced the cap, for the sentence. */
       committedBy: number[];
+      /** All other regions reaching the band, and the stars they still need. */
+      others: number[];
+      othersRem: number;
+      /** What those regions' cells outside the band can hold between them. */
+      othersOutsideCap: number;
       /** The region's out-of-band candidates the marked cell touches. */
       outside: CellId[];
     }
@@ -475,6 +492,9 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
           need: mark.need,
           committed: mark.committed,
           committedBy: mark.committedBy,
+          others: mark.others,
+          othersRem: mark.othersRem,
+          othersOutsideCap: mark.othersOutsideCap,
         });
       }
       continue;
@@ -535,6 +555,10 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
         inBandCap: mark.inBandCap,
         need: mark.need,
         committedBy: mark.committedBy,
+        others: mark.others,
+        othersRem: mark.othersRem,
+        othersOutsideCap: mark.othersOutsideCap,
+        committed: mark.committed,
       });
     }
   }
@@ -703,6 +727,16 @@ function marksForBand(
           committedBy: infos
             .filter((other) => other.region !== info.region && other.lower > 0)
             .map((other) => other.region),
+          others: infos.filter((other) => other.region !== info.region).map((other) => other.region),
+          othersRem: infos
+            .filter((other) => other.region !== info.region)
+            .reduce((sum, other) => sum + other.rem, 0),
+          othersOutsideCap: Math.max(
+            0,
+            infos
+              .filter((other) => other.region !== info.region)
+              .reduce((sum, other) => sum + other.rem, 0) - committedFor(info.region),
+          ),
           rem: info.rem,
         });
       }
@@ -737,6 +771,16 @@ function marksForBand(
           committedBy: infos
             .filter((other) => other.region !== info.region && other.lower > 0)
             .map((other) => other.region),
+          others: infos.filter((other) => other.region !== info.region).map((other) => other.region),
+          othersRem: infos
+            .filter((other) => other.region !== info.region)
+            .reduce((sum, other) => sum + other.rem, 0),
+          othersOutsideCap: Math.max(
+            0,
+            infos
+              .filter((other) => other.region !== info.region)
+              .reduce((sum, other) => sum + other.rem, 0) - committedFor(info.region),
+          ),
           outside: info.out,
         });
       }

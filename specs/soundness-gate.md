@@ -646,13 +646,21 @@ region's cap, its remaining stars, the cells it has outside — and the sentence
 >
 > 2. Assume none of R3C7 and R3C8 is a star.
 >
-> a) Rows 9–10 need 4 stars and regions H and I must place all but 1 there, so region J can place at
->    most 1 inside rows 9–10; it still needs 2 stars, so its cells outside are R7C10 and R8C10 — and
->    R8C9 touches both of them, so it is a cross.
+> a) Rows 1–2 need 4 stars: regions A and B still need 4 stars and their cells outside rows 1–2 can
+>    hold at most 0 of them, so at least 4 of the band's 4 must be theirs — so region C can place
+>    none there, and its 5 cells there are crosses (R2C2, R2C3, R2C4, R2C5 and R2C6).
 >
-> b) Rows 1–7 need 12 stars and regions A, B, D, E and F must place all of them there, so region G
->    can place nothing inside rows 1–7; it still needs 1 star, so its only cell outside is R8C4 — and
->    R9C3 and R9C5 each touch it, so they are crosses.
+> b) Region C has to fit exactly 2 stars in R3C1, R3C2, R4C1, R4C2 and R5C1, and no way of doing it
+>    uses R4C1 and R4C2, so R4C1 and R4C2 are crosses.
+>
+> c) Region C has to fit exactly 2 stars in R3C1, R3C2, R4C1, R4C2 and R5C1, and every way of doing
+>    it uses R5C1, so R5C1 is a star.
+>
+> … (the same bounds on rows 7–10 and rows 1–2, then:)
+>
+> l) Row 9 needs 2 stars: regions G, H and J still need 5 stars and their cells outside row 9 can
+>    hold at most 3 of them, so at least 2 of the band's 2 must be theirs — so region I can place
+>    none there, and its 2 cells there are crosses (R9C6 and R9C7).
 >
 > 3. That leaves region I with 1 cell (R10C5) that can hold only 1 star, for the 2 stars it needs —
 >    impossible.
@@ -660,8 +668,18 @@ region's cap, its remaining stars, the cells it has outside — and the sentence
 > So R2C7 touches both of R3C7 and R3C8 and must be a cross.
 
 Links that share one argument (the cells a single outside-bound rules out) are merged so the
-argument is stated once, and a test requires the premise phrases — "must place all of them there",
-"it still needs N stars", "its only cell outside is" — to be present in the rendered steps.
+argument is stated once, and a test requires the premise phrases — the others' remaining stars and
+what their out-of-band cells can hold, "it still needs N stars", "its only cell outside is" — to be
+present in the rendered steps.
+
+Two omissions a reader caught in the following version, both worth remembering:
+
+- the `capZero` links were never rendered at all — the loop began `if (link.kind !== 'forced')
+  continue`, so every "this region can place no stars in that band" step was skipped, including the
+  one that costs region C its whole row 2;
+- truncating the rendered list at a fixed count cut exactly the *tail* of the chain, which is where
+  the witness's region is emptied. The list now keeps the head and the tail and states how many
+  steps of the middle were omitted, so the argument is never missing its conclusion's premise.
 
 The argument renders as numbered steps with lettered sub-steps, blank line between them:
 
