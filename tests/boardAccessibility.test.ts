@@ -359,6 +359,22 @@ describe('row and column labels', () => {
     // Each labelled row still carries its ten cells.
     expect(cells(host)).toHaveLength(SIZE * SIZE);
   });
+
+  it('numbers the headers 1-based, like the hints and the cell labels', () => {
+    // The headers used to print 0-based indices while every other number in the
+    // app is 1-based: the grid's own aria-label says "row and column numbers start
+    // at 1", the cell at (1, 6) is labelled "Row 2, column 7", and the hint panel
+    // writes "R2C7". A header reading "1" above that cell contradicted all three.
+    const { host } = mountBoard({ showRowColNumbers: true });
+    const colLabels = Array.from(host.querySelectorAll('.board-label-col')).map((el) => el.textContent?.trim());
+    const rowLabels = Array.from(host.querySelectorAll('.board-label-row')).map((el) => el.textContent?.trim());
+    expect(colLabels).toEqual(Array.from({ length: SIZE }, (_, index) => String(index + 1)));
+    expect(rowLabels).toEqual(Array.from({ length: SIZE }, (_, index) => String(index + 1)));
+    // And the number in the header is the number in the cell label beside it.
+    for (let row = 0; row < SIZE; row += 1) {
+      expect(cell(host, row, 0).getAttribute('aria-label')).toContain(`Row ${row + 1},`);
+    }
+  });
 });
 
 describe('cell state is still rendered visually', () => {

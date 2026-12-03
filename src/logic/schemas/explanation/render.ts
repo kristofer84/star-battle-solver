@@ -468,7 +468,39 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
       const touchesWitness = (cell: number): boolean =>
         [...witnessCellSet].some((target) => target !== cell && adjacency(cell, target));
       const chain = reason.chain ?? [];
-      const kept = chain.filter((link, index) => {
+      // A round's links share one snapshot, so a later link can state a count that
+      // the links above it have already changed ("region G needs 1 star outside
+      // rows 1-7" when an earlier link already put G's outside star at R8C4).
+      // Replay the chain against the board and keep only the links whose stated
+      // remaining count still matches: the steps then read monotonically, and every
+      // number in them is true of the state the steps above it describe.
+      const starsPerRegion = state.starsPerRegion;
+      const regionOfCell = (cell: number): number | undefined =>
+        state.regions.find((entry) => entry.cells.includes(cell))?.id;
+      // Stars already on the board, per region: the replay starts from those.
+      const starsByRegion = new Map<number, number>();
+      for (let cell = 0; cell < size * size; cell += 1) {
+        if (state.cellStates[cell] !== 1) continue; // CellState.Star
+        const region = regionOfCell(cell);
+        if (region === undefined) continue;
+        starsByRegion.set(region, (starsByRegion.get(region) ?? 0) + 1);
+      }
+      const consistent: typeof chain = [];
+      for (const link of chain) {
+        if (link.kind === 'forced' || link.kind === 'capZero') {
+          const placed = starsByRegion.get(link.region) ?? 0;
+          if (starsPerRegion - placed !== link.rem) {
+            // The link was derived from an earlier snapshot than the links above
+            // it: its count no longer holds, so it cannot be a step in the story.
+            continue;
+          }
+        }
+        if (link.kind === 'forced' && link.value === 'star') {
+          starsByRegion.set(link.region, (starsByRegion.get(link.region) ?? 0) + 1);
+        }
+        consistent.push(link);
+      }
+      const kept = consistent.filter((link, index) => {
         if (index === 0) return true; // what the assumption costs first
         if (link.kind === 'capZero') {
           return link.region === (witness?.region ?? -1);
@@ -495,10 +527,20 @@ export function renderReason(reason: Reason, claim: CellClaim, state: BoardState
         const cells = cellListLabel(link.cells, size, 4);
         const many = link.cells.length > 1;
         if (link.touched) {
+          // State what the reader needs: where the region's remaining stars can go,
+          // not a share of them. "Needs 1 star outside rows 1-7" is true of the
+          // snapshot the bound was computed on, but it reads as a puzzle of its own;
+          // "its only cell there is R8C4" is the fact the mark turns on.
+          const touched = cellListLabel(link.touched, size, 4);
+          const where =
+            link.touched.length === 1
+              ? `its only cell outside ${bandText(link.band)} is ${touched}`
+              : `its cells outside ${bandText(link.band)} are ${touched}, and it has to place ` +
+                `${link.needed} ${starWord(link.needed ?? 1)} in ${link.touched.length === 2 ? 'them' : 'them all'}`;
           steps.push(
-            `${regionListLabel([link.region])} needs ${link.needed} ${starWord(link.needed ?? 1)} outside ${bandText(link.band)}, ` +
-              `and ${cells} touches ${link.touched.length === 1 ? 'its only cell there' : `all ${link.touched.length} of them`}, ` +
-              `so ${cells} ${many ? 'are crosses' : 'is a cross'}`,
+            `${regionListLabel([link.region])} still needs ${link.rem} ${starWord(link.rem)} and ${where}, ` +
+              `so ${cells} ${many ? 'touch' : 'touches'} ${link.touched.length === 1 ? 'it' : 'all of them'} ` +
+              `and ${many ? 'cannot be stars' : 'cannot be a star'}`,
           );
           continue;
         }

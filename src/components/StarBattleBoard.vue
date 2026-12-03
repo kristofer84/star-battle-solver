@@ -402,9 +402,12 @@ watch(
 <template>
   <div class="board-wrapper">
     <div :class="hasLabels ? 'board-with-labels' : 'board-grid'">
-      <!-- Column headers. Layout only: the visible indices are 0-based while the
-           cell labels are 1-based (matching the hint panel), so the header stays
-           out of the accessibility tree rather than contradicting it. -->
+      <!-- Column headers. 1-based, like every other cell label in the app: hints
+           say "R2C7", the cell's aria-label says "Row 2, column 7", and the grid
+           caption says row and column numbers start at 1 — so a header printing
+           0-based indices put the board at odds with all three. They stay out of
+           the accessibility tree because the cell labels already carry the
+           numbers; a second announcement would only duplicate them. -->
       <div v-if="hasLabels" class="board-row board-row--header" aria-hidden="true">
         <div class="board-label board-label-corner"></div>
         <div
@@ -413,7 +416,7 @@ watch(
           class="board-label board-label-col"
           :class="{ 'highlight-col-outline': isHighlightedCol(col - 1) }"
         >
-          {{ col - 1 }}
+          {{ col }}
         </div>
       </div>
 
@@ -440,7 +443,7 @@ watch(
             :class="{ 'highlight-row-outline': isHighlightedRow(row - 1) }"
             aria-hidden="true"
           >
-            {{ row - 1 }}
+            {{ row }}
           </div>
           <div
             v-for="col in state.def.size"

@@ -707,3 +707,36 @@ board nobody had thought to try.
 
 `tests/fixtures/userBoards/*.txt` is read when present, so a board a person reports
 becomes a corpus position without touching the builder.
+
+## 18. Numbering: 0-based inside, 1-based on the way out
+
+The audit a reader asked for ("row and column numbers look like a mix of 0-9 and 1-10") found one
+real inconsistency and confirmed the rest.
+
+**Model side is uniformly 0-based**: `Coords {row, col}`, `CellId = row * size + col`, region ids,
+band `indices`, `highlights.rows`/`cols`, the pattern library's `relative_cell_ids`, and the puzzle
+notation's region digits (0-9, displayed as A-J). Nothing in the model carries a 1-based number.
+
+**Text side goes through one module**: `schemas/explanation/labels.ts` (`cellLabel`, `cellListLabel`,
+`bandLabel`, `unitLabel`, `regionListLabel`, `blockLabel`) is the only place a cell, band, block or
+region becomes words, and it adds 1 for rows, columns and band indices while mapping region ids to
+letters. `logic/helpers.ts` has `formatRow`/`formatCol` for the legacy prose the solver still
+builds, also 1-based. No schema assembles prose any more, so there is no second path.
+
+**What was wrong: the board's own header.** `StarBattleBoard.vue` printed `{{ col - 1 }}` and
+`{{ row - 1 }}`, so the cells were numbered 0-9 on screen while every other number was 1-based: the
+grid's `aria-label` says "Row and column numbers start at 1", the cell at (1, 6) is announced as
+"Row 2, column 7", and hints say "R2C7". The header now prints 1-10, and `boardAccessibility.test.ts`
+pins it: the ten header labels are exactly `1..10`, and each row's header number equals the `Row N`
+in the aria-label of the cell beside it. (The header stays `aria-hidden` — but because the cell
+labels already carry the numbers, not, as the old comment claimed, because it disagreed with them.)
+
+Everything else checked out: `HintPanel` adds 1 to highlight rows and columns; `RegionPicker` maps
+its 1..10 loop to `idToLetter(id - 1)`; `validation.ts` and `mainSolver.ts` print through
+`formatRow`/`formatCol`; `aria-rowindex`/`aria-colindex` are the 1-based values ARIA wants; the
+pattern and entanglement viewers only use coordinates for drawing, never as text; and `params` carry
+0-based indices that the UI never prints.
+
+The rule to keep: a number becomes 1-based at the moment it becomes text, in `labels.ts` (or
+`formatRow`/`formatCol`), and nowhere else. If a component needs to print a coordinate, it calls a
+label helper rather than doing the arithmetic inline — that is exactly the mistake the header made.

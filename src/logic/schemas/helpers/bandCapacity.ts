@@ -92,13 +92,20 @@ export interface CapacityWitness {
  */
 export type AssumptionChain =
   | { kind: 'bandTaken'; band: Band; regions: number[]; need: number }
-  | { kind: 'capZero'; band: Band; region: number; cells: CellId[] }
+  | { kind: 'capZero'; band: Band; region: number; cells: CellId[]; rem: number }
   | {
       kind: 'forced';
       band: Band;
       region: number;
       value: 'star' | 'cross';
       cells: CellId[];
+      /**
+       * The region's remaining stars when this link was derived. A round's links
+       * share one snapshot, so a later link's count can be stale against the links
+       * above it; the explanation drops any link whose count does not match the
+       * state the earlier links imply.
+       */
+      rem: number;
       /** `maxPacking`: the outside cells the region has to fill exactly. */
       outside?: CellId[];
       /** `blocksOutside`: what the marked cell touches. */
@@ -117,6 +124,8 @@ export type BandCapacityMark =
       need: number;
       /** What the other regions are committed to in the band. */
       committed: number;
+      /** The region's remaining stars when the bound was computed (for narration). */
+      rem: number;
     }
   | {
       kind: 'blocksOutside';
@@ -129,6 +138,8 @@ export type BandCapacityMark =
       inBandCap: number;
       /** Stars the region must place outside the band: `rem - inBandCap`. */
       outsideNeed: number;
+      /** The region's remaining stars when the bound was computed (for narration). */
+      rem: number;
       /** The region's out-of-band candidates the marked cell touches. */
       outside: CellId[];
     }
@@ -139,6 +150,8 @@ export type BandCapacityMark =
       region: number;
       /** Stars the region must place outside the band. */
       outsideNeed: number;
+      /** The region's remaining stars when the bound was computed (for narration). */
+      rem: number;
       /** The region's out-of-band candidates. */
       outside: CellId[];
       value: 'star' | 'cross';
@@ -434,7 +447,7 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
       if (existing && existing.kind === 'capZero') {
         existing.cells.push(mark.cell);
       } else {
-        chain.push({ kind: 'capZero', band: mark.band, region: mark.region, cells: [mark.cell] });
+        chain.push({ kind: 'capZero', band: mark.band, region: mark.region, cells: [mark.cell], rem: mark.rem });
       }
       continue;
     }
@@ -459,6 +472,7 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
           cells: [mark.cell],
           outside: mark.outside,
           needed: mark.outsideNeed,
+          rem: mark.rem,
         });
       }
       continue;
@@ -472,6 +486,7 @@ function appendChain(chain: AssumptionChain[], marks: BandCapacityMark[]): void 
         cells: [mark.cell],
         touched: mark.outside,
         needed: mark.outsideNeed,
+        rem: mark.rem,
       });
     }
   }
@@ -634,6 +649,7 @@ function marksForBand(
           region: info.region,
           need,
           committed: committedFor(info.region),
+          rem: info.rem,
         });
       }
     }
@@ -663,6 +679,7 @@ function marksForBand(
           committed: committedFor(info.region),
           inBandCap: info.cap,
           outsideNeed,
+          rem: info.rem,
           outside: info.out,
         });
       }
@@ -677,9 +694,9 @@ function marksForBand(
         const inSome = packings.some((packing) => packing.includes(cell));
         const inAll = packings.every((packing) => packing.includes(cell));
         if (!inSome) {
-          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, outside: info.out, value: 'cross' });
+          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, rem: info.rem, outside: info.out, value: 'cross' });
         } else if (inAll) {
-          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, outside: info.out, value: 'star' });
+          marks.push({ kind: 'maxPacking', cell, band, region: info.region, outsideNeed, rem: info.rem, outside: info.out, value: 'star' });
         }
       }
     }
