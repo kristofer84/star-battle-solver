@@ -150,10 +150,15 @@ describe('the claims state what the bounds actually are', () => {
     }
   }, 60_000);
 
-  it('states the region a stranded assumption leaves short, and not a verdict', () => {
+  it('states the band bound the argument rests on, not just the verdict', () => {
+    // The reader's complaint, verbatim: the first version said "at least one of
+    // R3C7 and R3C8 is a star ... assuming none is leaves region G with 1 cell",
+    // which is a non sequitur — it never said why A and B's stars bear on G. The
+    // sentence now walks the argument: what the band needs, what that forces the
+    // group to place inside it, what the assumption costs, and what the mark is.
     const state = mahoAfterFirstMove();
     const board = puzzleStateToBoardState(state);
-    const mark = findMark(state, 6, 8, 'setAssumption');
+    const mark = findMark(state, 1, 6, 'setAssumption');
     expect(mark).toBeDefined();
     if (!mark || mark.kind !== 'setAssumption') return;
     const sentence = renderClaims(
@@ -166,17 +171,56 @@ describe('the claims state what the bounds actually are', () => {
             band: mark.band,
             assumed: mark.assumedCells,
             regions: mark.regions,
+            need: mark.need,
+            groupRem: mark.groupRem,
+            groupLower: mark.groupLower,
+            outsideCap: mark.outsideCap,
             witness: mark.witness ?? undefined,
           },
         },
       ],
       board,
     );
-    expect(sentence).toMatch(/At least one of/);
-    expect(sentence).toMatch(/touches all of them/);
-    // With a witness the sentence names the region and the shortfall.
-    expect(sentence).toMatch(/leave region [A-J]/);
-    expect(sentence).not.toMatch(/unplaceable/);
+
+    // The band and its need.
+    expect(sentence).toMatch(/Rows 1.2 need 4 stars/);
+    // The group's own stars and the capacity of its out-of-band cells.
+    expect(sentence).toMatch(/regions A and B hold 4 stars between them/);
+    expect(sentence).toMatch(/outside rows 1.2 are R3C7 and R3C8/);
+    expect(sentence).toMatch(/can take at most 1/);
+    // The step that was missing: the share of the band the group must supply.
+    expect(sentence).toMatch(/at least 3 of the band's 4 must be inside it/);
+    // The witness, with cells and packable stars told apart (G has two cells, not one).
+    expect(sentence).toMatch(/leaves region G with 2 cells \(R7C4 and R8C4\) that can hold only 1 star/);
+    expect(sentence).toMatch(/touches both, so R2C7 must be a cross/);
+  });
+
+  it('recheck rejects a bound whose numbers do not add up', () => {
+    const state = mahoAfterFirstMove();
+    const board = puzzleStateToBoardState(state);
+    const mark = findMark(state, 1, 6, 'setAssumption');
+    if (!mark || mark.kind !== 'setAssumption') throw new Error('expected a setAssumption mark');
+    const claim = {
+      cell: mark.cell,
+      value: 'cross' as const,
+      reason: {
+        kind: 'setAssumption' as const,
+        band: mark.band,
+        assumed: mark.assumedCells,
+        regions: mark.regions,
+        need: mark.need,
+        groupRem: mark.groupRem,
+        // One star more than the cells can take: the sentence would claim a
+        // stronger bound than the position supports.
+        groupLower: mark.groupLower + 1,
+        outsideCap: mark.outsideCap - 1,
+        witness: mark.witness ?? undefined,
+      },
+    };
+    const problems: RecheckProblem[] = recheckClaims(board, [claim], new Set());
+    expect(problems.map((problem) => problem.field)).toEqual(
+      expect.arrayContaining(['setAssumption.outsideCap']),
+    );
   });
 
   it('recheck rejects a bound that the board does not support', async () => {

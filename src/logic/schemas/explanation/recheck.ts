@@ -265,11 +265,53 @@ export function recheckClaim(
       break;
     }
     case 'setAssumption': {
-      // The premise is the inconsistency, and it is re-derived here: a set whose
-      // "none of these is a star" case is fine must not carry a cross.
+      // The premise is the bound plus the inconsistency, and both are re-derived
+      // here: a set whose "none of these is a star" case is fine must not carry a
+      // cross, and neither must one whose stated numbers do not add up.
+      const view = buildPackingView(state);
       for (const cell of reason.assumed) {
         if (!touches(state, cell, claim.cell)) fail('assumed', `${cell} does not touch the marked cell`);
         if (state.cellStates[cell] === 1) fail('assumed', `${cell} already holds a star`);
+      }
+      // The bound the sentence states, recomputed: the band's remaining stars, the
+      // group's remaining stars, the capacity of the cells the group has outside the
+      // band, and the share that must therefore be inside. These are the numbers the
+      // argument turns on, and a sentence that states them wrongly is as bad as a
+      // false mark.
+      const bandSet = new Set(bandCells(state, reason.band));
+      const bandNeed =
+        state.starsPerLine * reason.band.indices.length -
+        [...bandSet].filter((cell) => state.cellStates[cell] === CellState.Star).length;
+      if (reason.need !== bandNeed) {
+        fail('need', `sentence says the band needs ${reason.need}, board says ${bandNeed}`);
+      }
+      let groupRem = 0;
+      for (const index of reason.regions) {
+        const unit: UnitRef = { kind: 'region', index };
+        groupRem += remainingStars(state, unit);
+        // The sentence says these are the group's *only* cells outside the band; a
+        // viable one left out would make that false.
+        const outsideViable = unitCells(state, unit).filter(
+          (cell) => !bandSet.has(cell) && isViableStarCandidate(state, view, cell),
+        );
+        for (const cell of outsideViable) {
+          if (!reason.assumed.includes(cell)) {
+            fail('assumed', `${cell} is an out-of-band cell of region ${index} that the sentence omits`);
+          }
+        }
+      }
+      if (reason.groupRem !== groupRem) {
+        fail('groupRem', `sentence says ${reason.groupRem} stars remain, board says ${groupRem}`);
+      }
+      const outsideCap = Math.min(groupRem, capacityOf(state, reason.assumed, groupRem));
+      if (reason.outsideCap !== outsideCap) {
+        fail('outsideCap', `sentence says those cells take ${reason.outsideCap}, capacity says ${outsideCap}`);
+      }
+      if (reason.groupLower !== groupRem - outsideCap) {
+        fail('groupLower', `sentence says at least ${reason.groupLower} inside, ${groupRem} - ${outsideCap} says ${groupRem - outsideCap}`);
+      }
+      if (reason.groupLower > reason.need) {
+        fail('groupLower', `${reason.groupLower} exceeds the band's ${reason.need} stars`);
       }
       if (!assumptionIsInconsistent(state, reason.assumed)) {
         fail('assumed', 'assuming none of the cells is a star is not inconsistent on this position');

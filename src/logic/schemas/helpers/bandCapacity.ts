@@ -130,6 +130,18 @@ export type BandCapacityMark =
       assumedCells: CellId[];
       /** Regions whose stars were assumed away. */
       regions: number[];
+      /**
+       * The bound the assumption turns on: the band needs `need` stars, and the
+       * group must place at least `groupLower` of them inside (it has `groupRem`
+       * stars left, and its cells outside the band can hold only `outsideCap`).
+       * Carried because the sentence is otherwise a non sequitur — it says the
+       * assumption strands a region without saying why the group's stars are
+       * involved at all.
+       */
+      need: number;
+      groupRem: number;
+      groupLower: number;
+      outsideCap: number;
       /** Why the assumption fails, when the run found the region that breaks. */
       witness: CapacityWitness | null;
     };
@@ -598,6 +610,10 @@ function marksForBand(
               band,
               assumedCells: assumed,
               regions: selected.map((info) => info.region),
+              need,
+              groupRem: sumRem,
+              groupLower,
+              outsideCap: sumRem - groupLower,
               witness: verdict.witness,
             });
           }

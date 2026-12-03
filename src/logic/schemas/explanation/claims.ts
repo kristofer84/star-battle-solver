@@ -475,6 +475,15 @@ export type Reason =
       assumed: CellId[];
       regions: number[];
       /**
+       * The band bound the argument rests on: the band still needs `need` stars and
+       * the group must place at least `groupLower` of them inside it, because it has
+       * `groupRem` stars left and only `outsideCap` of them fit outside.
+       */
+      need: number;
+      groupRem: number;
+      groupLower: number;
+      outsideCap: number;
+      /**
        * The region the assumed position strands, and by how much. Optional so a
        * board where the run stopped before naming one still renders a sentence,
        * but a witness present is checked by `recheck` like any other number.

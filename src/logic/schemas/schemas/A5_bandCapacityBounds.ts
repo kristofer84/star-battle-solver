@@ -139,6 +139,10 @@ function claimsFor(group: Group): CellClaim[] {
       band: mark.band,
       assumed: mark.assumedCells,
       regions: mark.regions,
+      need: mark.need,
+      groupRem: mark.groupRem,
+      groupLower: mark.groupLower,
+      outsideCap: mark.outsideCap,
       witness: mark.witness
         ? {
             region: mark.witness.region,

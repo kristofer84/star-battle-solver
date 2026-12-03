@@ -579,6 +579,25 @@ claim kinds A5 emits through existing reasons (`areaQuota` for the zero bound, `
 argument 3's crosses and stars) do not yet name the *pair* of regions whose bounds combined, so
 their sentences are correct but thinner than argument 2's.
 
+**The group sentence was missing its middle step (fixed).** A reader solving Maho Yokota's hint 2
+got: "At least one of R3C7 and R3C8 is a star (regions A and B): assuming none of them is a star
+would leave region G with 1 cell for the 2 stars it still needs" — and asked, correctly, what step
+was missing. Two things were. The sentence never said *why* A and B's stars bear on G, which is the
+bound the rule actually computed: regions A and B hold four stars between them, their only cells
+outside rows 1-2 are R3C7 and R3C8 (which can take one between them), so at least three of the
+band's four stars must be inside it. And "with 1 cell" was the *packable* count, not the cell count:
+region G had two cells that can hold only one. Both are fixed by carrying the bound in the claim
+(`need`, `groupRem`, `groupLower`, `outsideCap`) and stating it, and `recheck` now recomputes all
+four numbers and refuses a sentence whose arithmetic does not hold. The hint reads:
+
+> Rows 1–2 need 4 stars: regions A and B hold 4 stars between them, and their only cells outside
+> rows 1–2 are R3C7 and R3C8, which can take at most 1, so at least 3 of the band's 4 must be
+> inside it. But assuming none of them is a star leaves region G with 2 cells (R7C4 and R8C4) that
+> can hold only 1 star, for the 2 stars it needs. R2C7 touches both, so R2C7 must be a cross.
+
+`tests/schemaA5BandCapacityBounds.test.ts` pins the four steps by name, and a case feeds the
+rechecker a bound one star stronger than the cells can take and requires it to refuse.
+
 ## 17. A generator that proves uniqueness, and what shape does not buy
 
 The corpus needs positions the bundled boards do not contain, and the way to get
