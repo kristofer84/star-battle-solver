@@ -435,6 +435,14 @@ pin it: a synthetic application that proves a star *and* a cross, listed cross-f
 `place-star` (and returns the same whichever order the application lists them in). Verified red
 with the sort removed.
 
+That sort is *within* one application, and the distinction matters when reading the word
+"superseded" anywhere about this: `verifySchemaDeductions` still takes applications in
+tier/priority order and returns the first verified mark, so a cross hint from the cheapest rule
+still wins over a star hint from a dearer one. Preferring stars *across* applications is the larger
+change measured at the end of this section, and it is not shipped. So the intra-hint order is
+fixed; the selection question is open, and a reader should not take the shipped sort as evidence
+that hint quality is settled.
+
 Measured effect on the eight bundled walks: **none**. Hint sequences are identical step for step
 on all of them, and `crosses between the first and second star` is unchanged (example 32, Puzzle 1
 32, Puzzle 2 17, Maho 6, Puzzle 4 30, Puzzle 5 23, Puzzle 6 30, Kris De Asis 11). No schema in
