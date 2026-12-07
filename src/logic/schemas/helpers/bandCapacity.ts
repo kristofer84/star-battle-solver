@@ -460,7 +460,7 @@ function cachedAssumption(state: BoardState, cells: CellId[], budgetMs: number):
  * Whether assuming every cell of `cells` is a cross makes the position
  * inconsistent. This is the premise rule 4 rests on, and `recheck` recomputes it.
  */
-export function assumptionIsInconsistent(state: BoardState, cells: CellId[], budgetMs = 2000): boolean {
+export function assumptionIsInconsistent(state: BoardState, cells: CellId[], budgetMs = 15_000): boolean {
   return cachedAssumption(state, cells, budgetMs).inconsistent;
 }
 
@@ -491,7 +491,7 @@ export function derivationFor(state: BoardState, cells: CellId[]): AssumptionDer
 
 /** The chain the assumption forced, for the explanation's steps. */
 export function assumptionChain(state: BoardState, cells: CellId[]): AssumptionChain[] {
-  return cachedAssumption(state, cells, 2000).chain;
+  return cachedAssumption(state, cells, 15_000).chain;
 }
 
 /**
@@ -730,8 +730,13 @@ export function deriveAssumption(
   options: { maxSteps?: number; budgetMs?: number } = {},
 ): AssumptionDerivation {
   const started = performance.now();
-  // Measured on Maho Yokota hint 2: 29 marks in ~280 ms to the first contradiction.
-  const deadline = started + (options.budgetMs ?? 800);
+  // `maxSteps` is the real bound: measured on Maho Yokota hint 2, 29 marks reach
+  // the first contradiction in ~280 ms and a fixpoint is far inside 40 steps. The
+  // clock is a safety valve for a pathological position, not the budget. It used to
+  // default to 800 ms, which made the derivation's verdict a property of the
+  // machine: on a loaded box it stopped at "no contradiction" and the A5 test failed
+  // with the same seed that passes on an idle one.
+  const deadline = started + (options.budgetMs ?? 15_000);
   const maxSteps = options.maxSteps ?? 40;
   const silent: AssumptionDerivation = { inconsistent: false, witness: null, steps: [], ms: 0 };
   let current: BoardState = { ...state, cellStates: state.cellStates.map((value) => value) };

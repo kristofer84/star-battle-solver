@@ -42,11 +42,17 @@ jobs:
       - name: Build
         run: pnpm run build
 
-      # Not blocking yet: propertyTests (soundness premise), techniqueOrdering
-      # (36 vs 39 ids), integration-verification (same ordering assertion) and
-      # debugSolverStop fail on main. P1-4, P1-7, P1-8 and P2-16 in
-      # specs/product-review-2026-11.md fix them; drop
-      # continue-on-error then, so a red suite stops the merge.
+      # Blocking: the suite is green on a clean checkout, so a red run is a
+      # regression rather than the four known failures this step used to let
+      # through (specs/product-review-2026-11.md P1-4, P1-7, P1-8, P2-16 are done).
       - name: Test
-        continue-on-error: true
         run: pnpm run test
+
+      # Every core busy, then the suite again. Three defects here were the same
+      # shape: a wall-clock budget decided an outcome, so an idle box passed and a
+      # loaded one failed (the starved branch pass, and the board generator
+      # returning no board next to a hundred parallel files). A green ordinary run
+      # cannot see that class. Slow on purpose; it runs on its own, not per push.
+      - name: Test under contention
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm run test:stress

@@ -120,6 +120,7 @@ describe('schema-based verification', () => {
     vi.spyOn(search, 'countSolutions').mockReturnValue({
       count: 0,
       timedOut: true,
+      nodesExhausted: false,
       cappedAtMax: false,
     });
 

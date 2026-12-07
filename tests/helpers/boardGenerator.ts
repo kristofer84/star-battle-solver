@@ -53,9 +53,20 @@ export interface GenerateOptions {
   minRegionSize?: number;
   maxRegionSize?: number;
   /**
-   * Wall clock for one uniqueness count. A count that hits this is a *rejection*,
-   * never an acceptance: an unfinished count says nothing about the number of
-   * completions.
+   * Deterministic work budget for one uniqueness count, in search nodes.
+   *
+   * This is the budget that decides a candidate. A count that hits it is a
+   * *rejection*, never an acceptance: an unfinished count says nothing about the
+   * number of completions. Nodes rather than milliseconds because the seed's board
+   * has to be the same on a busy box and an idle one, and a clock budget is not:
+   * measured, the same pinned seed produced a board alone and none at all while a
+   * hundred other test files were running.
+   */
+  countNodeBudget?: number;
+  /**
+   * Wall-clock safety valve for one uniqueness count, far above what a bounded
+   * search costs. It exists so a pathological board cannot hang a run; it does not
+   * decide anything, because `countNodeBudget` always binds first in practice.
    */
   countTimeoutMs?: number;
   /** Reject a candidate whose regions are not 4-connected. */
@@ -734,9 +745,18 @@ export function cutPathIntoRegions(
 }
 
 /** `countSolutions` capped at two: 1 means unique, 2 means "at least two". */
-function completionCount(state: PuzzleState, timeoutMs: number): { count: number; timedOut: boolean } {
-  const result = countSolutions(state, { maxCount: 2, timeoutMs });
-  return { count: result.count, timedOut: result.timedOut };
+function completionCount(
+  state: PuzzleState,
+  budget: { maxNodes: number; timeoutMs: number },
+): { count: number; unfinished: boolean } {
+  const result = countSolutions(state, {
+    maxCount: 2,
+    maxNodes: budget.maxNodes,
+    timeoutMs: budget.timeoutMs,
+  });
+  // Either bound means the search did not finish, and an unfinished count is not
+  // evidence. The node budget is the one that binds on any machine.
+  return { count: result.count, unfinished: result.timedOut || result.nodesExhausted };
 }
 
 /**
@@ -794,7 +814,7 @@ function refineToUnique(
   maxSize: number,
   rng: () => number,
   maxMoves: number,
-  countTimeoutMs: number,
+  budget: { maxNodes: number; timeoutMs: number },
 ): { grid: number[][]; countMs: number; moves: number } | null {
   const started = performance.now();
   // Bounded by *moves*, not milliseconds: a wall-clock budget makes the board a
@@ -807,8 +827,8 @@ function refineToUnique(
   const evaluate = (candidate: number[][]): number | null => {
     const regions = canonicalise(candidate).regions;
     const def: PuzzleDef = { size, starsPerUnit: 2, regions };
-    const result = completionCount(createEmptyPuzzleState(def), countTimeoutMs);
-    if (result.timedOut) return null;
+    const result = completionCount(createEmptyPuzzleState(def), budget);
+    if (result.unfinished) return null;
     return result.count;
   };
 
@@ -1033,7 +1053,8 @@ export function tryGenerate(seed: number, options: GenerateOptions = {}): Attemp
   const starsPerUnit = options.starsPerUnit ?? 2;
   const minRegionSize = options.minRegionSize ?? 3;
   const maxRegionSize = options.maxRegionSize ?? 16;
-  const countTimeoutMs = options.countTimeoutMs ?? 5000;
+  const countNodeBudget = options.countNodeBudget ?? 2_000_000;
+  const countTimeoutMs = options.countTimeoutMs ?? 60_000;
   const requireConnectedRegions = options.requireConnectedRegions ?? true;
 
   const strategy = options.strategy ?? 'refine';
@@ -1064,7 +1085,7 @@ export function tryGenerate(seed: number, options: GenerateOptions = {}): Attemp
         maxRegionSize,
         rng,
         refineMoves,
-        countTimeoutMs,
+        { maxNodes: countNodeBudget, timeoutMs: countTimeoutMs },
       );
       if (!refined) continue;
       planted = placement;
@@ -1156,11 +1177,15 @@ export function tryGenerate(seed: number, options: GenerateOptions = {}): Attemp
   const def: PuzzleDef = { size, starsPerUnit, regions };
   const empty = createEmptyPuzzleState(def);
   const started = performance.now();
-  const count = countSolutions(empty, { maxCount: 2, timeoutMs: countTimeoutMs });
+  const count = countSolutions(empty, {
+    maxCount: 2,
+    maxNodes: countNodeBudget,
+    timeoutMs: countTimeoutMs,
+  });
   const countMs = performance.now() - started;
   // An unfinished count is not evidence of anything: reject it, whatever the
   // caller asked for. A finished count of zero is a broken board either way.
-  if (count.timedOut) return { ok: false, reason: 'timeout', countMs };
+  if (count.timedOut || count.nodesExhausted) return { ok: false, reason: 'timeout', countMs };
   if (count.count === 0) return { ok: false, reason: 'unsolvable', countMs };
   if (uniqueness === 'require' && count.count !== 1) {
     return { ok: false, reason: 'not-unique', countMs };

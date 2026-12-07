@@ -177,6 +177,13 @@ export interface CountSolutionsOptions {
    * "cells decided": both are a bound on how far into the board the search got.
    */
   maxDepth?: number;
+  /**
+   * Deterministic work budget, in search nodes (default: Infinity). Preferred to
+   * `timeoutMs` wherever the *answer* must not depend on the machine: the same
+   * board and the same budget visit the same nodes on a loaded box and an idle
+   * one, while a millisecond budget does not.
+   */
+  maxNodes?: number;
 }
 
 /**
@@ -187,6 +194,13 @@ export interface CountSolutionsResult {
   count: number;
   /** Whether the search was stopped early due to timeout */
   timedOut: boolean;
+  /**
+   * Whether the search was stopped early by the deterministic node budget
+   * ({@link CountSolutionsOptions.maxNodes}). Machine independent, so a caller
+   * that must reach the same verdict on a busy box and an idle one bounds nodes
+   * and checks this instead of racing the clock.
+   */
+  nodesExhausted: boolean;
   /** Whether the search was stopped early due to reaching maxCount */
   cappedAtMax: boolean;
 }
@@ -271,6 +285,8 @@ interface CountRunOptions {
   maxCount: number;
   maxDepth: number;
   timeoutMs: number;
+  /** Deterministic work budget: visits before the search gives up. */
+  maxNodes?: number;
   signal?: AbortSignal | null;
   /**
    * Called once per completion, with the star cells of that completion, before
@@ -284,6 +300,15 @@ interface CountRunOptions {
 interface CountRun {
   count: number;
   timedOut: boolean;
+  /**
+   * The node budget ran out before the search finished.
+   *
+   * Separate from `timedOut` on purpose: a node count is a property of the board,
+   * a millisecond count is a property of the machine, so a caller that needs the
+   * same answer on a busy box and an idle one bounds nodes and treats this flag
+   * as "not finished" while leaving `timedOut` for the safety valve.
+   */
+  nodesExhausted: boolean;
   cappedAtMax: boolean;
   aborted: boolean;
 }
@@ -322,11 +347,20 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
   const adjCount = new Int32Array(cellCount);
 
   const startTime = Date.now();
+  const maxNodes = options.maxNodes ?? Number.POSITIVE_INFINITY;
+  let nodes = 0;
+  let nodesExhausted = false;
   let timedOut = false;
   let aborted = false;
   let count = 0;
 
-  const invalid: CountRun = { count: 0, timedOut: false, cappedAtMax: false, aborted: false };
+  const invalid: CountRun = {
+    count: 0,
+    timedOut: false,
+    nodesExhausted: false,
+    cappedAtMax: false,
+    aborted: false,
+  };
 
   // Seed the counters from the marks already on the board. A board that already
   // breaks a quota or holds two adjacent stars has no completion.
@@ -374,6 +408,11 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
   }
 
   function resolveRow(row: number): void {
+    nodes += 1;
+    if (nodes > maxNodes) {
+      nodesExhausted = true;
+      return;
+    }
     if (signal?.aborted) {
       aborted = true;
       timedOut = true;
@@ -440,7 +479,7 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
       return;
     }
     for (let i = from; i <= availableCount - left; i += 1) {
-      if (timedOut || aborted || count >= maxCount) return;
+      if (timedOut || nodesExhausted || aborted || count >= maxCount) return;
       const col = available[sliceStart + i];
       const cell = row * size + col;
       // The choice made earlier in this row can have closed this column or this
@@ -451,7 +490,7 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
       place(cell, row, col);
       chooseColumns(row, sliceStart, availableCount, left - 1, i + 1);
       unplace(cell, row, col);
-      if (timedOut || aborted || count >= maxCount) return;
+      if (timedOut || nodesExhausted || aborted || count >= maxCount) return;
     }
   }
 
@@ -460,8 +499,9 @@ function runCount(state: PuzzleState, options: CountRunOptions): CountRun {
   return {
     count,
     // Same rule as before: a cap that was reached before the clock ran out.
-    cappedAtMax: count >= maxCount && !timedOut,
+    cappedAtMax: count >= maxCount && !timedOut && !nodesExhausted,
     timedOut,
+    nodesExhausted,
     aborted,
   };
 }
@@ -478,9 +518,14 @@ export function countSolutions(
   state: PuzzleState,
   options: CountSolutionsOptions = {}
 ): CountSolutionsResult {
-  const { maxCount = Infinity, timeoutMs = 2000, maxDepth = Infinity } = options;
-  const run = runCount(state, { maxCount, timeoutMs, maxDepth, signal: null });
-  return { count: run.count, timedOut: run.timedOut, cappedAtMax: run.cappedAtMax };
+  const { maxCount = Infinity, timeoutMs = 2000, maxDepth = Infinity, maxNodes } = options;
+  const run = runCount(state, { maxCount, timeoutMs, maxDepth, maxNodes, signal: null });
+  return {
+    count: run.count,
+    timedOut: run.timedOut,
+    nodesExhausted: run.nodesExhausted,
+    cappedAtMax: run.cappedAtMax,
+  };
 }
 
 /**
@@ -588,12 +633,13 @@ export async function countSolutionsAsync(
     maxCount = Infinity,
     timeoutMs = 2000,
     maxDepth = Infinity,
+    maxNodes,
     signal,
     yieldEveryMs = 16,
   } = options;
 
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const run = runCount(state, { maxCount, timeoutMs, maxDepth, signal: signal ?? null });
+  const run = runCount(state, { maxCount, timeoutMs, maxDepth, maxNodes, signal: signal ?? null });
 
   const finishedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (yieldEveryMs > 0 && finishedAt - startedAt >= yieldEveryMs) {
@@ -603,6 +649,7 @@ export async function countSolutionsAsync(
   return {
     count: run.count,
     timedOut: run.timedOut,
+    nodesExhausted: run.nodesExhausted,
     cappedAtMax: run.cappedAtMax,
     aborted: run.aborted,
   };

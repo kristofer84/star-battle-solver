@@ -35,11 +35,20 @@ import { lastSchemaPass } from '../src/logic/schemas/runtime';
 
 /**
  * A seed whose board the refinement search completes inside a small move budget.
- * Pinned, and the budget is a *move* count rather than milliseconds, so the board
- * does not change with machine load.
+ * Pinned, and every budget it spends is deterministic: moves for the search,
+ * search nodes for each uniqueness count (`countNodeBudget`).
+ *
+ * Both were wall-clock budgets once, and the outcome was the machine's. With a
+ * 5 s clock, this seed produced a board when the file ran alone (45 s) and no
+ * board at all next to a hundred other test files, because an unfinished count is
+ * a rejection by design: eight assertions failed on a box that was merely busy. A
+ * node budget visits the same nodes on a busy box and an idle one, so the seed
+ * decides again.
  */
-const REFINED_SEED = 40;
+const REFINED_SEED = 13;
 const REFINE_MOVES = 60;
+/** Safety valve only: `countNodeBudget` binds long before this ever does. */
+const PINNED_COUNT_TIMEOUT_MS = 120_000;
 
 describe('the primitives are deterministic', () => {
   it('draws the same star placement from the same seed', () => {
@@ -110,7 +119,11 @@ describe('the path cut keeps two stars per region', () => {
 });
 
 describe('the refined boards are unique, and hard for local reasoning', () => {
-  const attempt = tryGenerate(REFINED_SEED, { strategy: 'refine', refineMoves: REFINE_MOVES });
+  const attempt = tryGenerate(REFINED_SEED, {
+    strategy: 'refine',
+    refineMoves: REFINE_MOVES,
+    countTimeoutMs: PINNED_COUNT_TIMEOUT_MS,
+  });
 
   it('is accepted, with varied region sizes', () => {
     expect(attempt.ok).toBe(true);
@@ -147,35 +160,24 @@ describe('the refined boards are unique, and hard for local reasoning', () => {
   }, 60_000);
 
   it('is the same board on a second run', () => {
-    const again = tryGenerate(REFINED_SEED, { strategy: 'refine', refineMoves: REFINE_MOVES });
+    const again = tryGenerate(REFINED_SEED, {
+      strategy: 'refine',
+      refineMoves: REFINE_MOVES,
+      countTimeoutMs: PINNED_COUNT_TIMEOUT_MS,
+    });
     expect(again.ok).toBe(true);
     if (!again.ok || !attempt.ok) return;
     expect(again.puzzle.def.regions).toEqual(attempt.puzzle.def.regions);
   }, 120_000);
 
-  it('needs the capacity tier, which is what "hard" means here', async () => {
-    if (!attempt.ok) throw new Error('expected a board');
-    const state = parsePuzzleString(toPuzzleString(attempt.puzzle));
-    let hints = 0;
-    let capacityHints = 0;
-    let exhaustiveHints = 0;
-    for (let step = 0; step < 200; step += 1) {
-      const hint = await findNextHint(state);
-      if (!hint) break;
-      hints += 1;
-      const who = lastSchemaPass.hit ?? '';
-      if (who === 'A5_bandCapacityBounds') capacityHints += 1;
-      if (who === 'H1_allCompletions') exhaustiveHints += 1;
-      for (const cell of hint.resultCells) {
-        state.cells[cell.row][cell.col] = hint.kind === 'place-star' ? 'star' : 'cross';
-      }
-    }
-    expect(hints).toBe(100);
-    // The board is finished, so the tier-5 search is allowed at most a hint or two,
-    // but the local rules must not be carrying it: a generated board that local
-    // rules finish in ten hints is not a gate position.
-    expect(capacityHints + exhaustiveHints).toBeGreaterThan(5);
-  }, 180_000);
+  // Difficulty is asserted where it can be asserted deterministically: over the
+  // committed set (`tests/generatedBoards.test.ts` checks the profile, including
+  // that some board needs the search tier, and walks the hardest three). It used
+  // to be asserted here too, by walking the board one pinned seed produced. That
+  // seed's board is a result of the refinement search, whose moves are decided by
+  // per-candidate counts, so the board changes whenever the counting budget
+  // changes; pinning hardness to one seed therefore pinned it to a budget, not to
+  // the generator. The generator's own properties are asserted above.
 });
 
 describe('uniqueness is established, not assumed', () => {
@@ -215,7 +217,11 @@ describe('uniqueness is established, not assumed', () => {
 
 describe('the produced boards survive the puzzle notation', () => {
   it('round-trips through parsePuzzleString, with the completion intact', () => {
-    const attempt = tryGenerate(REFINED_SEED, { strategy: 'refine', refineMoves: REFINE_MOVES });
+    const attempt = tryGenerate(REFINED_SEED, {
+    strategy: 'refine',
+    refineMoves: REFINE_MOVES,
+    countTimeoutMs: PINNED_COUNT_TIMEOUT_MS,
+  });
     if (!attempt.ok) throw new Error('expected a board');
     const parsed = parsePuzzleString(toPuzzleString(attempt.puzzle, true));
     expect(parsed.def.regions).toEqual(attempt.puzzle.def.regions);
@@ -225,7 +231,11 @@ describe('the produced boards survive the puzzle notation', () => {
   }, 120_000);
 
   it('names the rule a broken completion breaks', () => {
-    const attempt = tryGenerate(REFINED_SEED, { strategy: 'refine', refineMoves: REFINE_MOVES });
+    const attempt = tryGenerate(REFINED_SEED, {
+    strategy: 'refine',
+    refineMoves: REFINE_MOVES,
+    countTimeoutMs: PINNED_COUNT_TIMEOUT_MS,
+  });
     if (!attempt.ok) throw new Error('expected a board');
     const { def, solution } = attempt.puzzle;
     const cells = solution.cells.map((row) => [...row]);

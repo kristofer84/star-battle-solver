@@ -288,7 +288,9 @@ number here does not reproduce, check load before suspecting the rule.
    hint 36 and 34 (`npx tsx scripts/_count.mts --star-first --only-example`). A 24-mark difference in
    when the second star is shown is the argument *for* preferring stars across applications, and the
    reason it has not been done is cost: choosing among available marks means running the collection
-   and branch passes before answering a cross, a second full pass on roughly 80 hints per board. So
+   and branch passes before answering a cross, a second full pass on roughly 80 hints per board. The
+   cheap version of that question, asking the branch pass only when the answer is a cross, was
+   measured and does not recover the star: the second star stays at hint 36 (section 15). So
    the 34-cross opening is a property of the rule set *given this selection order*, not of the rule
    set alone; the earlier "star-first completes the board" note was about the pre-fix tree.
 4. ~~Admitted gaps~~ — `G15`'s wording is fixed (`07d37f2`) and the admitted list is down to four
@@ -498,7 +500,55 @@ through the pipeline and **11.6 s** when every hint enumerates the marks the pip
 decision, not a doubt about the benefit. The Verification panel does not make it moot: it proves the
 hint that was chosen, and cannot say that a star was available instead. A UI could do better cheaply
 only if the pipeline could ask "is a star still available?" without the enumeration, and it cannot
-today.
+today. The cheapest form of that question was measured next, and it answers no.
+
+**The cheap variant: ask the branch pass only when the answer is a cross (measured, not shipped).**
+`npx tsx scripts/probePreferStar.mts` walks each board twice in one process: the shipped pipeline,
+then a variant that runs the branch-capable schemas (`findBranchSchemaApplication`, the
+G16/G27/G28/G32 pass) whenever the pipeline's hint marks cross(es) only, verifies that application
+with `verifyAndBuildSchemaHint`, and takes the star if it verifies to one. Every walk runs twice and
+the second run is reported, because the first pays V8 warm-up. Added work is the branch pass plus
+that one verification, summed over the triggered steps; the wall-clock ratio between the two walks
+is not usable on this host (it ranged 0.09x to 1.20x across runs while the added work stayed between
+0.4 and 1.2 s), because the walks diverge and each position's cost swings with load (section 10).
+The two reference points are the rows above, reproduced by the same scripts on this host in the same
+session: `_count.mts` puts the example board's second star at hint 36 with 34 crosses before it,
+`_count.mts --star-first` at hint 12 with 10, both walks 100 hints and 20 stars.
+
+    board     walk      star1@  star2@  crosses  hints  triggered  star proposed  ->star  added work      per trigger median/max
+    example   baseline      1      36       34    100
+              variant       1      36       34    100         84              4       4  1097 ms (20%)     8.1 / 76.7 ms
+    Puzzle 1  baseline      1      36       34    100
+              variant       1      36       34    100         84              4       4  1172 ms (14%)     6.8 / 99.4 ms
+    Puzzle 2  baseline      1      18       16    100
+              variant       1       8        6    100         88              8       8   539 ms  (5%)     3.3 / 90.0 ms
+
+Across six runs the added work on the example board was 741 to 1097 ms (15 to 20% of the baseline
+walk) and the slowest single trigger 30 to 77 ms; the hint indices and the conversion counts were
+identical in every run. Both variant walks still end in 100 hints and 20 stars. The decision rule
+was set before the run: ship the preference if the example board's second star arrives at hint 18 or
+earlier and the walk costs less than 50% extra. It arrives at hint 36, so the preference is **not
+shipped** and no production code changed; the cost half of the rule passed (20%), the recovery half
+failed by 18 marks.
+
+The reason is mechanical and visible in the walk. The 34 crosses are not stalls: the plain pass
+answers nearly all of them, and on the example board the branch pass answers 1 of the 100 hints. At
+step 12 the plain pass takes `R7C10` from `G13_simpleShapes`, while `A5_bandCapacityBounds` holds an
+application in the same position whose marks are `R1C7` star and `R2C7` cross, both cells empty. The
+star is therefore in an application the plain pass skipped for tier order, and the branch pass never
+sees it: that pass runs only G16/G27/G28/G32, and on the 84 triggers of the example board it
+answered G28 45 times, G16 32 times and G27 7 times, almost always with a cross. The four stars it
+did prove land at hints 38, 41, 56 and 64, after the second star has already been shown. So the
+variant pays roughly a second per walk to re-prove what the plain pass already answered, and the
+star it was meant to recover is not in its reach. Puzzle 2 is the exception where it acts (second
+star hint 18 to hint 8, 8 of 88 triggers converted) because that board's walk diverges into
+positions where a branch schema does prove a star; one board out of three, and not the board the
+decision was made on.
+
+The alternative that would work is the one already measured above: prefer a star among the marks the
+*plain* applications carry, which means the collection pass on every cross and the cost this section
+records. Nothing cheaper has been found, and the branch pass cannot be it because it is a different
+rule set, not a second look at the plain one.
 
 **What the corpus' mark count measures (measured, and the total is the wrong number).** After
 coverage-first selection the corpus checks 1736 marks over 8 positions, down from 4250. The drop
@@ -864,3 +914,44 @@ pattern and entanglement viewers only use coordinates for drawing, never as text
 The rule to keep: a number becomes 1-based at the moment it becomes text, in `labels.ts` (or
 `formatRow`/`formatCol`), and nowhere else. If a component needs to print a coordinate, it calls a
 label helper rather than doing the arithmetic inline — that is exactly the mistake the header made.
+
+## 19. Budgets that decided outcomes, and the node budget that does not
+
+Four defects in this repository share one shape: a **wall-clock budget decided a result**, so the
+verdict belonged to the machine. A busy box is not a different board, and every one of these was
+found by the same question: "does this answer change when the box is loaded?".
+
+| Where | What the clock decided | Symptom |
+|---|---|---|
+| Tier 3 branch pass (section 7) | its own budget, computed from the plain pass's start | a provable star dropped, five tests stalled |
+| The mark-count floor argument (section 15) | whether a schema's claims truncated | a floor deferred as "would flake", when the gate never runs a pass deadline |
+| `tests/boardGenerator.test.ts` | whether a candidate's uniqueness count finished | the same pinned seed produced a board alone and none at all next to a hundred parallel files |
+| `A5`'s derivation (`deriveAssumption`) | whether the contradiction was reached inside 800 ms | the derivation said "no contradiction" under load; `schemaA5BandCapacityBounds` failed on the seed that passes idle |
+
+The fix is the same in each: **bound the work, not the time.** `countSolutions` now takes
+`maxNodes` and reports `nodesExhausted` beside `timedOut` (`src/logic/search.ts`). The generator
+bounds each uniqueness count at 2,000,000 nodes (a property of the board) and keeps the millisecond
+budget only as a valve far above what the search costs (`countNodeBudget`, `countTimeoutMs` in
+`tests/helpers/boardGenerator.ts`). `deriveAssumption` keeps its 40-step cap as the real bound and
+moves the clock valve from 800 ms to 15 s.
+
+What that cost, and what it proves: under the old clock, the pinned seed 40 produced the board the
+tests walked; under an equivalent node budget it produces *no* board, because the refinement search
+chooses moves from per-candidate counts and a budget that finishes more counts chooses different
+moves. A hardness claim pinned to one seed was therefore pinned to a budget, not to the generator.
+That claim now lives where it can be deterministic: `tests/generatedBoards.test.ts` asserts the
+difficulty profile over the committed set and walks the hardest three, and the generator's own
+test asserts the properties a seed can promise (unique, stable across two runs, notation round
+trip) on a seed that generates under 60 refinement moves. The suite is one test smaller for it and
+covers more.
+
+Two guards so the class does not return silently:
+
+- the CI `Test` step lost its `continue-on-error`: the suite is green on a clean checkout, so a red
+  run is a regression rather than the four known failures it was letting through;
+- `npm run test:stress` (`scripts/stressSuite.mjs`) runs the whole suite with every core busy, and
+  CI runs it on `workflow_dispatch`. An idle green run cannot see this class, and the cheapest way
+  to reproduce the contention that exposes it is to create it on purpose.
+
+The rule to keep, and it is a rule for any budget added later: **if a decision depends on the
+result, bound nodes or steps; use the clock only where the answer is "give up and say nothing".**

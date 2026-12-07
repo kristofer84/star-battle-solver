@@ -15,7 +15,8 @@
     "benchmark": "npx tsx scripts/benchmark.mts",
     "soundness": "tsx scripts/soundnessReport.mts",
     "corpus:soundness": "tsx scripts/buildSoundnessCorpus.mts",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "test:stress": "node scripts/stressSuite.mjs"
   },
   "dependencies": {
     "vue": "^3.5.0"
