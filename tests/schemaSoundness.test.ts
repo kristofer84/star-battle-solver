@@ -345,29 +345,28 @@ const schemas = [...new Map(
     // The corpus reaches every registered schema; if this fails, the corpus lost
     // coverage or a rule that cannot fire got registered again.
     expect(untested).toEqual([]);
-    // The corpus' checking volume, as a floor rather than a target: 13,087 marks over
-    // 11 positions (26,174 counting a claim and its deduction separately, which is the
-    // double count this comment used to quote). Measured under 24 busy loops on 22 CPUs — the
-    // same corpus, 11.5 s instead of 2 s — the per-schema counts were identical
-    // byte for byte, so this floor is stable: the gate calls `schema.apply` directly,
-    // outside `findBestSchemaApplication`, so no pass deadline runs. (Schemas still
-    // carry internal clocks — `C1` breaks at 400 ms, `H1`'s enumeration at 250 ms,
-    // `A5`'s pass at 2 s — and none of them binds at these lengths; if one ever does,
-    // this is the assertion that says so.)
-    expect(totalChecked).toBeGreaterThanOrEqual(10_000);
+    // The corpus' checking volume, as a floor rather than a target: 14,565 marks over
+    // 13 positions. Measured under CPU contention the per-schema counts are
+    // identical, because the gate calls `schema.apply` directly, outside
+    // `findBestSchemaApplication`, so no pass valve runs (section 19). Schemas do
+    // carry internal budgets (C1 at 5 s, H1 at 200k nodes, A5's derivation at 40
+    // steps); none binds at these lengths, and if one ever does this is the
+    // assertion that says so.
+    expect(totalChecked).toBeGreaterThanOrEqual(14_000);
 
-    // And a floor per rule. A rule that stops marking is invisible to a total, so each
-    // one that marks has its own: 1 claim today, which is the honest number — the
-    // thinnest rules (A1, G26) are checked once on the whole corpus. That catches a
-    // rule that stops marking, and not a rule whose geometry is wrong in the cells the
-    // position happens not to use, so 2 is the target and getting there is corpus work
-    // (a position where each of those rules marks twice), not a number to pick here.
+    // And a floor per rule: 2 marks, not 1. A rule checked by a single claim is a
+    // rule whose geometry that one position happens to use, so a wrong rule can
+    // pass by being wrong about cells the position does not contain. Two is now the
+    // measured minimum for every marking rule, reached by weighting the corpus
+    // selection: a candidate that gives a thin rule its second mark scores like a
+    // candidate that reaches a new rule. This is a floor to defend, not a target;
+    // raise it by adding positions, not by picking a bigger number.
     //
-    // Two counts are worth knowing while reading this: the gate counts a mark once even
-    // though it arrives as a claim and as a matching deduction (`marks.some` skips the
-    // duplicate by (cell, value)), and an earlier hand count of mine counted both, so
+    // Two counts worth knowing while reading this: the gate counts a mark once even
+    // though it arrives as a claim and as a matching deduction (`marks.some` skips
+    // the duplicate by (cell, value)), and an earlier hand count counted both, so
     // the numbers it produced were exactly double these.
-    const CELL_CLAIM_FLOOR = 1;
+    const CELL_CLAIM_FLOOR = 2;
     for (const [schemaId, checked] of claimsChecked) {
       expect(checked, `${schemaId} is checked by ${checked} claim(s)`).toBeGreaterThanOrEqual(CELL_CLAIM_FLOOR);
     }

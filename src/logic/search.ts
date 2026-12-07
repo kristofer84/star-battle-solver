@@ -535,8 +535,13 @@ export function countSolutions(
 export interface EnumerateCompletionsOptions {
   /** Stop after this many completions. A run that stops here is not exhaustive. */
   maxCount?: number;
-  /** Wall-clock ceiling for the whole enumeration. */
+  /** Wall-clock ceiling for the whole enumeration. A valve, not the bound. */
   timeoutMs?: number;
+  /**
+   * Deterministic work budget, in search nodes. Preferred wherever the *result*
+   * must not depend on the machine: a node count is a property of the position.
+   */
+  maxNodes?: number;
   signal?: AbortSignal | null;
 }
 
@@ -557,6 +562,8 @@ export interface EnumerateCompletionsResult {
    */
   exhaustive: boolean;
   timedOut: boolean;
+  /** The node budget ran out before the search finished. */
+  nodesExhausted: boolean;
   cappedAtMax: boolean;
   aborted: boolean;
 }
@@ -581,11 +588,12 @@ export function enumerateCompletions(
   state: PuzzleState,
   options: EnumerateCompletionsOptions = {},
 ): EnumerateCompletionsResult {
-  const { maxCount = 200, timeoutMs = 400, signal = null } = options;
+  const { maxCount = 200, timeoutMs = 400, maxNodes, signal = null } = options;
   const completions: number[][] = [];
   const run = runCount(state, {
     maxCount,
     timeoutMs,
+    maxNodes,
     maxDepth: Infinity,
     signal,
     onCompletion: (stars) => completions.push(stars),
@@ -594,8 +602,9 @@ export function enumerateCompletions(
     completions,
     // `cappedAtMax` is set only when the cap was reached before the clock ran
     // out, so a run that was both capped and slow is still not exhaustive.
-    exhaustive: !run.timedOut && !run.aborted && !(completions.length >= maxCount),
+    exhaustive: !run.timedOut && !run.aborted && !run.nodesExhausted && !(completions.length >= maxCount),
     timedOut: run.timedOut,
+    nodesExhausted: run.nodesExhausted,
     cappedAtMax: run.cappedAtMax,
     aborted: run.aborted,
   };

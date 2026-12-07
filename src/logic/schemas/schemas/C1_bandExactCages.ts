@@ -27,7 +27,7 @@ export const C1Schema: Schema = {
     // Same reasoning as `MAX_TIME_MS` in helpers/bandBudgetTypes.ts: this pass
     // takes 26-36 ms on an idle machine, so a 100 ms cap was binding (and
     // silently dropping bands) under load.
-    const MAX_TIME_MS = 400;
+    const MAX_TIME_MS = 5_000;
     const startTime = performance.now();
 
     // Enumerate all bands (row and column)

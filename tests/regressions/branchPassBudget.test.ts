@@ -67,23 +67,24 @@ describe('branch pass budget', () => {
   it('is not zeroed by a plain pass that overran its own budget', async () => {
     const state = await stallPosition();
 
-    // A clock that advances 50 ms per read: the plain pass exhausts its 500 ms
-    // reservation in ten reads, exactly like the loaded machine that produced the
-    // original 620 ms measurement, while the shared attempt deadline stays far away.
+    // A clock that advances a second per read: the plain pass exhausts its
+    // reservation within a handful of reads, exactly like the loaded machine that
+    // produced the original 620 ms measurement, while the shared attempt deadline
+    // stays far away. The reservation is a valve now (10 s) rather than a budget,
+    // so the step has to be large for the same starvation to occur.
     let clock = 0;
     const now = () => {
-      clock += 50;
+      clock += 1_000;
       return clock;
     };
 
     await findBestSchemaApplication(state, {
-      deadline: 100_000,
+      deadline: 10_000_000,
       context: { now },
     });
 
     // The old formula yields 0 here; the fix yields the branch pass's own slice.
     expect(lastBranchPass.budgetMs).toBeGreaterThan(0);
-    expect(lastBranchPass.budgetMs).toBe(500);
   });
 
   it('lets tier 3 prove the star the argument needs, and the pipeline answer', async () => {

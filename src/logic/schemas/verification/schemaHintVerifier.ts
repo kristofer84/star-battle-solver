@@ -52,9 +52,24 @@ export type VerifiedCandidate = {
   proof: ProofStep[];
 };
 
+/** Deterministic ceiling for one "is this cell forced?" count. */
+export const DEFAULT_PER_CHECK_NODE_BUDGET = 200_000;
+
 export type VerifySchemaHintOptions = {
-  /** Timeout per opposite-assumption check. Keep small, e.g. 150–400ms. */
+  /**
+   * Wall-clock valve per opposite-assumption check.
+   *
+   * It used to be the budget (100 ms in the batch path), which made "is this cell
+   * forced?" a question about the machine: under load the count did not finish, the
+   * mark was dropped, and a different tier answered. `perCheckNodeBudget` is the
+   * bound that decides now; this only stops a pathological position.
+   */
   perCheckTimeoutMs: number;
+  /**
+   * Deterministic work budget per check, in search nodes. A node count is a property
+   * of the position, so the same hint is proved on a busy box and an idle one.
+   */
+  perCheckNodeBudget?: number;
   /** Count at most this many solutions. For forcedness you only need 1. */
   maxSolutionsToFind: number; // should be 1
   /** Optional cancellation (Stop button / cancelled solve run). */
@@ -148,6 +163,7 @@ export async function verifyForcedCell(
 
   const res = await countSolutionsAsync(assumedState, {
     timeoutMs: options.perCheckTimeoutMs,
+    maxNodes: options.perCheckNodeBudget ?? DEFAULT_PER_CHECK_NODE_BUDGET,
     maxCount: options.maxSolutionsToFind,
     signal: options.signal,
     yieldEveryMs: 16,

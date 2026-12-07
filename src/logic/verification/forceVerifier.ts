@@ -1,4 +1,5 @@
 import type { PuzzleState, Coords } from '../../types/puzzle';
+import { DEFAULT_PER_CHECK_NODE_BUDGET } from '../schemas/verification/schemaHintVerifier';
 import { countSolutions } from '../search';
 import { cloneState } from '../helpers';
 import { getCached, makeVerificationKey, setCached } from '../schemas/verification/verificationCache';
@@ -28,7 +29,7 @@ export function verifyForcedCells(
   value: 'star' | 'cross',
   options: VerifyForcedCellsOptions = {},
 ): Coords[] {
-  const perCheckTimeoutMs = options.perCheckTimeoutMs ?? 200;
+  const perCheckTimeoutMs = options.perCheckTimeoutMs ?? 5_000;
   const totalBudgetMs = options.totalBudgetMs ?? 1200;
   const startedAt = Date.now();
   const out: Coords[] = [];
@@ -56,9 +57,10 @@ export function verifyForcedCells(
     const res = countSolutions(assumed, {
       maxCount: 1,
       timeoutMs: perCheckTimeoutMs,
+      maxNodes: DEFAULT_PER_CHECK_NODE_BUDGET,
     });
 
-    const proved = res.count === 0 && !res.timedOut && !res.cappedAtMax;
+    const proved = res.count === 0 && !res.timedOut && !res.nodesExhausted && !res.cappedAtMax;
     const candidate: VerifiedCandidate = {
       status: proved ? 'proved' : res.timedOut ? 'inconclusive' : 'disproved',
       assignment: { row: cell.row, col: cell.col, value },

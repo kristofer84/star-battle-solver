@@ -231,9 +231,8 @@ probes from the four research agents were deleted.
 - The admitted list is now empty. The four rules that could not produce an application at all
   were deleted rather than listed (section 14).
 - Corpus coverage is a floor and fails in both directions, so it cannot rot silently. The per-rule
-  floor is 1 claim today (see section 15): the thinnest rules (A1, G26) mark once on the whole
-  corpus, which is enough to catch a wrong conclusion and not enough to catch a rule whose geometry
-  is wrong in the cells that position happens not to use.
+  floor is **2 claims**, reached by weighting the selection toward second marks (section 15): every
+  marking rule is checked at least twice over 13 positions, 14,565 marks in total.
 - The gate's one budget-sensitive place in principle is the branch pass: `branch()` for `G16`/`G32`
   runs propagation per candidate cell, so a per-position cap would belong inside the test rather
   than in the runtime. No cap is needed at these positions today, and none is added.
@@ -582,10 +581,13 @@ is wrong in the cells that position happens not to use — which is exactly the 
 no: restoring the evicted positions buys back repetition in four rules. The work worth doing is
 positions for the six one-claim rules and the five two-claim ones, and then a per-schema minimum
 in the test (2 claims on 2 positions), which is what would have caught `F1` at `F1`'s own layer.
-What shipped now is only the floor: the test prints the thin list in its summary and fails if the
-total checked falls below 1700, so a corpus edit cannot halve the volume in silence. The
-per-schema minimum is deliberately not asserted yet — it fails today for six rules, and the honest
-way to make it pass is to build those positions, not to write an allowance table for them.
+What shipped after that measurement went further, because the sentence above turned out to be too
+pessimistic: the selection was scoring only "this rule is reached", so the fix was in the *selector*,
+not in the number. A candidate that gives a rule with one mark its second now scores like a candidate
+that reaches a new rule (`SECOND_MARK_FLOOR` in `scripts/buildSoundnessCorpus.mts`), the corpus was
+regenerated to 13 positions and 14,565 marks, and `CELL_CLAIM_FLOOR` is 2. Three rules stay at zero
+cell claims by design (`C1`, `C3`, `G35` state area facts) and carry an application floor instead.
+The total floor is 14,000, so a corpus edit still cannot halve the volume in silence.
 
 One structural gap is bigger than the mark count and is not addressed by any of this: schemas that
 emit only area facts (`C1_band_exactCages` with 620 applications, `C3_internalCagePlacement` 12,
@@ -935,10 +937,22 @@ budget only as a valve far above what the search costs (`countNodeBudget`, `coun
 `tests/helpers/boardGenerator.ts`). `deriveAssumption` keeps its 40-step cap as the real bound and
 moves the clock valve from 800 ms to 15 s.
 
-What that cost, and what it proves: under the old clock, the pinned seed 40 produced the board the
-tests walked; under an equivalent node budget it produces *no* board, because the refinement search
-chooses moves from per-candidate counts and a budget that finishes more counts chooses different
-moves. A hardness claim pinned to one seed was therefore pinned to a budget, not to the generator.
+Every remaining clock that could decide a *hint* became a valve with a measured margin: the plain
+pass 500 ms to 10 s (a full pass costs about 0.6 s), the branch pass 500 ms to 10 s, the case
+verdicts 400 ms to 5 s, the per-cell proof 100-250 ms to 5 s with a 200k-node budget as the real
+bound, `C1`'s local 400 ms to 5 s, `MAX_TIME_MS` 400 ms to 5 s, and `H1`'s 250 ms enumeration
+ceiling replaced by 200k nodes. The budget a decision rests on is now nodes or steps in every case;
+the clock says "give up and say nothing", which is the only thing it is fit for.
+
+Measured effect: with 4 busy cores next to the suite (`npm run test:stress`), the suite went from 7
+failures to 0 without changing a single assertion. Before that fix the same run failed on the Maho
+Yokota walks, the `H1` tier, and one generated board, all of them hint sequences that moved when a
+pass truncated. After it, the run is byte-identical to the idle one.
+
+What the node budget cost, and what it proves: under the old clock, the pinned seed 40 produced the
+board the tests walked; under an equivalent node budget it produces *no* board, because the
+refinement search chooses moves from per-candidate counts and a budget that finishes more counts
+chooses different moves. A hardness claim pinned to one seed was therefore pinned to a budget, not to the generator.
 That claim now lives where it can be deterministic: `tests/generatedBoards.test.ts` asserts the
 difficulty profile over the committed set and walks the hardest three, and the generator's own
 test asserts the properties a seed can promise (unique, stable across two runs, notation round

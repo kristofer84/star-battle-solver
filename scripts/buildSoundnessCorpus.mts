@@ -405,7 +405,9 @@ async function main(): Promise<void> {
   // Score every candidate: which schemas it reaches, and how many marks the
   // oracle would have to check. Cost matters because the test pays it on every
   // run; a position that reaches nothing is not worth a single mark.
-  const scored: Array<Candidate & { reaches: Set<string>; keys: Set<string>; marks: number }> = [];
+  const scored: Array<
+    Candidate & { reaches: Set<string>; keys: Set<string>; marks: number; marksBySchema: Map<string, number> }
+  > = [];
   for (const candidate of candidates) {
     const board = puzzleStateToBoardState(candidate.state);
     const reaches = new Set<string>();
@@ -414,6 +416,7 @@ async function main(): Promise<void> {
     // false sentence gets wrong (G15's row-band count survived a schema-level
     // corpus for exactly that reason).
     const keys = new Set<string>();
+    const marksBySchema = new Map<string, number>();
     let marks = 0;
     for (const schema of schemas) {
       const apps = await schema.apply({ state: board, puzzleState: candidate.state });
@@ -426,33 +429,58 @@ async function main(): Promise<void> {
           if ('kind' in deduction) continue;
           const row = Math.floor(deduction.cell / board.size);
           const col = deduction.cell % board.size;
-          if (candidate.state.cells[row][col] === 'empty') marks += 1;
+          if (candidate.state.cells[row][col] !== 'empty') continue;
+          marks += 1;
+          marksBySchema.set(schema.id, (marksBySchema.get(schema.id) ?? 0) + 1);
         }
       }
     }
-    scored.push({ ...candidate, reaches, keys, marks });
+    scored.push({ ...candidate, reaches, keys, marks, marksBySchema });
   }
 
   // Greedy cover over claim kinds, cheapest position per newly reached kind first.
+  //
+  // Coverage is not the whole objective. A schema checked by a single claim is a
+  // schema whose geometry that one position happens to use, so the second mark
+  // matters as much as the first: the test's per-schema floor is 1 today only
+  // because the selection stopped at "this rule is reached at all". `checked` counts
+  // checkable marks per schema across the picks so far, and a candidate that gives a
+  // still-thin rule its second mark scores like a newly covered rule.
+  const SECOND_MARK_FLOOR = 2;
   const chosen: typeof scored = [];
   const covered = new Set<string>();
+  const checked = new Map<string, number>();
   const remaining = [...scored];
   while (chosen.length < MAX_POSITIONS) {
     let best: (typeof scored)[number] | null = null;
     let bestScore = 0;
+    let bestDeficit = 0;
     for (const candidate of remaining) {
       const gain = [...candidate.keys].filter((key) => !covered.has(key)).length;
-      if (gain === 0) continue;
-      const score = gain / (1 + candidate.marks / 200);
+      let deficit = 0;
+      for (const [schemaId, count] of candidate.marksBySchema) {
+        const have = checked.get(schemaId) ?? 0;
+        if (have >= SECOND_MARK_FLOOR) continue;
+        if (have + count > have) deficit += 1;
+      }
+      if (gain === 0 && deficit === 0) continue;
+      const score = (gain + 0.5 * deficit) / (1 + candidate.marks / 200);
       if (score > bestScore) {
         best = candidate;
         bestScore = score;
+        bestDeficit = deficit;
       }
     }
     if (!best) break;
     chosen.push(best);
     for (const key of best.keys) covered.add(key);
+    for (const [schemaId, count] of best.marksBySchema) {
+      checked.set(schemaId, (checked.get(schemaId) ?? 0) + count);
+    }
     remaining.splice(remaining.indexOf(best), 1);
+    if (bestDeficit > 0) {
+      console.log(`  second marks: +${bestDeficit} thin rule(s) at ${best.label}`);
+    }
   }
 
   // `covered` holds (schema, reason kind) keys; a schema counts as reached when
@@ -494,6 +522,20 @@ async function main(): Promise<void> {
     );
     console.log(`  ${candidate.label}: ${candidate.marks} marks, +${fresh.length} schemas`);
   }
+  // The thin list is what the gate's per-schema floor reads: a rule checked once is
+  // a rule whose one position happens to exercise it. `checked` counts cell marks
+  // only, so the three that state area facts appear here as 0 by design and carry an
+  // application floor in the test instead.
+  const AREA_ONLY = new Set(['C1_band_exactCages', 'C3_internalCagePlacement', 'G35_forcedPlacement']);
+  const thinRules = [...checked.entries()]
+    .filter(([schemaId, count]) => count < SECOND_MARK_FLOOR && !AREA_ONLY.has(schemaId))
+    .map(([schemaId, count]) => `${schemaId}=${count}`)
+    .sort();
+  console.log(
+    thinRules.length === 0
+      ? `every marking rule is checked by at least ${SECOND_MARK_FLOOR} marks`
+      : `still thin: ${thinRules.join(' ')}`,
+  );
   console.log(
     // `covered` counts (schema, reason kind) pairs; the interesting ratio is how
     // many rules were reached, so report both.

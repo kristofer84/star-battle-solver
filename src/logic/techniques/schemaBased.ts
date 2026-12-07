@@ -89,7 +89,7 @@ export async function findSchemaBasedHint(
     best.baseExplanation,
     best.baseHighlights,
     {
-      perCheckTimeoutMs: 250,
+      perCheckTimeoutMs: 5_000,
       maxSolutionsToFind: 1,
       signal: ctx.signal ?? undefined,
     }
@@ -192,7 +192,7 @@ async function verifySchemaDeductions(
 
       // Verify this deduction
       const verified = await verifyForcedCell(state, assignment, {
-        perCheckTimeoutMs: 100, // Shorter timeout for batch verification
+        perCheckTimeoutMs: 5_000, // Valve only: the node budget is the bound
         maxSolutionsToFind: 1,
         signal,
       });

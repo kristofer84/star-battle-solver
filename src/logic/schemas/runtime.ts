@@ -45,7 +45,7 @@ import { contextNow, resolveSolverContext } from '../solverContext';
 export const BRANCH_SCHEMAS_ENABLED = true;
 
 /** Budget for the branch pass, same order of magnitude as the plain pass. */
-const BRANCH_BUDGET_MS = 500;
+const BRANCH_BUDGET_MS = 10_000;
 
 /**
  * Plain-pass time held back so tier 3 has a turn.
@@ -64,13 +64,13 @@ const BRANCH_RESERVE_MS = 200;
  * search time, not schema time: the schema is done when this starts, and the
  * cap keeps a hard position from turning a 500 ms miss into a multi-second one.
  */
-const VERDICT_BUDGET_MS = 400;
+const VERDICT_BUDGET_MS = 5_000;
 
 /**
  * Ceiling for one completion count. A count that hits it is `unknown`, never
  * evidence, so this trades hints on hard positions for a bounded pass.
  */
-const VERDICT_CHECK_TIMEOUT_MS = 120;
+const VERDICT_CHECK_TIMEOUT_MS = 2_000;
 
 /**
  * Wall-clock budget for the tier-4 exhaustive pass, measured from its own start.
@@ -91,14 +91,15 @@ const VERDICT_CHECK_TIMEOUT_MS = 120;
 const EXHAUSTIVE_BUDGET_MS = 400;
 
 /**
- * Wall-clock budget for one plain pass over the schema list. The pass checks it
- * before it starts another schema and stops when it is gone; the check is a
- * stop-at-the-next-schema check, not a preemption, so one slow schema can still
- * run past it. Chosen so the early-exit path (first application found) never
- * reaches it: on the published example board the first application is found
- * after 4-10 ms at every position.
+ * Wall-clock valve for one plain pass over the schema list.
+ *
+ * It is a valve, not a budget. It was 500 ms, which made *which schema answered*
+ * a property of the machine: under load the pass stopped at 37 of 53 schemas and a
+ * different rule answered, so hint sequences (and every test that pins one) moved.
+ * A full pass costs about 0.6 s on this host, so 10 s cannot bind in normal play
+ * while still stopping a pathological position.
  */
-const PLAIN_PASS_BUDGET_MS = 500;
+const PLAIN_PASS_BUDGET_MS = 10_000;
 
 export interface SchemaSearchOptions {
   /**

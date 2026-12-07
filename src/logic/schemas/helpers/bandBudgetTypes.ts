@@ -18,7 +18,7 @@ export const MAX_CANDIDATES_FOR_QUOTA = 16;
  * that margin while still bounding one schema against the technique's own
  * deadline (`SCHEMA_ATTEMPT_BUDGET_MS` in `techniques/schemaBased.ts`).
  */
-export const MAX_TIME_MS = 400;
+export const MAX_TIME_MS = 5_000;
 
 export type BaseRegionBandInfo = {
   region: Region;

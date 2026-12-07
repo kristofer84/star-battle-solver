@@ -80,11 +80,20 @@ export const H1_SCHEMA_ID = 'H1_allCompletions';
 export const EXHAUSTIVE_COMPLETION_CAP = 200;
 
 /**
- * Wall-clock ceiling for one enumeration, in milliseconds. The tier-4 pass also
- * clamps this to its own remaining budget, so the number only matters when the
- * pass is called directly (the soundness gate, tests).
+ * Deterministic work budget for one enumeration, in search nodes.
+ *
+ * The real bound. It replaced a 250 ms ceiling that decided whether the tier
+ * emitted anything: under load the enumeration did not finish, the run counted as
+ * non-exhaustive, and the marks disappeared. Nodes are a property of the position,
+ * so the same position answers the same way on a busy box and an idle one.
  */
-export const EXHAUSTIVE_TIMEOUT_MS = 250;
+export const EXHAUSTIVE_NODE_BUDGET = 200_000;
+
+/**
+ * Wall-clock valve for one enumeration, far above what a bounded run costs. The
+ * tier-4 pass also clamps this to its own remaining budget.
+ */
+export const EXHAUSTIVE_TIMEOUT_MS = 5_000;
 
 /** One cell the enumeration decided, with the value every completion agrees on. */
 export interface AgreedMark {
@@ -108,8 +117,10 @@ export interface EnumeratedAgreement {
 export interface EnumerateMarksOptions {
   /** Completions to enumerate. Defaults to {@link EXHAUSTIVE_COMPLETION_CAP}. */
   maxCount?: number;
-  /** Defaults to {@link EXHAUSTIVE_TIMEOUT_MS}. */
+  /** Defaults to {@link EXHAUSTIVE_TIMEOUT_MS}. A valve, not the bound. */
   timeoutMs?: number;
+  /** Defaults to {@link EXHAUSTIVE_NODE_BUDGET}. The bound that decides. */
+  maxNodes?: number;
   signal?: AbortSignal | null;
 }
 
@@ -129,6 +140,7 @@ export function enumeratedAgreement(
   const result = enumerateCompletions(state, {
     maxCount: options.maxCount ?? EXHAUSTIVE_COMPLETION_CAP,
     timeoutMs: options.timeoutMs ?? EXHAUSTIVE_TIMEOUT_MS,
+    maxNodes: options.maxNodes ?? EXHAUSTIVE_NODE_BUDGET,
     signal: options.signal ?? null,
   });
 
