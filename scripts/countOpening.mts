@@ -2,8 +2,8 @@
  * Crosses before the second star, with the counting rule stated and both orderings
  * measured by the same code.
  *
- *   npx tsx scripts/_count.mts                 # pipeline order, all bundled boards
- *   npx tsx scripts/_count.mts --star-first    # star-first ordering (enumerated marks)
+ *   npx tsx scripts/countOpening.mts                 # pipeline order, all bundled boards
+ *   npx tsx scripts/countOpening.mts --star-first    # star-first ordering (enumerated marks)
  *
  * The rule: the hint index of the first and second star, and the number of cross
  * hints between them. Every hint in the pipeline walk carries exactly one mark, so

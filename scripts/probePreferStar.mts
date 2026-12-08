@@ -21,7 +21,7 @@
  * of the baseline attempt, because both walks verify their own hint through the
  * same verifier.
  *
- * Star-first (`scripts/_count.mts --star-first`) is the expensive alternative
+ * Star-first (`scripts/countOpening.mts --star-first`) is the expensive alternative
  * this probe is compared against; it enumerates every available mark each step.
  */
 import type { PuzzleState } from '../src/types/puzzle';

@@ -209,9 +209,10 @@ enumeration is 1.6 ms). That is now closed, in the way the sweep pointed at — 
 ## 8. What the corpus walks
 
 `scripts/buildSoundnessCorpus.mts` now also walks the *example* board, not only `samplePuzzles`,
-so the position the fix depends on is inside the gate. The fixture has since been regenerated
-again (section 13): 8 positions, 47 of 54 schemas reached by `apply` alone, the rest by branch
-resolution.
+so the position the fix depends on is inside the gate. The fixture has been regenerated twice
+since: the current one is 13 positions, 49 of 55 schemas reached by `apply` alone and the branch
+schemas by branch resolution, 14,565 marks, every marking rule checked at least twice (section 15).
+The 8-position, 47-of-54 figures this paragraph used to quote are from section 13's tree.
 
 Kept as research aids, committed: `scripts/probeShared.mts` (`exampleStall`, `forcedAt`, `draw`,
 `rc`), `probeCheck.mts`, `probeJoint.mts`, `probeSubsystem.mts`, `probeOrder.mts`. The throwaway
@@ -276,7 +277,7 @@ number here does not reproduce, check load before suspecting the rule.
    change is sequencing, and the figure that used to be quoted for that has a counting rule that
    mattered: **the current tree places the example board's second star at hint 36, with 34 cross
    hints between it and the first star at hint 1** (every hint carries exactly one mark, so 34 hints
-   is 34 marks; measured on `7e9cb4a`, idle, `npx tsx scripts/_count.mts`). The per-board figures
+   is 34 marks; measured on `7e9cb4a`, idle, `npx tsx scripts/countOpening.mts`). The per-board figures
    are in section 15. An earlier version of this paragraph said 32/step 34 — that was measured
    before the capacity tier landed, and A5 answers two positions in that opening, which is exactly
    the "teaching order" the selection question is about; the number moved when the rule set did,
@@ -284,7 +285,7 @@ number here does not reproduce, check load before suspecting the rule.
    and it takes a *star*: `R1C7` via `A5_bandCapacityBounds` where baseline takes a cross at
    `R7C10`. Both orders complete in 100 hints, so capability is unchanged — but the teaching order is
    not: star-first's second star arrives at hint 12 with 10 crosses before it, against baseline's
-   hint 36 and 34 (`npx tsx scripts/_count.mts --star-first --only-example`). A 24-mark difference in
+   hint 36 and 34 (`npx tsx scripts/countOpening.mts --star-first --only-example`). A 24-mark difference in
    when the second star is shown is the argument *for* preferring stars across applications, and the
    reason it has not been done is cost: choosing among available marks means running the collection
    and branch passes before answering a cross, a second full pass on roughly 80 hints per board. The
@@ -363,7 +364,8 @@ The work, in the order it happened:
 
   The gate covers it: `H1` is registered with `exhaustiveOnly`, so the plain and collection passes
   skip it (it would shadow every rule) while `schemaSoundness.test.ts` still reaches it through
-  `schema.apply`. Corpus: 8 positions, 54 schemas, 1713 marks, 0 refuted.
+  `schema.apply`. Corpus at the time of that pass: 8 positions, 54 schemas, 1713 marks, 0 refuted
+  (current: 13 positions, 55 schemas, 14,565 marks, 0 refuted).
 
 Suite at the tip of this pass: 103 files, 649 passed, 1 skipped; `npx vue-tsc --noEmit` 0 errors;
 `npm run soundness` refuted marks 0. What this pass did not do: nothing was pushed to decide the
@@ -461,7 +463,7 @@ on all of them, so the sort changes nothing that is observed; what it guarantees
 application which proves both kinds never spends its hint on the cross.
 
 The opening of each walk, counted as *hint index of the first and second star, and the cross hints
-between them* (`scripts/_count.mts`, current tree, idle; every hint carries exactly one mark, so
+between them* (`scripts/countOpening.mts`, current tree, idle; every hint carries exactly one mark, so
 hints and marks agree):
 
     example          star1 @1   star2 @36  34 crosses between
@@ -511,8 +513,8 @@ that one verification, summed over the triggered steps; the wall-clock ratio bet
 is not usable on this host (it ranged 0.09x to 1.20x across runs while the added work stayed between
 0.4 and 1.2 s), because the walks diverge and each position's cost swings with load (section 10).
 The two reference points are the rows above, reproduced by the same scripts on this host in the same
-session: `_count.mts` puts the example board's second star at hint 36 with 34 crosses before it,
-`_count.mts --star-first` at hint 12 with 10, both walks 100 hints and 20 stars.
+session: `countOpening.mts` puts the example board's second star at hint 36 with 34 crosses before it,
+`countOpening.mts --star-first` at hint 12 with 10, both walks 100 hints and 20 stars.
 
     board     walk      star1@  star2@  crosses  hints  triggered  star proposed  ->star  added work      per trigger median/max
     example   baseline      1      36       34    100
@@ -550,7 +552,11 @@ records. Nothing cheaper has been found, and the branch pass cannot be it becaus
 rule set, not a second look at the plain one.
 
 **What the corpus' mark count measures (measured, and the total is the wrong number).** After
-coverage-first selection the corpus checks 1736 marks over 8 positions, down from 4250. The drop
+coverage-first selection the corpus checked 1736 marks over 8 positions, down from 4250. That was
+the measurement that motivated the per-rule floor; the section's conclusion then was that the
+total is not the number that matters. It still holds, and the current corpus is 14,565 marks over
+13 positions because the selection now also buys second marks per rule, not because volume was
+wanted. The drop
 is not lost coverage: the volume sits in a handful of rules (G15 217, G20 215, G6 198, G13 118 —
 748 of 1255 claims-by-schema, measured by applying each schema over the corpus and deduping each
 application's claim/deduction pair), and more of those positions only buys more of the same
